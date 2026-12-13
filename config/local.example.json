@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "productions_root": "/absolute/path/to/productions",
+  "tools": {
+    "python":     { "path": "python3" },
+    "ffmpeg":     { "path": "ffmpeg", "ffprobe": "ffprobe" },
+    "blender":    { "path": "blender", "version": "4.x or 5.x", "mcp_server": "blender" },
+    "comfyui":    { "url": "http://127.0.0.1:8188", "input_dir": "/absolute/path/ComfyUI/input", "output_dir": "/absolute/path/ComfyUI/output" },
+    "h3":         { "adapter": "comfyui-local", "workflow": "/absolute/path/to/h3_r2v_workflow.json" },
+    "hyperframes":{ "path": "hyperframes", "mcp_server": null },
+    "image":      [ { "name": "local", "adapter": "comfyui-local" }, { "name": "gpt-image", "adapter": "openai-image", "api_key_env": "OPENAI_API_KEY" } ],
+    "audio":      [ { "name": "voice", "adapter": "...", "api_key_env": null } ]
+  },
+  "mcp_servers": { "blender": "blender", "kdenlive": "kdenlive" },
+  "models": {
+    "directing": { "host": "any", "preferred": "claude-opus", "effort": "medium" },
+    "implementation": { "host": "codex", "preferred": "sol" }
+  },
+  "gpu_guard": { "max_temp_c": 90 }
+}

@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "sheet": {
+      "type": "string",
+      "pattern": "^(CHR|SET|PRP)_[A-Za-z0-9_]+$"
+    },
+    "file": {
+      "type": "string",
+      "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "selected_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?(?:Z|[+-]\\d\\d:\\d\\d)$"
+    },
+    "owner_note": {
+      "type": "string"
+    },
+    "example": {
+      "enum": [
+        true
+      ]
+    }
+  },
+  "required": [
+    "sheet",
+    "file",
+    "sha256",
+    "selected_at",
+    "owner_note"
+  ],
+  "additionalProperties": true,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

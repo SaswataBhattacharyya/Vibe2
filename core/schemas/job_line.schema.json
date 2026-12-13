@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "properties": {
+    "item": {
+      "type": "string",
+      "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "provider": {
+      "type": "string"
+    },
+    "job_id": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "submitted",
+        "running",
+        "finished",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "request": {
+      "type": "string",
+      "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "seed": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?(?:Z|[+-]\\d\\d:\\d\\d)$"
+    },
+    "example": {
+      "enum": [
+        true
+      ]
+    }
+  },
+  "required": [
+    "item",
+    "provider",
+    "job_id",
+    "status",
+    "request",
+    "seed",
+    "time"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

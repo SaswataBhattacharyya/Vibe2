@@ -1,0 +1,465 @@
+"""Record owner decisions, freeze revisions and rebuild a Vibe2 production."""
+import argparse
+from collections import defaultdict
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import fcntl
+import json
+from pathlib import Path, PurePosixPath
+import re
+import sys
+import tempfile
+import time
+
+from _production import (CLIP, PANEL, POSITIVE, SHEET, STEPS, TAKE, approvals, atomic,
+                         digest, existing, json_bytes, latest, records, safe, working)
+from _schema import FILE_SCHEMAS, Refusal, parse_json, require, validate
+from build_log import build
+
+
+def timestamp():
+    return datetime.now(timezone.utc).isoformat(timespec='microseconds')
+
+
+@contextmanager
+def lock(root):
+    path = safe(root, 'log/.lock')
+    path.parent.mkdir(exist_ok=True)
+    with path.open('a') as handle:
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                require(time.monotonic() < deadline, 'approval lock held for 10 seconds')
+                time.sleep(0.05)
+        yield
+
+
+def append(root, name, row):
+    path = safe(root, f'log/{name}.jsonl')
+    prior = path.read_bytes() if path.is_file() else b''
+    line = json.dumps(row, sort_keys=True, ensure_ascii=False).encode() + b'\n'
+    atomic(path, prior + line)
+
+
+def is_example(root):
+    direction = safe(root, '01_direction/direction.json')
+    if direction.is_file():
+        return parse_json(direction.read_text(encoding='utf-8')).get('example') is True
+    return False
+
+
+def scope(step, item):
+    if step in ('09', '10', '11'):
+        require(item is not None and re.fullmatch(CLIP + (f'(?:/{TAKE})?' if step == '11' else ''),
+                                                   item), f'step {step}: invalid or missing item')
+    elif step == '06':
+        require(item is None or re.fullmatch(f'(?:{PANEL}|{SHEET})', item), 'step 06: invalid item')
+    else:
+        require(item is None, f'step {step} has no per-item approvals')
+
+
+def freeze_file(root, step, item, name, body):
+    path = PurePosixPath(name)
+    require(path.parts[0] in STEPS[step] and len(path.parts) > 1 and 'rev' not in path.parts,
+            f'{name} is outside step {step} working files')
+    parent = PurePosixPath(path.parts[0])
+    if step in ('09', '10', '11'):
+        clip, _, take = item.partition('/')
+        require(len(path.parts) >= 3 and path.parts[1] == clip, f'{name} is outside {clip}')
+        parent /= clip
+        if take:
+            require(len(path.parts) >= 5 and path.parts[2] in ('approved', 'discarded')
+                    and path.parts[3] == take, f'{name} is outside {item}')
+            parent = path.parent if len(path.parts) == 5 else PurePosixPath(*path.parts[:4])
+    if step == '10':
+        require(path == parent / 'first_frame.png', 'step 10 only approves first_frame.png')
+    if step == '06':
+        if path.parts[0] == '04_bible':
+            require(len(path.parts) >= 4 and path.parts[2] == item and
+                    (path.name == 'selected.json' or path.suffix.lower() in
+                     ('.png', '.jpg', '.jpeg', '.webp')), 'step 06: invalid sheet selection')
+        else:
+            require(len(path.parts) == 2 and re.fullmatch(PANEL, path.stem) and
+                    path.suffix == '.png' and (item is None or item == path.stem),
+                    'step 06 only approves storyboard panel images or selections')
+    if step == '06' and item and re.fullmatch(SHEET, item):
+        parent = PurePosixPath(*path.parts[:3])
+    suffix = path.relative_to(parent)
+    require(suffix.parts, f'{name} must name a file')
+    return parent, suffix, body
+
+
+def freeze(root, entries, revision):
+    groups = defaultdict(dict)
+    for parent, suffix, content in entries:
+        groups[parent][suffix] = content
+    outputs = []
+    for parent, files in sorted(groups.items()):
+        target = safe(root, parent / 'rev' / revision)
+        if target.exists():
+            actual = {PurePosixPath(path.relative_to(target).as_posix()): path
+                      for path in target.rglob('*') if path.is_file() or path.is_symlink()}
+            require(actual.keys() == files.keys() and all(
+                not actual[name].is_symlink() and actual[name].read_bytes() == body
+                for name, body in files.items()), f'frozen revision already exists: {parent}/rev/{revision}')
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix='.vibe2-', dir=target.parent) as temp:
+                staging = Path(temp) / revision
+                for suffix, body in files.items():
+                    path = staging / suffix
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(body)
+                staging.rename(target)
+        for suffix, body in files.items():
+            outputs.append({'path': (target / suffix).relative_to(root).as_posix(),
+                            'sha256': digest(body)})
+    return sorted(outputs, key=lambda row: row['path'])
+
+
+def slot_paths(root, active):
+    slots = []
+    expected = set()
+    for (step, _), row in active.items():
+        for entry in row['outputs']:
+            name = working(entry['path'])
+            if step not in ('04', '05', '09') or not (
+                    name.endswith('.prompt.md') or name.endswith('/prompt.md')):
+                continue
+            prompt = existing(root, entry['path']).read_text(encoding='utf-8')
+            match = re.search(r'^\*\*Slot:\*\*\s+\x60([^\x60]+)\x60', prompt, re.MULTILINE)
+            if match:
+                safe(root, match[1])
+                path = (PurePosixPath(name).parent / match[1]).as_posix()
+                file = safe(root, path)
+                destination = '10' if step == '09' else '06'
+                if step == '04':
+                    expected.add((destination, str(PurePosixPath(name).parent / 'selected.json')))
+                else:
+                    expected.add((destination, path))
+                empty = not file.exists() or (file.is_dir() and not any(
+                    candidate.is_file() and not candidate.is_symlink()
+                    and candidate.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp')
+                    for candidate in file.iterdir()))
+                if empty:
+                    slots.append({'step': destination, 'path': path})
+    return sorted(slots, key=lambda entry: (entry['step'], entry['path'])), expected
+
+
+def rebuild(root, rows, jobs):
+    current = latest(rows)
+    active = approvals(rows)
+    slots, expected_slots = slot_paths(root, active)
+    approved_slots = {(step, working(file['path'])) for (step, _), row in active.items()
+                      if step in ('06', '10') for file in row['outputs']}
+    incomplete = {step for step, _ in expected_slots - approved_slots}
+    steps = {step: {'status': 'not_started', 'revision': None} for step in STEPS}
+    stale = []
+    active_outputs = {file['path']: file['sha256'] for row in active.values()
+                      for file in row['outputs']}
+    for key, row in current.items():
+        step, item = key
+        revisions = [entry['revision'] for entry in rows if entry['kind'] in POSITIVE
+                     and (entry['step'], entry['item']) == key]
+        status = 'open'
+        if row['kind'] in POSITIVE:
+            status = 'approved' if key in active else 'stale'
+            if status == 'stale':
+                for entry in row['inputs']:
+                    if active_outputs.get(entry['path']) != entry['sha256']:
+                        stale.append({'path': entry['path'],
+                                      'reason': f'{step} {item or "step"} cites a superseded or reopened input'})
+        value = {'status': status, 'revision': max(revisions, default=None),
+                 'latest_revision': row['revision']}
+        if item is None:
+            steps[step].update(value)
+        else:
+            steps[step].setdefault('items', {})[item] = value
+    expected_clips = set()
+    for (step, _), row in active.items():
+        if step == '03':
+            for output in row['outputs']:
+                if PurePosixPath(output['path']).name == 'shotboard.json':
+                    board = parse_json(existing(root, output['path']).read_text(encoding='utf-8'))
+                    detailed = {shot['id'] for shot in board['shots'] if not shot.get('outline_only')}
+                    expected_clips.update(clip['clip'] for clip in board['clip_plan']
+                                          if detailed.intersection(clip['shots']))
+    approved_clips = {item for step, item in active if step == '09'}
+    for step, value in steps.items():
+        items = value.get('items', {})
+        statuses = {entry['status'] for entry in items.values()}
+        revisions = [entry['revision'] for entry in items.values() if entry['revision']]
+        if revisions:
+            value['revision'] = max(filter(None, [value['revision'], *revisions]))
+        expected = expected_clips if step == '09' else approved_clips if step == '10' else set()
+        covered = set(items) if step != '11' else {item.partition('/')[0] for item in items}
+        if 'stale' in statuses or value['status'] == 'stale':
+            value['status'] = 'stale'
+        elif 'open' in statuses or step in incomplete or (
+                items and not expected <= covered):
+            value['status'] = 'open'
+        elif statuses == {'approved'} and value['status'] != 'open':
+            value['status'] = 'approved'
+
+    pending = {job['job_id']: job for job in jobs}
+    moment = max((row['time'] for row in rows + jobs),
+                 key=lambda value: datetime.fromisoformat(value.replace('Z', '+00:00')),
+                 default=None)
+    state = {
+        'production': root.name, 'rebuilt_at': moment, 'steps': steps,
+        'next_step': next((step for step, item in steps.items() if item['status'] != 'approved'), None),
+        'open_question': None, 'empty_slots': slots,
+        'pending_jobs': sorted((job for job in pending.values()
+                                if job['status'] in ('submitted', 'running')),
+                               key=lambda job: job['job_id']),
+        'stale': sorted(stale, key=lambda entry: (entry['path'], entry['reason'])),
+    }
+    if any(row.get('example') for row in rows + jobs) or (not rows and is_example(root)):
+        state['example'] = True
+    for (step, _), row in active.items():
+        if step == '01':
+            for output in row['outputs']:
+                if PurePosixPath(output['path']).name == 'direction.json':
+                    direction = parse_json(existing(root, output['path']).read_text(encoding='utf-8'))
+                    state['production'] = direction['production']
+    validate(state, 'state')
+    atomic(safe(root, 'state.json'), json_bytes(state))
+    build(root)
+    return {'rebuilt': True, 'next_step': state['next_step']}
+
+
+def prior_from_state(root, step, item):
+    path = safe(root, 'state.json')
+    if not path.is_file():
+        return '000'
+    entry = parse_json(path.read_text(encoding='utf-8'))['steps'][step]
+    if item is not None:
+        entry = entry.get('items', {}).get(item, {})
+    return entry.get('latest_revision') or entry.get('revision') or '000'
+
+
+def check_prior(current, expected):
+    found = current['revision'] if current else '000'
+    if found != expected:
+        details = f" at {current['time']} in {current['host']}: {current['owner_note']}" if current else ''
+        raise Refusal(f'stale decision, expected {expected}, latest revision {found}{details}')
+    require(int(found) < 999, 'revision limit reached')
+    return f'{int(found) + 1:03d}'
+
+
+def select(root, args, moment, example):
+    folders = {'CHR': 'character', 'PRP': 'prop', 'SET': 'location'}
+    require(re.fullmatch(SHEET, args.sheet), 'invalid sheet ID')
+    folder = PurePosixPath('04_bible', folders[args.sheet.split('_')[0]], args.sheet)
+    existing(root, folder / 'prompt.md')
+    path = existing(root, args.file)
+    relative = PurePosixPath(path.relative_to(root).as_posix())
+    require(relative.parent in (folder, folder / 'candidates') and
+            path.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp'), 'file is outside the sheet image slots')
+    image = path.read_bytes()
+    selected = {'sheet': args.sheet, 'file': relative.as_posix(), 'sha256': digest(image),
+                'selected_at': moment, 'owner_note': args.owner_note}
+    if example:
+        selected['example'] = True
+    validate(selected, 'selected')
+    return {folder / 'selected.json': json_bytes(selected), relative: image}
+
+
+def reject(root, args):
+    require(args.step == '11' and re.fullmatch(f'{CLIP}/{TAKE}', args.item),
+            'reject requires step 11 and a clip/take item')
+    clip, take = args.item.split('/')
+    folder = PurePosixPath('10_takes', clip, 'discarded', take)
+    require(PurePosixPath(args.reason) == folder / 'reason.md', 'invalid discarded reason path')
+    files = {folder / name: existing(root, folder / name).read_bytes()
+             for name in ('reason.md', 'h3.prompt.txt', 'seed.txt')}
+    for path in safe(root, folder).iterdir():
+        if path.suffix.lower() in ('.mp4', '.webm', '.mov'):
+            relative = path.relative_to(root).as_posix()
+            files[PurePosixPath(relative)] = existing(root, relative).read_bytes()
+    return files
+
+
+def decision(root, args, rows, jobs, expected):
+    key = (args.step, args.item)
+    current = latest(rows).get(key)
+    entries = {}
+    example = is_example(root) or any(row.get('example') for row in rows + jobs)
+    moment = timestamp()
+    if args.command == 'approve':
+        for name in args.files:
+            path = existing(root, name)
+            relative = path.relative_to(root).as_posix()
+            body = path.read_bytes()
+            if path.suffix == '.json':
+                require(path.name in FILE_SCHEMAS, f'no approval schema for {relative}')
+                data = parse_json(body.decode())
+                validate(data, FILE_SCHEMAS[path.name])
+                example |= data.get('example') is True
+            entries[relative] = body
+    elif args.command == 'select':
+        entries = select(root, args, moment, example)
+    elif args.command == 'reject':
+        entries = reject(root, args)
+    prepared = [freeze_file(root, *key, name, body) for name, body in entries.items()]
+    revision = check_prior(current, expected)
+    if args.command == 'approve' and current and current['kind'] == 'approve':
+        old = {(working(file['path']), file['sha256']) for file in current['outputs']}
+        if old == {(name, digest(body)) for name, body in entries.items()}:
+            rebuild(root, rows, jobs)
+            return {'unchanged': True, 'revision': current['revision']}
+    if args.command == 'select' and current and current['kind'] == 'select':
+        old = {(working(file['path']), file['sha256']) for file in current['outputs']
+               if PurePosixPath(file['path']).name != 'selected.json'}
+        if old == {(str(name), digest(body)) for name, body in entries.items()
+                   if name.name != 'selected.json'}:
+            rebuild(root, rows, jobs)
+            return {'unchanged': True, 'revision': current['revision']}
+    if args.command == 'reopen':
+        require(current is not None and current['kind'] in POSITIVE, 'no approved item to reopen')
+    # Multiple items or stages can share the same revision directory.
+    parents = {parent for parent, _, _ in prepared}
+    used = [int(PurePosixPath(out['path']).parts[len(parent.parts) + 1])
+            for row in rows for out in row['outputs'] for parent in parents
+            if PurePosixPath(out['path']).is_relative_to(parent / 'rev')]
+    if used:
+        revision = f'{max(int(revision), max(used) + 1):03d}'
+    require(len(revision) == 3, 'revision limit reached')
+    inputs = sorted((out for (step, _), row in approvals(rows).items() if step < args.step
+                     for out in row['outputs']), key=lambda out: out['path'])
+    if args.command == 'select':
+        # A retry after freezing must reuse the original selection timestamp.
+        for parent, suffix, _ in prepared:
+            if suffix.name == 'selected.json':
+                old = safe(root, parent / 'rev' / revision / suffix)
+                if old.is_file():
+                    saved = parse_json(old.read_text(encoding='utf-8'))
+                    if saved['owner_note'] == args.owner_note:
+                        moment = saved['selected_at']
+                        entries = select(root, args, moment, example)
+                        prepared = [freeze_file(root, *key, name, body) for name, body in entries.items()]
+                break
+    row = {'kind': args.command, 'step': args.step, 'item': args.item, 'revision': revision,
+           'prior_revision': current['revision'] if current else None, 'time': moment,
+           'host': args.host, 'model': args.model, 'owner_note': args.owner_note,
+           'inputs': inputs, 'outputs': freeze(root, prepared, revision)}
+    if example:
+        row['example'] = True
+    validate(row, 'approval_line')
+    append(root, 'approvals', row)
+    if args.command == 'select':
+        refresh_selections(root, rows + [row])
+    rebuild(root, rows + [row], jobs)
+    return row
+
+
+def refresh_selections(root, rows):
+    for row in latest(rows).values():
+        if row['kind'] == 'select':
+            for output in row['outputs']:
+                if PurePosixPath(output['path']).name == 'selected.json':
+                    source = existing(root, output['path'])
+                    dest = safe(root, working(output['path']))
+                    if not dest.exists() or dest.read_bytes() != source.read_bytes():
+                        atomic(dest, source.read_bytes())
+
+
+def job(root, args, rows, jobs):
+    prior = next((row for row in reversed(jobs) if row['job_id'] == args.job_id), None)
+    example = is_example(root) or any(row.get('example') for row in rows + jobs)
+    request = args.request or (prior and prior['request'])
+    if prior:
+        require((args.item, args.provider) == (prior['item'], prior['provider']),
+                'job ID belongs to another item or provider')
+    elif example and args.status == 'finished' and re.fullmatch(f'{CLIP}/{TAKE}', args.item):
+        clip, take = args.item.split('/')
+        request = request or f'10_takes/{clip}/discarded/{take}/h3.prompt.txt'
+    require(request, 'first job record requires --request')
+    request = existing(root, request).relative_to(root).as_posix()
+    row = {'item': args.item, 'provider': args.provider, 'job_id': args.job_id, 'status': args.status,
+           'request': request, 'seed': args.seed if args.seed is not None else prior and prior['seed'],
+           'time': timestamp()}
+    if example:
+        row['example'] = True
+    validate(row, 'job_line')
+    append(root, 'jobs', row)
+    rebuild(root, rows, jobs + [row])
+    return row
+
+
+class DecisionParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(report_error(message, 2))
+
+
+def parser():
+    cli = DecisionParser(description=__doc__)
+    cli.add_argument('production', type=Path)
+    commands = cli.add_subparsers(dest='command', required=True)
+    for name in ('approve', 'select', 'reject', 'reopen', 'job', 'rebuild'):
+        command = commands.add_parser(name)
+        if name in ('approve', 'reject', 'reopen'):
+            command.add_argument('--step', required=True, choices=STEPS)
+            command.add_argument('--item', required=name == 'reject')
+        if name in ('approve', 'select', 'reject', 'reopen'):
+            command.add_argument('--expect-prior', metavar='NNN')
+            for arg in ('owner-note', 'host', 'model'):
+                command.add_argument('--' + arg, required=True)
+        if name == 'approve':
+            command.add_argument('--files', nargs='+', required=True)
+        if name == 'select':
+            command.add_argument('--sheet', required=True)
+            command.add_argument('--file', required=True)
+        if name == 'reject':
+            command.add_argument('--reason', required=True)
+        if name == 'job':
+            for arg in ('item', 'provider', 'job-id', 'status'):
+                command.add_argument('--' + arg, required=True)
+            command.add_argument('--request')
+            command.add_argument('--seed', type=int)
+    return cli
+
+
+def main():
+    args = parser().parse_args()
+    try:
+        root = args.production.resolve()
+        require(root.is_dir(), 'production directory does not exist')
+        if args.command == 'select':
+            args.step, args.item = '06', args.sheet
+        expected = None
+        if hasattr(args, 'step'):
+            scope(args.step, args.item)
+            if args.expect_prior is not None:
+                require(re.fullmatch(r'[0-9]{3}', args.expect_prior), 'invalid expected revision')
+            expected = args.expect_prior or prior_from_state(root, args.step, args.item)
+        with lock(root):
+            rows = records(root, 'approvals')
+            jobs = records(root, 'jobs')
+            refresh_selections(root, rows)
+            if args.command == 'rebuild':
+                result = rebuild(root, rows, jobs)
+            elif args.command == 'job':
+                result = job(root, args, rows, jobs)
+            else:
+                result = decision(root, args, rows, jobs, expected)
+        print(json.dumps(result, sort_keys=True))
+        return 0
+    except (Refusal, json.JSONDecodeError) as error:
+        return report_error(error, 2)
+    except (OSError, UnicodeError, TypeError, KeyError, ValueError) as error:
+        return report_error(error, 1)
+
+
+def report_error(error, code):
+    message = ' '.join(str(error).splitlines())
+    print(message, file=sys.stderr)
+    print(json.dumps({'error': message, 'exit_code': code}))
+    return code
+
+
+if __name__ == '__main__':
+    sys.exit(main())

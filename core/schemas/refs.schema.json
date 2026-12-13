@@ -1,0 +1,227 @@
+{
+  "type": "object",
+  "properties": {
+    "example": {
+      "enum": [
+        true
+      ]
+    },
+    "clip": {
+      "type": "string",
+      "pattern": "^C[0-9]{2}$"
+    },
+    "fps": {
+      "enum": [
+        24
+      ]
+    },
+    "cut_list_revision": {
+      "type": "string",
+      "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "master_start": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "shots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^S[0-9]{2}$"
+          },
+          "clip_local_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "clip_local_start",
+          "frames"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "cut_offsets": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "editorial_frames": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "request_frames": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reference_frames": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "decoded_frames": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "pad_tail_frames": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pad_source": {
+      "type": "string"
+    },
+    "trim": {
+      "type": "object",
+      "properties": {
+        "keep_from": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "keep_frames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "applied": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "keep_from",
+        "keep_frames",
+        "applied"
+      ],
+      "additionalProperties": true
+    },
+    "guide_variant": {
+      "type": "string"
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "pattern": "^<(Video|Audio|Picture) [0-9]>$"
+          },
+          "file": {
+            "type": "string",
+            "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "role": {
+            "type": "string"
+          },
+          "retention": {
+            "enum": [
+              "fully_preserved",
+              "weak_reference",
+              "fully_copy"
+            ]
+          },
+          "include_paired_soundtrack": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "inspection_copy": {
+            "type": "string",
+            "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "contains": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[LQ][0-9]{3}$"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "role",
+          "retention"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "first_frame_blender": {
+          "type": "string",
+          "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+        },
+        "sheets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(CHR|SET|PRP)_[A-Za-z0-9_]+$"
+          }
+        },
+        "continuity_anchor": {
+          "type": [
+            "null",
+            "string"
+          ],
+          "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+        }
+      },
+      "required": [
+        "first_frame_blender",
+        "sheets",
+        "continuity_anchor"
+      ],
+      "additionalProperties": true
+    },
+    "checks": {
+      "type": "object",
+      "properties": {
+        "compiled_within_limit": {
+          "type": "boolean"
+        },
+        "limit_frames": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "compiled_within_limit",
+        "limit_frames"
+      ],
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "clip",
+    "fps",
+    "cut_list_revision",
+    "master_start",
+    "shots",
+    "cut_offsets",
+    "editorial_frames",
+    "request_frames",
+    "reference_frames",
+    "decoded_frames",
+    "pad_tail_frames",
+    "pad_source",
+    "trim",
+    "guide_variant",
+    "references",
+    "inputs",
+    "checks"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}
