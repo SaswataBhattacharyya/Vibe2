@@ -6,12 +6,12 @@ This folder is self-contained. It can be moved anywhere. Nothing in it reads or 
 
 ## Status
 
-Build step 1 (skeleton) of six. The stage packs, profiles and scripts are placeholders until their build step. See [the build status](#build-status) below.
+Build step 2 (cross-host transition) of six. The stage packs and profiles are placeholders until their build step. See [the build status](#build-status) below.
 
 ## Point a host at this folder
 
 1. Open this folder (or its parent) in your agent host.
-2. Tell the agent: *"Read `vibe2/README.md` and `vibe2/core/conventions.md`, then continue the production at `<path to production folder>`."*
+2. Tell the agent: *"Read `vibe2/AGENTS.md`, then continue the production at `<path to production folder>`."*
 3. The agent reads the production's `state.json`, finds the last approved step, and opens the stage pack for the next step under `stages/`.
 
 There is no server to start. The agent calls the scripts in `scripts/` and the tools named in your config.
@@ -37,6 +37,7 @@ Approvals are always given by the owner in chat. The agent records them with `sc
 ```text
 vibe2/
   README.md            this file
+  AGENTS.md            instructions every host reads (CLAUDE.md points to it)
   config/              local.example.json; your local.json (not committed)
   core/                conventions, approval and state rules, specs/ for the scripts
   stages/01-brief … 12-edit/   one stage pack per step
@@ -44,6 +45,7 @@ vibe2/
   scripts/             small helpers the agent calls
   adapters/            thin calls to Blender, image, audio, H3 and HyperFrames tools
   examples/lion-and-mouse/     the hand-written reference example (shot S03)
+  trials/              run sheets for build-step trials the owner runs
 ```
 
 ## Who writes what
@@ -58,8 +60,8 @@ vibe2/
 
 | # | Milestone | State |
 | --- | --- | --- |
-| 1 | Skeleton and one hand-written example | Directing text and specs written; Sol's scripts and schemas pending |
-| 2 | One cross-host transition | Not started |
+| 1 | Skeleton and one hand-written example | Done (merged) |
+| 2 | One cross-host transition | Handoff procedure, host entry files and run sheet written; `impact.py` and `approve.py ask` pending (Sol); trial pending (owner) |
 | 3 | Writing stages 1–6 | Not started |
 | 4 | Sound and Blender, stages 7–8 | Not started |
 | 5 | Clips, H3 and one replaced shot, stages 9–11 | Not started |

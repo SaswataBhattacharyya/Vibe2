@@ -62,6 +62,8 @@ IDs never change once written, even when the thing they name is rewritten. A rew
 | Dialogue line | `L` + three digits | `L001` |
 | Sound cue | `Q` + three digits | `Q004` |
 
+Line and hard-sync cue IDs are given in the screenplay (Step 2), written after the speaker or the action as `` `L001` `` or `` `Q003` ``, so a changed line can be traced from the first draft to every clip that carries it. Soft cues (ambience, music) get their IDs at Step 3.
+
 Shot IDs are numbered in edit order when the shot board is first approved. A shot inserted later takes the next free number; order lives in `shotboard.json`, not in the number.
 
 ## 3. Revisions

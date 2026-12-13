@@ -14,16 +14,16 @@ Close on the lion's head. The mouse passes in the foreground, tiny. **The lion's
 
 Then it stops. It has sensed something.
 
-**The paw comes down.** *THUMP.* The mouse is pinned beneath it, only its head and whiskers free.
+**The paw comes down.** *THUMP.* `Q003` The mouse is pinned beneath it, only its head and whiskers free.
 
 The lion lowers his head to look at what he has caught.
 
-> **LION (S1)** *(low, almost amused)*
+> **LION (S1)** · `L001` *(low, almost amused)*
 > Where are you going?
 
 The mouse, under the paw, trembling, looks up at the vast face.
 
-> **MOUSE (S2)** *(small, quick; the line carries over onto the lion)*
+> **MOUSE (S2)** · `L002` *(small, quick; the line carries over onto the lion)*
 > Please — let me go. One day I could help you.
 
 Hold on the lion in silence. He considers.
