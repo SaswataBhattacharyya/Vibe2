@@ -49,7 +49,7 @@ There is deliberately no `state.json`, `log/` or `rev/` here: they are never han
 6. `approve --step 07` → `07_audio/timing.json`
 7. `approve --step 08` → `08_blender/blender_brief.md`, `cut_list.json`
 8. `approve --step 09 --item C02` → `09_clips/C02/refs.json`, `first_frame.prompt.md`, `h3.prompt.txt`
-9. `job --item C02/T001 --provider h3-local --job-id EXAMPLE-0001 --status finished`
+9. `job --item C02/T001 --provider h3-local --job-id EXAMPLE-0001 --status finished --request 10_takes/C02/discarded/T001/h3.prompt.txt`
 10. `reject --step 11 --item C02/T001 --reason 10_takes/C02/discarded/T001/reason.md`
 11. Repeat decision 4 unchanged → must add nothing (idempotence).
 12. Approve step 03 again with `--expect-prior 000` → must be refused, naming revision 001 as the latest.

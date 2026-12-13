@@ -135,7 +135,7 @@ def verify_links(root):
     return len(parser.links)
 
 
-def isolated_command(folder):
+def isolation_commands(folder):
     system = [path for path in ('/usr', '/lib', '/lib32', '/lib64', '/libx32', '/bin', '/etc')
               if Path(path).exists()]
     if shutil.which('bwrap'):
@@ -145,7 +145,7 @@ def isolated_command(folder):
             command.extend(('--ro-bind', path, path))
         command.extend(('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/' + 'tmp',
                         '--bind', str(folder), '/work', '--chdir', '/work/repo'))
-        return command
+        yield command
     if shutil.which('unshare'):
         # Build a mount-only root, then enter it without carrying host paths or environment.
         mount_script = '''
@@ -173,22 +173,30 @@ exec chroot "$root" /usr/bin/env -i PATH=/usr/bin:/bin /bin/sh -c 'cd /work/repo
 '''
         mount_root = folder / 'mount-root'
         mount_root.mkdir(exist_ok=True)
-        return ['unshare', '--user', '--map-root-user', '--mount', '--pid', '--fork', '--net',
+        yield ['unshare', '--user', '--map-root-user', '--mount', '--pid', '--fork', '--net',
                 'sh', '-c', mount_script, 'sh', str(mount_root), str(folder), *system, '--']
-    return None
 
 
 def isolated(folder, production):
-    command = isolated_command(folder)
-    if command is None:
-        print('FAIL isolation unavailable: bwrap and unshare are missing')
+    failures = []
+    for command in isolation_commands(folder):
+        try:
+            probe = subprocess.run(
+                command + ['python3', '-c', 'import os; assert os.getcwd() == "/work/repo"'],
+                capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            failures.append(str(error))
+            continue
+        if probe.returncode == 0:
+            print(f'PASS {command[0]} isolation probe')
+            break
+        failures.append(probe.stderr.strip() or f'{command[0]} exited {probe.returncode}')
+    else:
+        print('FAIL isolation unavailable: ' + ' | '.join(failures or ['bwrap and unshare are missing']))
         return False
 
-    def run(args):
-        return subprocess.run(command + args, capture_output=True, text=True, timeout=120)
-
     def check(name, args):
-        result = run(args)
+        result = subprocess.run(command + args, capture_output=True, text=True, timeout=120)
         print(f'{"PASS" if result.returncode == 0 else "FAIL"} {name}')
         if result.returncode:
             print((result.stderr or result.stdout).strip())
@@ -196,10 +204,6 @@ def isolated(folder, production):
             print((result.stdout + result.stderr).strip())
         return result.returncode == 0
 
-    probe = run(['python3', '-c', 'import os; assert os.getcwd() == "/work/repo"'])
-    if probe.returncode:
-        print('FAIL isolation unavailable: ' + probe.stderr.strip())
-        return False
     passed = True
     if any((folder / 'repo' / 'tests').rglob('test*.py')):
         passed &= check('unit tests', ['python3', '-m', 'unittest', 'discover', 'tests'])

@@ -76,12 +76,20 @@ def records(root, name):
     return rows
 
 
-def working(name):
+def working(name, kind='approve'):
     path = PurePosixPath(name)
     parts = path.parts
-    if 'rev' in parts:
+    if parts and parts[0] != 'rev' and 'rev' in parts:
         index = parts.index('rev')
-        return PurePosixPath(*parts[:index], *parts[index + 2:]).as_posix()
+        parent = parts[:index]
+        if (parent[0] == '09_clips' and len(parent) == 3 and parent[2] == 'first_frame'
+                or parent[0] == '05_storyboard' and len(parent) == 2
+                and (parent[1] == 'panels' or re.fullmatch(PANEL, parent[1]))):
+            parent = parent[:-1]
+        elif parent[0] == '10_takes' and len(parent) == 3 and re.fullmatch(TAKE, parent[2]):
+            clip, take = parent[1:]
+            parent = ('10_takes', clip, 'discarded' if kind == 'reject' else 'approved', take)
+        return PurePosixPath(*parent, *parts[index + 2:]).as_posix()
     return name
 
 
@@ -91,7 +99,8 @@ def latest(rows):
 
 def approvals(rows):
     active = {}
-    for row in sorted(latest(rows).values(), key=lambda row: row['step']):
+    # A step-06 panel can read selections from the same step even on a later reapproval.
+    for row in sorted(latest(rows).values(), key=lambda row: (row['step'], row['kind'] != 'select')):
         if row['kind'] not in POSITIVE:
             continue
         paths = {entry['path']: entry['sha256']

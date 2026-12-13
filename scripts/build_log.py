@@ -76,7 +76,7 @@ class Log:
         for key, row in latest(rows).items():
             if row['kind'] in POSITIVE or row['kind'] == 'reject':
                 for entry in row['outputs']:
-                    name = working(entry['path'])
+                    name = working(entry['path'], row['kind'])
                     if row['kind'] in POSITIVE:
                         self.files[name] = entry['path']
                     if key[0] == '11' and name.startswith('10_takes/'):
@@ -155,13 +155,23 @@ class Log:
         for entry in timing.get('lines', []) + timing.get('cues', []):
             lo = entry.get('master_frame', entry.get('master_start'))
             hi = entry.get('master_frame', entry.get('master_end'))
-            if entry.get('shot') == ident or (entry.get('shot') is None and offset is not None
-                                              and lo <= timed['master_end'] and hi >= offset):
-                master = str(lo) if lo == hi else f'{lo}–{hi}'
-                local = '—' if offset is None else (
-                    str(lo - offset) if lo == hi else f'{lo - offset}–{hi - offset}')
-                sound.append([text(entry['id']), text(entry.get('text', entry.get('description'))),
-                              text(master), text(local)])
+            assigned = entry.get('shot')
+            belongs = ident in (assigned, entry.get('continues_into'))
+            overlaps = offset is not None and lo <= timed['master_end'] and hi >= offset
+            if assigned is not None and not belongs:
+                continue
+            if not (belongs if offset is None else overlaps):
+                continue
+            master = str(lo) if lo == hi else f'{lo}–{hi}'
+            local = '—'
+            if offset is not None:
+                first = max(0, lo - offset)
+                end = min(timed['frames'] - 1, hi - offset)
+                local = str(first) if first == end else f'{first}–{end}'
+                if lo < offset or hi > timed['master_end']:
+                    local += ' (continues)'
+            sound.append([text(entry['id']), text(entry.get('text', entry.get('description'))),
+                          text(master), text(local)])
         parts = [f'<article id="{text(ident)}"><h2>{text(ident)} · {text(shot.get("title") or shot["scene"])}</h2>',
                  '<h3>Scene intention</h3>', fields(scene)]
         visible = ('purpose', 'reveal', 'why_it_ends', 'framing', 'camera', 'light', 'transition_in',

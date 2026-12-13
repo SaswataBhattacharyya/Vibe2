@@ -61,21 +61,24 @@ def scope(step, item):
         require(item is None, f'step {step} has no per-item approvals')
 
 
-def freeze_file(root, step, item, name, body):
+def freeze_file(step, item, kind, name, body):
     path = PurePosixPath(name)
     require(path.parts[0] in STEPS[step] and len(path.parts) > 1 and 'rev' not in path.parts,
             f'{name} is outside step {step} working files')
-    parent = PurePosixPath(path.parts[0])
+    parent = source = PurePosixPath(path.parts[0])
     if step in ('09', '10', '11'):
         clip, _, take = item.partition('/')
         require(len(path.parts) >= 3 and path.parts[1] == clip, f'{name} is outside {clip}')
-        parent /= clip
+        parent = source = parent / clip
         if take:
-            require(len(path.parts) >= 5 and path.parts[2] in ('approved', 'discarded')
+            classification = 'discarded' if kind == 'reject' else 'approved'
+            require(len(path.parts) >= 5 and path.parts[2] == classification
                     and path.parts[3] == take, f'{name} is outside {item}')
-            parent = path.parent if len(path.parts) == 5 else PurePosixPath(*path.parts[:4])
+            source = PurePosixPath(*path.parts[:4])
+            parent /= take
     if step == '10':
-        require(path == parent / 'first_frame.png', 'step 10 only approves first_frame.png')
+        require(path == source / 'first_frame.png', 'step 10 only approves first_frame.png')
+        parent /= 'first_frame'
     if step == '06':
         if path.parts[0] == '04_bible':
             require(len(path.parts) >= 4 and path.parts[2] == item and
@@ -85,9 +88,10 @@ def freeze_file(root, step, item, name, body):
             require(len(path.parts) == 2 and re.fullmatch(PANEL, path.stem) and
                     path.suffix == '.png' and (item is None or item == path.stem),
                     'step 06 only approves storyboard panel images or selections')
+            parent /= item or 'panels'
     if step == '06' and item and re.fullmatch(SHEET, item):
-        parent = PurePosixPath(*path.parts[:3])
-    suffix = path.relative_to(parent)
+        parent = source = PurePosixPath(*path.parts[:3])
+    suffix = path.relative_to(source)
     require(suffix.parts, f'{name} must name a file')
     return parent, suffix, body
 
@@ -283,6 +287,28 @@ def reject(root, args):
     return files
 
 
+def decision_inputs(root, step, entries, rows):
+    active = approvals(rows)
+    files = [out for (number, _), row in active.items() if number < step
+             for out in row['outputs']]
+    panels = {PurePosixPath(name).stem for name in entries if str(name).startswith('05_storyboard/')}
+    if step == '06' and panels:
+        prompts = {PurePosixPath(working(out['path'])).name: out['path']
+                   for out in files if out['path'].startswith('05_storyboard/rev/')
+                   and PurePosixPath(out['path']).name.endswith('.prompt.md')}
+        cited = set()
+        for panel in panels:
+            prompt = prompts.get(panel + '.prompt.md')
+            if prompt:
+                content = existing(root, prompt).read_text(encoding='utf-8')
+                citation = re.search(r'^\*\*Cites:\*\*([^\n]*)', content, re.MULTILINE)
+                cited.update(re.findall(rf'\b{SHEET}\b', citation[1] if citation else content))
+        files.extend(out for (number, sheet), row in active.items()
+                     if number == '06' and sheet in cited and row['kind'] == 'select'
+                     for out in row['outputs'])
+    return sorted(files, key=lambda out: out['path'])
+
+
 def decision(root, args, rows, jobs, expected):
     key = (args.step, args.item)
     current = latest(rows).get(key)
@@ -304,14 +330,16 @@ def decision(root, args, rows, jobs, expected):
         entries = select(root, args, moment, example)
     elif args.command == 'reject':
         entries = reject(root, args)
-    prepared = [freeze_file(root, *key, name, body) for name, body in entries.items()]
+    prepared = [freeze_file(*key, args.command, name, body) for name, body in entries.items()]
     revision = check_prior(current, expected)
-    if args.command == 'approve' and current and current['kind'] == 'approve':
+    inputs = decision_inputs(root, args.step, entries, rows)
+    same_inputs = current is not None and inputs == sorted(current['inputs'], key=lambda out: out['path'])
+    if args.command == 'approve' and same_inputs and current['kind'] == 'approve':
         old = {(working(file['path']), file['sha256']) for file in current['outputs']}
         if old == {(name, digest(body)) for name, body in entries.items()}:
             rebuild(root, rows, jobs)
             return {'unchanged': True, 'revision': current['revision']}
-    if args.command == 'select' and current and current['kind'] == 'select':
+    if args.command == 'select' and same_inputs and current['kind'] == 'select':
         old = {(working(file['path']), file['sha256']) for file in current['outputs']
                if PurePosixPath(file['path']).name != 'selected.json'}
         if old == {(str(name), digest(body)) for name, body in entries.items()
@@ -320,16 +348,6 @@ def decision(root, args, rows, jobs, expected):
             return {'unchanged': True, 'revision': current['revision']}
     if args.command == 'reopen':
         require(current is not None and current['kind'] in POSITIVE, 'no approved item to reopen')
-    # Multiple items or stages can share the same revision directory.
-    parents = {parent for parent, _, _ in prepared}
-    used = [int(PurePosixPath(out['path']).parts[len(parent.parts) + 1])
-            for row in rows for out in row['outputs'] for parent in parents
-            if PurePosixPath(out['path']).is_relative_to(parent / 'rev')]
-    if used:
-        revision = f'{max(int(revision), max(used) + 1):03d}'
-    require(len(revision) == 3, 'revision limit reached')
-    inputs = sorted((out for (step, _), row in approvals(rows).items() if step < args.step
-                     for out in row['outputs']), key=lambda out: out['path'])
     if args.command == 'select':
         # A retry after freezing must reuse the original selection timestamp.
         for parent, suffix, _ in prepared:
@@ -340,7 +358,7 @@ def decision(root, args, rows, jobs, expected):
                     if saved['owner_note'] == args.owner_note:
                         moment = saved['selected_at']
                         entries = select(root, args, moment, example)
-                        prepared = [freeze_file(root, *key, name, body) for name, body in entries.items()]
+                        prepared = [freeze_file(*key, args.command, name, body) for name, body in entries.items()]
                 break
     row = {'kind': args.command, 'step': args.step, 'item': args.item, 'revision': revision,
            'prior_revision': current['revision'] if current else None, 'time': moment,
@@ -374,9 +392,6 @@ def job(root, args, rows, jobs):
     if prior:
         require((args.item, args.provider) == (prior['item'], prior['provider']),
                 'job ID belongs to another item or provider')
-    elif example and args.status == 'finished' and re.fullmatch(f'{CLIP}/{TAKE}', args.item):
-        clip, take = args.item.split('/')
-        request = request or f'10_takes/{clip}/discarded/{take}/h3.prompt.txt'
     require(request, 'first job record requires --request')
     request = existing(root, request).relative_to(root).as_posix()
     row = {'item': args.item, 'provider': args.provider, 'job_id': args.job_id, 'status': args.status,

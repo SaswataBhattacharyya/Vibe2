@@ -100,10 +100,18 @@ def timing(data):
         shots[shot['id']] = (start, stop)
         end = stop
     require(end == data['total_frames'], 'timing: total_frames does not match shots')
+    shot_ids = list(shots)
+    next_shot = dict(zip(shot_ids, shot_ids[1:]))
     for line in data['lines']:
-        start, stop = shots.get(line['shot'], (0, 0))
-        require(start <= line['master_start'] <= line['master_end'] < stop,
-                f"{line['id']}: line is outside its shot")
+        shot = line['shot']
+        start, stop = shots.get(shot, (0, 0))
+        require(start <= line['master_start'] < stop, f"{line['id']}: line starts outside its shot")
+        continuation = line.get('continues_into')
+        if continuation is not None:
+            require(continuation == next_shot.get(shot), f"{line['id']}: continuation must be the next shot")
+        end_start, end_stop = shots[continuation or shot]
+        require(max(end_start, line['master_start']) <= line['master_end'] < end_stop,
+                f"{line['id']}: line ends outside its ending shot")
     for cue in data['cues']:
         point = 'master_frame' in cue
         span = 'master_start' in cue and 'master_end' in cue

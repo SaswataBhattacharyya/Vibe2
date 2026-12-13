@@ -1,5 +1,7 @@
 """Exercise the exact example replay and the recovery and validation contracts."""
 import argparse
+from contextlib import redirect_stdout
+from io import StringIO
 import importlib
 import json
 from pathlib import Path
@@ -89,7 +91,8 @@ class ProductionTest(unittest.TestCase):
         for step, *paths in DECISIONS:
             self.approve(step, *paths)
         self.cli('job', '--item', 'C02/T001', '--provider', 'h3-local', '--job-id',
-                 'EXAMPLE-0001', '--status', 'finished')
+                 'EXAMPLE-0001', '--status', 'finished', '--request',
+                 '10_takes/C02/discarded/T001/h3.prompt.txt')
         self.cli('reject', '--step', '11', '--item', 'C02/T001', '--reason',
                  '10_takes/C02/discarded/T001/reason.md', *OWNER)
         path = self.root / 'log' / 'approvals.jsonl'
@@ -171,6 +174,79 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(self.state()['steps']['04']['status'], 'open')
         self.assertEqual(self.state()['steps']['05']['status'], 'stale')
 
+    def test_same_outputs_with_changed_inputs_creates_revision(self):
+        self.approve(*DECISIONS[0])
+        self.approve(*DECISIONS[1])
+        (self.root / DECISIONS[0][1]).write_text('Revised brief')
+        self.approve(*DECISIONS[0])
+        self.assertEqual(self.state()['steps']['02']['status'], 'stale')
+        result = self.approve(*DECISIONS[1])
+        self.assertEqual(result['revision'], '002')
+        self.assertEqual(result['outputs'][0]['sha256'],
+                         approve.digest((self.root / DECISIONS[1][1]).read_bytes()))
+        self.assertEqual(self.state()['steps']['02']['status'], 'approved')
+        self.assertTrue(self.approve(*DECISIONS[1])['unchanged'])
+
+    def test_storyboard_panel_cites_frozen_sheet_selection(self):
+        for step, *paths in DECISIONS[:5]:
+            self.approve(step, *paths)
+        image = '04_bible/character/CHR_lion/candidates/lion.png'
+        path = self.root / image
+        path.parent.mkdir()
+        path.write_bytes(b'first image')
+        panel = '05_storyboard/P004.png'
+        (self.root / panel).write_bytes(b'panel image')
+        command = ('approve', '--step', '06', '--item', 'P004', '--files', panel, *OWNER)
+        self.cli(*command)
+        choose = ('select', '--sheet', 'CHR_lion', '--file', image, *OWNER)
+        chosen = self.cli(*choose)
+        first = self.cli(*command)
+        self.assertEqual(first['revision'], '002')
+        self.assertTrue(all(file in first['inputs'] for file in chosen['outputs']))
+        self.assertEqual(self.state()['steps']['06']['items']['P004']['status'], 'approved')
+        path.write_bytes(b'replacement at the same name')
+        replacement = self.cli(*choose)
+        self.assertEqual(self.state()['steps']['06']['items']['P004']['status'], 'stale')
+        second = self.cli(*command)
+        self.assertEqual(second['revision'], '003')
+        self.assertTrue(all(file in second['inputs'] for file in replacement['outputs']))
+        self.assertEqual(self.state()['steps']['06']['items']['P004']['status'], 'approved')
+
+    def test_first_frame_and_take_start_at_own_revision_001(self):
+        self.replay()
+        first_frame = '09_clips/C02/first_frame.png'
+        (self.root / first_frame).write_bytes(b'first frame')
+        decision = ('approve', '--step', '10', '--item', 'C02', '--files', first_frame, *OWNER)
+        result = self.cli(*decision)
+        self.assertEqual(result['revision'], '001')
+        self.assertEqual(result['outputs'][0]['path'], '09_clips/C02/first_frame/rev/001/first_frame.png')
+        self.assertEqual(self.state()['steps']['10']['items']['C02']['status'], 'approved')
+        self.assertTrue(self.cli(*decision)['unchanged'])
+        take = self.root / '10_takes/C02/T001/rev/001'
+        self.assertEqual({path.name for path in take.iterdir()},
+                         {'reason.md', 'seed.txt', 'h3.prompt.txt'})
+        self.assertTrue((self.root / '09_clips/C02/rev/001/refs.json').is_file())
+        page = (self.root / 'movie_log.html').read_text()
+        self.assertIn('<td>T001</td><td>discarded</td>', page)
+
+    def test_movie_log_clamps_cues_and_shows_carrying_dialogue(self):
+        self.replay()
+        page = (self.root / 'movie_log.html').read_text()
+        def shot(ident):
+            return page.split(f'<article id="{ident}">', 1)[1].split('</article>', 1)[0]
+
+        self.assertIn('<td>0–503</td><td>0–119 (continues)</td>', shot('S03'))
+        self.assertIn('<td>0–252</td><td>0–12 (continues)</td>', shot('S03'))
+        self.assertIn('<td>284</td><td>44</td>', shot('S03'))
+        self.assertIn('<td>384–444</td><td>24–47 (continues)</td>', shot('S04'))
+        self.assertIn('<td>384–444</td><td>0–36 (continues)</td>', shot('S05'))
+
+    def test_example_job_refuses_missing_request(self):
+        error = self.cli('job', '--item', 'C02/T001', '--provider', 'h3-local', '--job-id',
+                         'NO-REQUEST', '--status', 'finished', code=2)
+        self.assertIn('first job record requires --request', error)
+        self.assertFalse((self.root / 'log/jobs.jsonl').exists())
+
     def test_invalid_input_and_pending_jobs(self):
         source = '09_clips/C02/refs.json'
         data = json.loads((self.root / source).read_text())
@@ -202,12 +278,84 @@ class SpecTest(unittest.TestCase):
             path = Path(temp) / 'local.json'
             with self.assertRaisesRegex(schema.Refusal, 'schema_version, productions_root, tools'):
                 config.load_config(path=path)
+            template['productions_root'] = str(path.parent / 'productions')
+            template['tools'].pop('comfyui')
+            template['tools'].pop('h3')
             path.write_text(json.dumps(template))
             with self.assertRaisesRegex(schema.Refusal, 'tool unavailable'):
                 config.load_config('missing', path=path)
             with patch.dict('os.environ', {'OPENAI_API_KEY': 'secret-token'}):
                 self.assertEqual(config.load_config('image/gpt-image', path=path)['api_key_env'],
                                  'OPENAI_API_KEY')
+
+    def test_refuses_bad_tools_and_unedited_path_placeholders(self):
+        template = json.loads((ROOT / 'config' / 'local.example.json').read_text())
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'local.json'
+            original = json.dumps(template)
+            path.write_text(original)
+            with self.assertRaisesRegex(schema.Refusal, 'unedited absolute path'):
+                config.load_config(path=path)
+            template['productions_root'] = str(path.parent / 'productions')
+            path.write_text(json.dumps(template))
+            with self.assertRaisesRegex(schema.Refusal, 'unedited absolute path'):
+                config.load_config(path=path)
+            template['tools'] = []
+            path.write_text(json.dumps(template))
+            with self.assertRaisesRegex(schema.Refusal, 'tools must be an object'):
+                config.load_config(path=path)
+
+    def test_relocation_falls_back_and_refuses_if_both_probes_fail(self):
+        failure = subprocess.CompletedProcess([], 1, '', 'probe failed')
+        success = subprocess.CompletedProcess([], 0, '', '')
+        commands = patch.object(check, 'isolation_commands', return_value=[['bwrap'], ['unshare']])
+        with tempfile.TemporaryDirectory() as temp, commands:
+            root = Path(temp)
+            path = root / 'repo/scripts/build_log.py'
+            path.parent.mkdir(parents=True)
+            path.touch()
+            with patch.object(check.subprocess, 'run', side_effect=[failure, success, success]) as run:
+                output = StringIO()
+                with redirect_stdout(output):
+                    self.assertTrue(check.isolated(root, None))
+                self.assertIn('PASS unshare isolation probe', output.getvalue())
+                self.assertEqual([call.args[0][0] for call in run.call_args_list],
+                                 ['bwrap', 'unshare', 'unshare'])
+            with patch.object(check.subprocess, 'run', side_effect=[failure, failure]):
+                output = StringIO()
+                with redirect_stdout(output):
+                    self.assertFalse(check.isolated(root, None))
+                self.assertIn('FAIL isolation unavailable', output.getvalue())
+
+    def test_dialogue_continues_only_into_the_next_shot(self):
+        path = EXAMPLE / '07_audio/timing.json'
+        timing = json.loads(path.read_text())
+        schema.validate(timing, 'timing')
+        line = next(line for line in timing['lines'] if line['id'] == 'L002')
+        line['continues_into'] = 'S03'
+        with self.assertRaisesRegex(schema.Refusal, 'continuation must be the next shot'):
+            schema.validate(timing, 'timing')
+        line['continues_into'] = 'S05'
+        line['master_end'] = 407
+        with self.assertRaisesRegex(schema.Refusal, 'line ends outside'):
+            schema.validate(timing, 'timing')
+        line['master_end'] = 444
+        line['master_start'] = 408
+        with self.assertRaisesRegex(schema.Refusal, 'line starts outside'):
+            schema.validate(timing, 'timing')
+
+    def test_merged_frame_counts_and_tail_renders(self):
+        board = json.loads((EXAMPLE / '03_shotboard/shotboard.json').read_text())
+        cuts = json.loads((EXAMPLE / '08_blender/cut_list.json').read_text())
+        frame_counts = {shot['id']: shot['intended_frames'] for shot in board['shots']}
+        clip_frames = {clip['clip']: sum(frame_counts[shot] for shot in clip['shots'])
+                       for clip in board['clip_plan']}
+        tail = {shot['id']: shot['tail_render_frames'] for shot in cuts['shots']
+                if 'tail_render_frames' in shot}
+        self.assertEqual((clip_frames['C03'], clip_frames['C03'] + tail['S05'], tail['S05']),
+                         (144, 158, 14))
+        self.assertEqual((clip_frames['C02'], clip_frames['C02'] + tail['S03'], tail['S03']),
+                         (120, 124, 4))
 
     def test_scan_catches_external_dependency_and_paths(self):
         with tempfile.TemporaryDirectory() as temp:
