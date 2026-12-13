@@ -10,9 +10,9 @@ High above the forest floor, the clearing is still. In the shade of the trunk, a
 
 At ground level, a small MOUSE scurries out of the ferns, darting left to right across the leaf litter, stopping to sniff, then running again. It does not see the lion. It is heading straight for the gap between his forepaws.
 
-Close on the lion's head. The mouse passes in the foreground, tiny. **The lion's eye opens.** The birdsong thins.
+Close on the lion's head. The mouse passes in the foreground, tiny. **The lion's eye opens.** The birdsong thins. The mouse keeps running, unaware, closer with every step.
 
-The mouse stops. It has sensed something.
+Then it stops. It has sensed something.
 
 **The paw comes down.** *THUMP.* The mouse is pinned beneath it, only its head and whiskers free.
 
@@ -23,10 +23,10 @@ The lion lowers his head to look at what he has caught.
 
 The mouse, under the paw, trembling, looks up at the vast face.
 
-> **MOUSE (S2)** *(small, quick)*
+> **MOUSE (S2)** *(small, quick; the line carries over onto the lion)*
 > Please — let me go. One day I could help you.
 
-Hold on the lion. He considers.
+Hold on the lion in silence. He considers.
 
 ---
 

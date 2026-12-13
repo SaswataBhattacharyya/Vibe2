@@ -31,7 +31,7 @@ This example covers S03 in full. The other shots follow the same pattern.
 
 ### Intent
 
-Use the mouse's low viewpoint. Keep the lion's eye and near paw readable together. The mouse stops as the lion wakes, the paw closes the escape route on local frame 44, then hold long enough to see the mouse react under it. Keep the near paw, visible head and forest landmarks identifiable at the start, at contact and at the release of tension.
+Use the mouse's low viewpoint. Keep the lion's eye and near paw readable together. The lion wakes and the audience sees it a long beat before the mouse senses anything; then the mouse stops, the paw closes the escape route on local frame 44, then hold long enough to see the mouse react under it. Keep the near paw, visible head and forest landmarks identifiable at the start, at contact and at the release of tension.
 
 ### Camera `CAM_S03`
 
@@ -47,9 +47,10 @@ Use the mouse's low viewpoint. Keep the lion's eye and near paw readable togethe
 | Frame | Lion | Mouse |
 | --- | --- | --- |
 | 0 | Asleep, eyelid closed, slow breath (body scale ±1 % on a 48-frame cycle) | Enters frame left, running right, about 0.25 m/s |
-| 18 | Eyelid opens over 3 frames | Still running |
-| 25 | — | Stops dead, head up |
-| 29 | Near forepaw lifts: shoulder rotates, paw rises about 15 cm | Frozen |
+| 12 | Eyelid opens over 3 frames, as the push begins | Still running |
+| 15–25 | Eye open, still; only the breath moves | Still running, unaware |
+| 26 | — | Stops dead, head up |
+| 30 | Near forepaw lifts: shoulder rotates, paw rises about 15 cm | Frozen |
 | 44 | **Contact.** Paw down, covering the mouse's body; mouse's head and whiskers stay visible in front of the pads | Pinned |
 | 50 | Head lowers toward the paw over 18 frames; breathing slows | Head tilts up |
 | 63–105 | Jaw opens and closes with the line L001 (rough syllable shapes are enough) | Small trembles |
@@ -60,13 +61,13 @@ Use the mouse's low viewpoint. Keep the lion's eye and near paw readable togethe
 
 - On frame 44 the paw's underside touches the ground plane exactly. No intersection with the mouse proxy: the mouse sits in a small hollow under the pad.
 - From 44 to 123, the paw does not move. The mouse head stays fully in front of the pad edge, never hidden.
-- The near eye stays visible from 18 onward: check that the push does not hide it behind the mane proxy.
+- The near eye stays visible from 12 onward: check that the push does not hide it behind the mane proxy.
 
 ### Sound sync to check in the playblast
 
 | Master frame | Shot-local | Event |
 | --- | --- | --- |
-| 258 | 18 | Music silent, birdsong thinner, eye opens |
+| 252 | 12 | Music silent, birdsong thinner, eye opens |
 | 284 | 44 | Paw thump (Q003) lands with contact |
 | 303–345 | 63–105 | "Where are you going?" (L001) with jaw movement |
 

@@ -123,4 +123,4 @@ Before the owner commits to a change, the agent lists everything it affects. Unt
 
 ## 9. Example data
 
-Any file that is example data says so on its first line (Markdown) or in an `"example": true` field (JSON). Agents never treat example data as an approved production.
+Any file that is example data says so on its first line (Markdown) or in an `"example": true` field (JSON). Files sent verbatim to a tool, such as `h3.prompt.txt`, carry no banner, because the banner would be sent too; the folder's README marks them. Agents never treat example data as an approved production.
