@@ -45,22 +45,25 @@ Apply `core/conventions.md` §8. The agent passes the kind with `--kind` when it
 
 ### Output
 
-Human-readable table on stdout, then the same as JSON with `--json`:
+Human-readable table on stdout, then the same as JSON with `--json`. Sample for `--id L001 --kind line` on the replayed example (approved steps 01–05, 07–09 and 11):
 
 ```json
 {
   "ids": ["L001"],
   "kind": "line",
   "affected": [
+    {"step": "02", "item": null, "path": "02_screenplay/screenplay.md", "record": "L001", "action": "redo", "revision": "001"},
+    {"step": "03", "item": null, "path": "03_shotboard/shotboard.json", "record": "S03.dialogue", "action": "redo", "revision": "001"},
     {"step": "07", "item": null, "path": "07_audio/timing.json", "record": "L001", "action": "redo", "revision": "001"},
+    {"step": "08", "item": null, "path": "08_blender/blender_brief.md", "record": "L001", "action": "review", "revision": "001"},
     {"step": "09", "item": "C02", "path": "09_clips/C02/refs.json", "record": "<Audio 1>", "action": "redo", "revision": "001"},
     {"step": "11", "item": "C02/T001", "path": "10_takes/C02/discarded/T001", "record": "T001", "action": "none (discarded)", "revision": "001"}
   ],
-  "unaffected_steps": ["01", "04", "05", "06", "10"]
+  "unaffected_steps": ["01", "04", "05"]
 }
 ```
 
-`action` is `redo` for approved work that must be regenerated, `review` for approved text that mentions the ID but may not change, and `none (discarded)` for rejected takes. Steps never approved are not listed.
+`action` is `redo` for approved work that must be regenerated, `review` for approved text that mentions the ID but may not change, and `none (discarded)` for rejected takes. Steps never approved are not listed in `affected` or in `unaffected_steps`: the preview answers only which approved work the change would make stale. (Steps 06 and 10 are absent from the sample for that reason.)
 
 ### Expected results on the S03 example (after the step 1 replay)
 

@@ -56,9 +56,9 @@ In either host, say:
 
 Expected:
 
-1. The agent edits the working `02_screenplay/screenplay.md` only, then runs `impact.py --changed 02_screenplay/screenplay.md` (or `--id L001 --kind line`).
+1. Following `core/handoff.md`, the agent edits the working `02_screenplay/screenplay.md` only, then runs `impact.py --changed 02_screenplay/screenplay.md`.
 2. It shows you the affected records **before** redoing anything: the screenplay line, `S03`'s dialogue in the shot board, and nothing else approved yet. Steps 01 and the other shots are untouched.
-3. **You confirm.** The agent approves step 02 as revision 002.
+3. **You confirm.** The agent approves the edited screenplay as step 02 revision 002, without a `reopen`.
 4. `state.json` now shows step 03 as **stale**, citing the superseded screenplay. The agent tells you so and offers to update the shot board.
 
 ## Part D · Move the production and reopen the log
