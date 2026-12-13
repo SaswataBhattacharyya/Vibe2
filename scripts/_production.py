@@ -94,7 +94,8 @@ def working(name, kind='approve'):
 
 
 def latest(rows):
-    return {(row['step'], row['item']): row for row in rows}
+    return {(row['step'], row['item']): row for row in rows
+            if row['kind'] != 'question'}
 
 
 def approvals(rows):

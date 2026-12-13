@@ -153,6 +153,25 @@ def slot_paths(root, active):
     return sorted(slots, key=lambda entry: (entry['step'], entry['path'])), expected
 
 
+def open_questions(rows):
+    pending = {}
+    for row in rows:
+        if row['kind'] in ('question', 'approve', 'reopen', 'reject'):
+            pending.pop(row['step'], None)
+        if row['kind'] == 'question':
+            pending[row['step']] = row['question']
+    return pending
+
+
+def ask(root, args, rows, jobs):
+    row = {'kind': 'question', 'step': args.step, 'question': args.question,
+           'host': args.host, 'model': args.model, 'time': timestamp()}
+    validate(row, 'approval_line')
+    append(root, 'approvals', row)
+    rebuild(root, rows + [row], jobs)
+    return row
+
+
 def rebuild(root, rows, jobs):
     current = latest(rows)
     active = approvals(rows)
@@ -215,13 +234,13 @@ def rebuild(root, rows, jobs):
     state = {
         'production': root.name, 'rebuilt_at': moment, 'steps': steps,
         'next_step': next((step for step, item in steps.items() if item['status'] != 'approved'), None),
-        'open_question': None, 'empty_slots': slots,
+        'open_question': next(reversed(open_questions(rows).values()), None), 'empty_slots': slots,
         'pending_jobs': sorted((job for job in pending.values()
                                 if job['status'] in ('submitted', 'running')),
                                key=lambda job: job['job_id']),
         'stale': sorted(stale, key=lambda entry: (entry['path'], entry['reason'])),
     }
-    if any(row.get('example') for row in rows + jobs) or (not rows and is_example(root)):
+    if any(row.get('example') for row in rows + jobs) or (not current and is_example(root)):
         state['example'] = True
     for (step, _), row in active.items():
         if step == '01':
@@ -414,7 +433,7 @@ def parser():
     cli = DecisionParser(description=__doc__)
     cli.add_argument('production', type=Path)
     commands = cli.add_subparsers(dest='command', required=True)
-    for name in ('approve', 'select', 'reject', 'reopen', 'job', 'rebuild'):
+    for name in ('approve', 'select', 'reject', 'reopen', 'job', 'ask', 'rebuild'):
         command = commands.add_parser(name)
         if name in ('approve', 'reject', 'reopen'):
             command.add_argument('--step', required=True, choices=STEPS)
@@ -422,6 +441,10 @@ def parser():
         if name in ('approve', 'select', 'reject', 'reopen'):
             command.add_argument('--expect-prior', metavar='NNN')
             for arg in ('owner-note', 'host', 'model'):
+                command.add_argument('--' + arg, required=True)
+        if name == 'ask':
+            command.add_argument('--step', required=True, choices=STEPS)
+            for arg in ('question', 'host', 'model'):
                 command.add_argument('--' + arg, required=True)
         if name == 'approve':
             command.add_argument('--files', nargs='+', required=True)
@@ -446,7 +469,7 @@ def main():
         if args.command == 'select':
             args.step, args.item = '06', args.sheet
         expected = None
-        if hasattr(args, 'step'):
+        if args.command in ('approve', 'select', 'reject', 'reopen'):
             scope(args.step, args.item)
             if args.expect_prior is not None:
                 require(re.fullmatch(r'[0-9]{3}', args.expect_prior), 'invalid expected revision')
@@ -459,6 +482,8 @@ def main():
                 result = rebuild(root, rows, jobs)
             elif args.command == 'job':
                 result = job(root, args, rows, jobs)
+            elif args.command == 'ask':
+                result = ask(root, args, rows, jobs)
             else:
                 result = decision(root, args, rows, jobs, expected)
         print(json.dumps(result, sort_keys=True))

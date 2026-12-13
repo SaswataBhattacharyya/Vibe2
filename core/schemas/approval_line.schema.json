@@ -1,80 +1,153 @@
 {
-  "type": "object",
-  "properties": {
-    "kind": {
-      "enum": [
-        "approve",
-        "select",
-        "reject",
-        "reopen"
-      ]
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "approve",
+            "select",
+            "reject",
+            "reopen"
+          ]
+        },
+        "step": {
+          "$ref": "#/$defs/step"
+        },
+        "item": {
+          "type": [
+            "null",
+            "string"
+          ],
+          "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9]{3}$"
+        },
+        "prior_revision": {
+          "type": [
+            "null",
+            "string"
+          ],
+          "pattern": "^[0-9]{3}$"
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "path",
+              "sha256"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "path",
+              "sha256"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "owner_note": {
+          "type": "string"
+        },
+        "host": {
+          "$ref": "#/$defs/host"
+        },
+        "model": {
+          "$ref": "#/$defs/model"
+        },
+        "time": {
+          "$ref": "#/$defs/time"
+        },
+        "example": {
+          "enum": [
+            true
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "step",
+        "item",
+        "revision",
+        "prior_revision",
+        "inputs",
+        "outputs",
+        "owner_note",
+        "host",
+        "model",
+        "time"
+      ],
+      "additionalProperties": false
     },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "question"
+          ]
+        },
+        "step": {
+          "$ref": "#/$defs/step"
+        },
+        "host": {
+          "$ref": "#/$defs/host"
+        },
+        "model": {
+          "$ref": "#/$defs/model"
+        },
+        "time": {
+          "$ref": "#/$defs/time"
+        },
+        "question": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "kind",
+        "step",
+        "question",
+        "host",
+        "model",
+        "time"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
     "step": {
       "type": "string",
       "pattern": "^(0[1-9]|1[0-2])$"
-    },
-    "item": {
-      "type": [
-        "null",
-        "string"
-      ],
-      "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
-    },
-    "revision": {
-      "type": "string",
-      "pattern": "^[0-9]{3}$"
-    },
-    "prior_revision": {
-      "type": [
-        "null",
-        "string"
-      ],
-      "pattern": "^[0-9]{3}$"
-    },
-    "inputs": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
-          },
-          "sha256": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          }
-        },
-        "required": [
-          "path",
-          "sha256"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "outputs": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
-          },
-          "sha256": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          }
-        },
-        "required": [
-          "path",
-          "sha256"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "owner_note": {
-      "type": "string"
     },
     "host": {
       "type": "string"
@@ -85,26 +158,6 @@
     "time": {
       "type": "string",
       "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?(?:Z|[+-]\\d\\d:\\d\\d)$"
-    },
-    "example": {
-      "enum": [
-        true
-      ]
     }
-  },
-  "required": [
-    "kind",
-    "step",
-    "item",
-    "revision",
-    "prior_revision",
-    "inputs",
-    "outputs",
-    "owner_note",
-    "host",
-    "model",
-    "time"
-  ],
-  "additionalProperties": false,
-  "$schema": "https://json-schema.org/draft/2020-12/schema"
+  }
 }

@@ -29,6 +29,15 @@ def validate(data, name):
 
 
 def _check(value, rule, root, where):
+    if 'oneOf' in rule:
+        errors = []
+        for choice in rule['oneOf']:
+            try:
+                _check(value, choice, root, where)
+            except Refusal as error:
+                errors.append(str(error))
+        if len(rule['oneOf']) - len(errors) != 1:
+            raise Refusal(f'{where}: expected exactly one matching schema: {" / ".join(errors)}')
     if '$ref' in rule:
         target = root
         for part in rule['$ref'].removeprefix('#/').split('/'):

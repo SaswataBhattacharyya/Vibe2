@@ -60,8 +60,9 @@ def status(entry):
 
 def history(rows):
     return table(('Kind', 'Step', 'Item', 'Revision', 'Time', 'Host', 'Model', 'Owner note'),
-                 ([text(row[key]) for key in ('kind', 'step', 'item', 'revision', 'time',
-                                             'host', 'model', 'owner_note')]
+                 ([text(row.get(key)) for key in ('kind', 'step', 'item', 'revision', 'time',
+                                                 'host', 'model')]
+                  + [text(row.get('question', row.get('owner_note')))]
                   for row in reversed(rows)))
 
 
