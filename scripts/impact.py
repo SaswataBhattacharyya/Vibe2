@@ -56,26 +56,28 @@ def diff_ids(before, after):
             lines[label].extend(range(start + 1, end + 1))
             if start == end:
                 continue
-            for line in text[start:end]:
-                ids.update(tokens(line))
+            changed_ids = set().union(*(tokens(line) for line in text[start:end]))
             for line in reversed(text[:start]):
                 if CONTEXT.search(line):
-                    ids.update(tokens(line))
+                    changed_ids.update(tokens(line))
                     break
+            if any(re.fullmatch(LINE, key) for key in changed_ids):
+                changed_ids = {key for key in changed_ids if not re.fullmatch(SPEAKER, key)}
+            ids.update(changed_ids)
     return ids, lines
 
 
 class Preview:
     def __init__(self, root, rows):
         self.root = root
-        self.rows = latest(rows)
+        self.approved = latest(row for row in rows if row['kind'] in POSITIVE)
+        self.discarded = {key: row for key, row in latest(rows).items() if row['kind'] == 'reject'}
         self.outputs = defaultdict(list)
-        for (step, item), row in self.rows.items():
-            if row['kind'] in POSITIVE:
-                for entry in row['outputs']:
-                    path = working(entry['path'])
-                    self.outputs[step].append(Output(step, item, row['revision'], path,
-                                                     entry['path'], entry['sha256']))
+        for (step, item), row in self.approved.items():
+            for entry in row['outputs']:
+                path = working(entry['path'])
+                self.outputs[step].append(Output(step, item, row['revision'], path,
+                                                 entry['path'], entry['sha256']))
         self.affected = {}
         self.text = {}
 
@@ -190,16 +192,17 @@ class Preview:
                 citation = re.search(r'^\*\*Cites:\*\*(.*)$', self.read(output), re.MULTILINE)
                 if citation:
                     cited = tokens(citation[1]) & sheets
-            if (panel in ids or ('camera' in kinds and panel in panels)
-                    or panel in image_panels or cited):
-                self.add(output, panel, 'review', item=panel)
+            camera_panel = 'camera' in kinds and (panel in ids or panel in panels)
+            if panel in ids or camera_panel or panel in image_panels or cited:
+                action = 'redo' if camera_panel and output.path.endswith('.prompt.md') else 'review'
+                self.add(output, panel, action, item=panel)
 
-        hashes = {(entry['path'], entry['sha256']) for (_, item), row in self.rows.items()
+        hashes = {(entry['path'], entry['sha256']) for (_, item), row in self.approved.items()
                   if row['kind'] == 'select' and item in sheets
                   for entry in row['outputs'] if PurePosixPath(entry['path']).suffix != '.json'}
         for step in ('06', '10'):
             for output in self.outputs[step]:
-                row = self.rows[(step, output.item)]
+                row = self.approved[(step, output.item)]
                 panel = PurePosixPath(output.path).stem
                 if step == '06' and re.fullmatch(PANEL, panel) and (
                         panel in ids or ('camera' in kinds and panel in panels)
@@ -242,8 +245,8 @@ class Preview:
         return related
 
     def takes(self, ids, clips, hashes):
-        for (step, item), row in self.rows.items():
-            if step != '11' or row['kind'] not in ('approve', 'reject'):
+        for (step, item), row in (self.approved | self.discarded).items():
+            if step != '11':
                 continue
             clip, _, take = item.partition('/')
             if (clip not in clips and not ids.intersection((clip, item, take))
@@ -298,7 +301,7 @@ class Preview:
 
         affected = sorted(self.affected.values(), key=lambda entry: (
             entry['step'], entry['item'] or '', entry['path'], entry['record']))
-        approved_steps = {row['step'] for row in self.rows.values() if row['kind'] in POSITIVE}
+        approved_steps = {step for step, _ in self.approved}
         report = {'ids': sorted(ids), 'kind': kind, 'affected': affected,
                   'unaffected_steps': sorted(approved_steps - {entry['step'] for entry in affected})}
         if changed_lines is not None:

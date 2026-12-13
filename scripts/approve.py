@@ -156,7 +156,7 @@ def slot_paths(root, active):
 def open_questions(rows):
     pending = {}
     for row in rows:
-        if row['kind'] in ('question', 'approve', 'reopen', 'reject'):
+        if row['kind'] in ('question', 'approve', 'select', 'reopen', 'reject'):
             pending.pop(row['step'], None)
         if row['kind'] == 'question':
             pending[row['step']] = row['question']
@@ -166,6 +166,8 @@ def open_questions(rows):
 def ask(root, args, rows, jobs):
     row = {'kind': 'question', 'step': args.step, 'question': args.question,
            'host': args.host, 'model': args.model, 'time': timestamp()}
+    if is_example(root) or any(entry.get('example') for entry in rows + jobs):
+        row['example'] = True
     validate(row, 'approval_line')
     append(root, 'approvals', row)
     rebuild(root, rows + [row], jobs)

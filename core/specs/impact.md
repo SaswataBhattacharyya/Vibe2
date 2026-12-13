@@ -80,7 +80,7 @@ Human-readable table on stdout, then the same as JSON with `--json`. Sample for 
 python3 scripts/approve.py <production> ask --step NN --question TEXT --host TEXT --model TEXT
 ```
 
-Appends a `question` line to `log/approvals.jsonl` (`kind: "question"`, `step`, `question`, `host`, `model`, `time`; no outputs). `state.json.open_question` is the latest question whose step has had no decision since. Any later `approve`, `reopen` or `reject` on that step clears it. Add `question` to `approval_line.schema.json`.
+Appends a `question` line to `log/approvals.jsonl` (`kind: "question"`, `step`, `question`, `host`, `model`, `time`; no outputs). `state.json.open_question` is the latest question whose step has had no decision since. Any later `approve`, `select`, `reopen` or `reject` on that step clears it. Add `question` to `approval_line.schema.json`.
 
 ## 3. Rebuild on start
 

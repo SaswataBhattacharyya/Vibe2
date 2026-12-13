@@ -131,6 +131,11 @@
         "question": {
           "type": "string",
           "pattern": "\\S"
+        },
+        "example": {
+          "enum": [
+            true
+          ]
         }
       },
       "required": [
