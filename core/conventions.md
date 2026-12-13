@@ -67,7 +67,10 @@ Shot IDs are numbered in edit order when the shot board is first approved. A sho
 ## 3. Revisions
 
 - **Working files** live in the step folder and can be edited freely until approved.
-- **Approved revisions** are frozen by `scripts/approve.py` into `<folder>/rev/<NNN>/` for each folder the step writes (for per-item steps such as clips, `<folder>/<ITEM>/rev/<NNN>/`) (three digits, starting at `001`). A frozen revision is never edited.
+- **Approved revisions** are frozen by the approval script into the revision directory for that step and item, with three-digit numbers starting at `001`. A frozen revision is never edited.
+- Most steps use `<folder>/rev/<NNN>/`. Step 06 stores sheet selections in their sheet folder’s revision directory and panel images in `05_storyboard/<PANEL_ID>/rev/<NNN>/` (`05_storyboard/panels/rev/<NNN>/` for a panel batch).
+- Step 09 uses `09_clips/<CLIP_ID>/rev/<NNN>/`. Step 10 uses its own `09_clips/<CLIP_ID>/first_frame/rev/<NNN>/`.
+- Step 11 freezes an individual take, approved or rejected, in `10_takes/<CLIP_ID>/<TAKE_ID>/rev/<NNN>/`. Working takes stay under `approved/` or `discarded/`. A clip-level approval uses `10_takes/<CLIP_ID>/rev/<NNN>/`.
 - **Later steps read approved revisions only**, by their `rev/<NNN>/` path, never a working file.
 - `state.json` names the latest approved revision of every step.
 
@@ -123,4 +126,4 @@ Before the owner commits to a change, the agent lists everything it affects. Unt
 
 ## 9. Example data
 
-Any file that is example data says so on its first line (Markdown) or in an `"example": true` field (JSON). Agents never treat example data as an approved production.
+Any file that is example data says so on its first line (Markdown) or in an `"example": true` field (JSON). Files sent verbatim to a tool, such as `h3.prompt.txt`, carry no banner, because the banner would be sent too; the folder's README marks them. Agents never treat example data as an approved production.

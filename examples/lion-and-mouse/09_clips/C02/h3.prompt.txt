@@ -1,5 +1,3 @@
-EXAMPLE DATA: hand-written reference for Vibe2 build step 1. Section syntax to be confirmed against the extracted H3 reference grammar at build step 5.
-
 [subject_definitions]
 (S1) Lion: an adult male African lion with a tawny-ochre coat, a full dark brown mane and a small scar across the bridge of the nose, as shown in <Picture 1>.
 Mouse: a small wood mouse with gray-brown fur, an off-white belly and large rounded ears, as shown in <Picture 1>.
@@ -10,15 +8,15 @@ Mouse: a small wood mouse with gray-brown fur, an off-white belly and large roun
 
 [retention_analysis]
 <Picture 1>: fully_preserved. Characters, set, composition and light of the first frame.
-<Video 1>: fully_preserved for camera movement, timing and blocking. Its gray and colored shapes are position guides only; do not reproduce their look.
+<Video 1>: fully_preserved for camera movement, timing and blocking. Its gray shapes are position guides only; do not reproduce their look.
 <Audio 1>: fully_copy. The lion's line and the paw thump land exactly where they are in the audio.
 
 [detailed_description]
 [Shot 1] 0.00–5.17 s. Ground-level medium two-shot at the mouse's eye height, 45 mm lens. The lion lies asleep on his side in front of a mossy fallen trunk, head in the upper right of frame, near forepaw at center. The mouse runs in from the lower left, moving right across the leaf litter.
+0.50 s: the lion's eye opens. The mouse does not notice and keeps running.
 0.50–1.50 s: the camera pushes in slowly and smoothly toward the lion's head, which grows slightly in frame, then the camera holds still to the end.
-0.75 s: the lion's eye opens.
-1.04 s: the mouse stops dead and lifts its head.
-1.21 s: the lion's near forepaw lifts.
+1.08 s: the mouse stops dead and lifts its head.
+1.25 s: the lion's near forepaw lifts.
 1.83 s: the paw comes down on the mouse with a heavy thump, pinning its body; the mouse's head and whiskers stay visible in front of the paw. A few leaves lift from the impact.
 2.08 s: the lion lowers his head toward the paw.
 2.63–4.38 s: (S1) "Where are you going?" spoken low, almost amused; his mouth moves with the words. The mouse trembles, looking up.
@@ -26,7 +24,7 @@ Mouse: a small wood mouse with gray-brown fur, an off-white belly and large roun
 The fallen trunk and fern clump do not move. The mouse keeps the same size throughout.
 
 [overall_soundscape]
-Quiet forest ambience with sparse birdsong that thins after the eye opens. A heavy, close paw thump at 1.83 s. The lion's deep, low voice.
+Only the sounds in <Audio 1>: a heavy, close paw thump at 1.83 s and the lion's deep, low voice from 2.63 s. No other sound.
 
 [non_diegetic_music]
 N/A

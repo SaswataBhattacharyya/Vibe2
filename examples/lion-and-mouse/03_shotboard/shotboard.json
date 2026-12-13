@@ -1,7 +1,11 @@
 {
   "example": true,
   "fps": 24,
-  "profile_versions": { "type": "movie@0.1.0", "style": "movie/suspense@0.1.0", "look": "realistic@0.1.0" },
+  "profile_versions": {
+    "type": "movie@0.1.0",
+    "style": "movie/suspense@0.1.0",
+    "look": "realistic@0.1.0"
+  },
   "screenplay_revision": "02_screenplay/rev/001",
   "scenes": [
     {
@@ -10,11 +14,20 @@
         "point_of_view": "The mouse. Camera at its height for every shot except the opening.",
         "audience_knows_before": "Nothing yet; the opening shows them the sleeping lion before the mouse arrives.",
         "change": "A safe crossing becomes capture.",
-        "revealed_by": ["The lion's eye opening (audience only)", "The paw and its thump (the mouse feels it)"]
+        "revealed_by": [
+          "The lion's eye opening (audience only)",
+          "The paw and its thump (the mouse feels it)"
+        ]
       }
     }
   ],
-  "order": ["S01", "S02", "S03", "S04", "S05"],
+  "order": [
+    "S01",
+    "S02",
+    "S03",
+    "S04",
+    "S05"
+  ],
   "shots": [
     {
       "id": "S01",
@@ -54,19 +67,50 @@
         "subject": "lion's head",
         "growth_pct": 15,
         "easing": "ease-in-out",
-        "after": "locked through the cut"
+        "after": "locked through the cut",
+        "motivation": "The push starts with the eye opening and draws the audience to it."
       },
       "blocking": [
-        { "frame": 0, "actor": "mouse", "action": "enters frame left, running right along the leaf litter" },
-        { "frame": 18, "actor": "lion", "action": "eye opens" },
-        { "frame": 25, "actor": "mouse", "action": "stops, head up, sniffing" },
-        { "frame": 29, "actor": "lion", "action": "near forepaw lifts" },
-        { "frame": 44, "actor": "lion", "action": "paw makes contact; mouse pinned, head and whiskers free" },
-        { "frame": 50, "actor": "lion", "action": "head lowers to look down at the mouse as the breath settles" }
+        {
+          "frame": 0,
+          "actor": "mouse",
+          "action": "enters frame left, running right along the leaf litter"
+        },
+        {
+          "frame": 12,
+          "actor": "lion",
+          "action": "eye opens; the audience sees it, the mouse does not"
+        },
+        {
+          "frame": 26,
+          "actor": "mouse",
+          "action": "stops, head up, sniffing"
+        },
+        {
+          "frame": 30,
+          "actor": "lion",
+          "action": "near forepaw lifts"
+        },
+        {
+          "frame": 44,
+          "actor": "lion",
+          "action": "paw makes contact; mouse pinned, head and whiskers free"
+        },
+        {
+          "frame": 50,
+          "actor": "lion",
+          "action": "head lowers to look down at the mouse as the breath settles"
+        }
       ],
       "light": "Dappled key from screen right, late afternoon, warm. Lion's face half in shade of the trunk.",
-      "dialogue": ["L001"],
-      "cues": ["Q001", "Q002", "Q003"],
+      "dialogue": [
+        "L001"
+      ],
+      "cues": [
+        "Q001",
+        "Q002",
+        "Q003"
+      ],
       "transition_in": "hard cut",
       "speed_effect": null,
       "continuity": [
@@ -74,15 +118,23 @@
         "Fallen trunk and fern clump stay fixed behind the lion.",
         "Paw position and occlusion hold from 44 to the end of the shot."
       ],
-      "panels": ["P004", "P005", "P006"],
-      "sheets": ["CHR_lion", "CHR_mouse", "SET_forest_clearing"],
+      "panels": [
+        "P004",
+        "P005",
+        "P006"
+      ],
+      "sheets": [
+        "CHR_lion",
+        "CHR_mouse",
+        "SET_forest_clearing"
+      ],
       "review_question": "Does the paw land with the thump, and does the audience see the eye before the mouse reacts?"
     },
     {
       "id": "S04",
       "scene": "SC01",
       "outline_only": true,
-      "purpose": "The mouse's fear, from under the paw, looking up at the lion.",
+      "purpose": "The mouse's fear, from under the paw, looking up at the lion; it starts to plead.",
       "reveal": "How small and trapped the mouse is.",
       "intended_frames": 48
     },
@@ -90,14 +142,34 @@
       "id": "S05",
       "scene": "SC01",
       "outline_only": true,
-      "purpose": "The mouse pleads; hold on the lion considering.",
+      "purpose": "The mouse's plea carries over the cut from S04; hold on the lion as he considers.",
       "reveal": "The lion's choice is open.",
-      "intended_frames": 72
+      "intended_frames": 96
     }
   ],
   "clip_plan": [
-    { "clip": "C01", "shots": ["S01", "S02"], "note": "Same set, cut at clip-local frame 120." },
-    { "clip": "C02", "shots": ["S03"], "note": "The catch, alone: hardest action, Blender-guide test clip." },
-    { "clip": "C03", "shots": ["S04", "S05"], "note": "Same set and cast, cut at clip-local frame 48." }
+    {
+      "clip": "C01",
+      "shots": [
+        "S01",
+        "S02"
+      ],
+      "note": "Same set, cut at clip-local frame 120."
+    },
+    {
+      "clip": "C02",
+      "shots": [
+        "S03"
+      ],
+      "note": "The catch, alone: hardest action, Blender-guide test clip."
+    },
+    {
+      "clip": "C03",
+      "shots": [
+        "S04",
+        "S05"
+      ],
+      "note": "Same set and cast, cut at clip-local frame 48. L002 runs across the cut (L-cut)."
+    }
   ]
 }

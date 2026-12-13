@@ -1,0 +1,180 @@
+{
+  "type": "object",
+  "properties": {
+    "example": {
+      "enum": [
+        true
+      ]
+    },
+    "fps": {
+      "enum": [
+        24
+      ]
+    },
+    "shotboard_revision": {
+      "type": "string",
+      "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "total_frames": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "shots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^S[0-9]{2}$"
+          },
+          "master_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "master_end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "master_start",
+          "master_end",
+          "frames"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^L[0-9]{3}$"
+          },
+          "speaker": {
+            "type": "string",
+            "pattern": "^(CHR|SET|PRP)_[A-Za-z0-9_]+$"
+          },
+          "speaker_tag": {
+            "type": "string",
+            "pattern": "^S[0-9]$"
+          },
+          "text": {
+            "type": "string"
+          },
+          "delivery": {
+            "type": "string"
+          },
+          "master_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "master_end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "shot": {
+            "type": "string",
+            "pattern": "^S[0-9]{2}$"
+          },
+          "continues_into": {
+            "type": "string",
+            "pattern": "^S[0-9]{2}$"
+          },
+          "edit_note": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string",
+            "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          }
+        },
+        "required": [
+          "id",
+          "speaker",
+          "speaker_tag",
+          "text",
+          "master_start",
+          "master_end",
+          "shot",
+          "file"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "cues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^Q[0-9]{3}$"
+          },
+          "kind": {
+            "enum": [
+              "sfx",
+              "ambience",
+              "music"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "sync": {
+            "enum": [
+              "hard",
+              "soft"
+            ]
+          },
+          "file": {
+            "type": "string",
+            "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "master_frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "master_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "master_end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "shot": {
+            "type": "string",
+            "pattern": "^S[0-9]{2}$"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "description",
+          "sync",
+          "file"
+        ],
+        "additionalProperties": true
+      }
+    }
+  },
+  "required": [
+    "fps",
+    "shotboard_revision",
+    "total_frames",
+    "shots",
+    "lines",
+    "cues"
+  ],
+  "additionalProperties": true,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -8,7 +8,7 @@
     { "id": "S02", "master_start": 120, "master_end": 239, "camera": "CAM_S02", "tail_render_frames": 3 },
     { "id": "S03", "master_start": 240, "master_end": 359, "camera": "CAM_S03", "tail_render_frames": 4 },
     { "id": "S04", "master_start": 360, "master_end": 407, "camera": "CAM_S04" },
-    { "id": "S05", "master_start": 408, "master_end": 479, "camera": "CAM_S05", "tail_render_frames": 4 }
+    { "id": "S05", "master_start": 408, "master_end": 503, "camera": "CAM_S05", "tail_render_frames": 14 }
   ],
   "moved_cuts": []
 }

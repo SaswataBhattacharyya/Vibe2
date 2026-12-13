@@ -38,7 +38,7 @@ Cross-checks (in the validator, not the schema): every ID in `order` exists in `
 Top level: `fps`, `shotboard_revision`, `total_frames`, `shots[]`, `lines[]`, `cues[]`.
 
 - `shots[]`: `id`, `master_start`, `master_end`, `frames`. Check `frames == master_end - master_start + 1`, shots contiguous, and the last `master_end + 1 == total_frames`.
-- `lines[]`: `id`, `speaker` (sheet ID), `speaker_tag` (`^S\d$`), `text`, `master_start`, `master_end`, `shot`, `file`; optional `delivery`. Check the line lies inside its shot.
+- `lines[]`: `id`, `speaker` (sheet ID), `speaker_tag` (`^S\d$`), `text`, `master_start`, `master_end`, `shot`, `file`; optional `delivery`, `continues_into` (shot ID) and `edit_note`. `shot` is the shot where the line starts. Check the line starts inside `shot` and ends inside `continues_into` when given (an L-cut or J-cut across the cut), otherwise inside `shot`. `continues_into` must be the next shot in order.
 - `cues[]`: `id`, `kind` (`sfx` | `ambience` | `music`), `description`, `sync` (`hard` | `soft`), `file`; either `master_frame` or `master_start` + `master_end`. A `hard` cue requires `master_frame` and `shot`.
 
 ## `cut_list.schema.json` · `08_blender/cut_list.json`
