@@ -1,0 +1,66 @@
+{
+  "example": true,
+  "fps": 24,
+  "shotboard_revision": "03_shotboard/rev/001",
+  "total_frames": 480,
+  "shots": [
+    { "id": "S01", "master_start": 0,   "master_end": 119, "frames": 120 },
+    { "id": "S02", "master_start": 120, "master_end": 239, "frames": 120 },
+    { "id": "S03", "master_start": 240, "master_end": 359, "frames": 120 },
+    { "id": "S04", "master_start": 360, "master_end": 407, "frames": 48 },
+    { "id": "S05", "master_start": 408, "master_end": 479, "frames": 72 }
+  ],
+  "lines": [
+    {
+      "id": "L001",
+      "speaker": "CHR_lion",
+      "speaker_tag": "S1",
+      "text": "Where are you going?",
+      "delivery": "low, almost amused",
+      "master_start": 303,
+      "master_end": 345,
+      "shot": "S03",
+      "file": "07_audio/dialogue/L001.wav"
+    },
+    {
+      "id": "L002",
+      "speaker": "CHR_mouse",
+      "speaker_tag": "S2",
+      "text": "Please — let me go. One day I could help you.",
+      "delivery": "small, quick",
+      "master_start": 410,
+      "master_end": 470,
+      "shot": "S05",
+      "file": "07_audio/dialogue/L002.wav"
+    }
+  ],
+  "cues": [
+    {
+      "id": "Q001",
+      "kind": "ambience",
+      "description": "Forest: birdsong, leaves, distant insects. Birdsong thins from frame 258.",
+      "master_start": 0,
+      "master_end": 479,
+      "sync": "soft",
+      "file": "07_audio/ambience/Q001.wav"
+    },
+    {
+      "id": "Q002",
+      "kind": "music",
+      "description": "Low string pad pulls back to silence by S03 local frame 18 (the eye opening).",
+      "master_start": 0,
+      "master_end": 258,
+      "sync": "soft",
+      "file": "07_audio/music/Q002.wav"
+    },
+    {
+      "id": "Q003",
+      "kind": "sfx",
+      "description": "Paw thump on leaf litter, heavy and close.",
+      "master_frame": 284,
+      "shot": "S03",
+      "sync": "hard",
+      "file": "07_audio/sfx/Q003.wav"
+    }
+  ]
+}

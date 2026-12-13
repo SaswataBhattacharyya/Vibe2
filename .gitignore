@@ -1,0 +1,6 @@
+# Machine-specific configuration (created from local.example.json)
+config/local.json
+
+# Python caches from the helper scripts
+__pycache__/
+*.py[cod]

@@ -1,0 +1,103 @@
+{
+  "example": true,
+  "fps": 24,
+  "profile_versions": { "type": "movie@0.1.0", "style": "movie/suspense@0.1.0", "look": "realistic@0.1.0" },
+  "screenplay_revision": "02_screenplay/rev/001",
+  "scenes": [
+    {
+      "id": "SC01",
+      "intention": {
+        "point_of_view": "The mouse. Camera at its height for every shot except the opening.",
+        "audience_knows_before": "Nothing yet; the opening shows them the sleeping lion before the mouse arrives.",
+        "change": "A safe crossing becomes capture.",
+        "revealed_by": ["The lion's eye opening (audience only)", "The paw and its thump (the mouse feels it)"]
+      }
+    }
+  ],
+  "order": ["S01", "S02", "S03", "S04", "S05"],
+  "shots": [
+    {
+      "id": "S01",
+      "scene": "SC01",
+      "outline_only": true,
+      "purpose": "Show the clearing and the sleeping lion before the mouse arrives, so the audience knows the danger first.",
+      "reveal": "The lion, asleep, and the gap between his paws.",
+      "intended_frames": 120
+    },
+    {
+      "id": "S02",
+      "scene": "SC01",
+      "outline_only": true,
+      "purpose": "Join the mouse at ground level as it crosses left to right toward the lion it cannot see.",
+      "reveal": "The mouse, and its direction of travel.",
+      "intended_frames": 120
+    },
+    {
+      "id": "S03",
+      "scene": "SC01",
+      "title": "The lion catches the mouse",
+      "purpose": "Play the wake and the catch as one readable action, so cause and effect sit in one frame.",
+      "reveal": "Cutting in from S02 puts the mouse and the lion's head in one frame for the first time: the audience sees how close the mouse has come.",
+      "why_it_ends": "After the lion's line, the mouse's reaction matters more than the lion; staying on the two-shot would hide the mouse's fear.",
+      "intended_frames": 120,
+      "framing": {
+        "size": "medium two-shot",
+        "angle": "ground level, mouse's eye height",
+        "lens_mm": 45,
+        "sensor_mm": 36,
+        "composition": "Lion's eye upper right third, near forepaw center, mouse lower left moving right."
+      },
+      "camera": {
+        "move": "push-in",
+        "start_frame": 12,
+        "end_frame": 36,
+        "subject": "lion's head",
+        "growth_pct": 15,
+        "easing": "ease-in-out",
+        "after": "locked through the cut"
+      },
+      "blocking": [
+        { "frame": 0, "actor": "mouse", "action": "enters frame left, running right along the leaf litter" },
+        { "frame": 18, "actor": "lion", "action": "eye opens" },
+        { "frame": 25, "actor": "mouse", "action": "stops, head up, sniffing" },
+        { "frame": 29, "actor": "lion", "action": "near forepaw lifts" },
+        { "frame": 44, "actor": "lion", "action": "paw makes contact; mouse pinned, head and whiskers free" },
+        { "frame": 50, "actor": "lion", "action": "head lowers to look down at the mouse as the breath settles" }
+      ],
+      "light": "Dappled key from screen right, late afternoon, warm. Lion's face half in shade of the trunk.",
+      "dialogue": ["L001"],
+      "cues": ["Q001", "Q002", "Q003"],
+      "transition_in": "hard cut",
+      "speed_effect": null,
+      "continuity": [
+        "Mouse moves left to right, matching S02.",
+        "Fallen trunk and fern clump stay fixed behind the lion.",
+        "Paw position and occlusion hold from 44 to the end of the shot."
+      ],
+      "panels": ["P004", "P005", "P006"],
+      "sheets": ["CHR_lion", "CHR_mouse", "SET_forest_clearing"],
+      "review_question": "Does the paw land with the thump, and does the audience see the eye before the mouse reacts?"
+    },
+    {
+      "id": "S04",
+      "scene": "SC01",
+      "outline_only": true,
+      "purpose": "The mouse's fear, from under the paw, looking up at the lion.",
+      "reveal": "How small and trapped the mouse is.",
+      "intended_frames": 48
+    },
+    {
+      "id": "S05",
+      "scene": "SC01",
+      "outline_only": true,
+      "purpose": "The mouse pleads; hold on the lion considering.",
+      "reveal": "The lion's choice is open.",
+      "intended_frames": 72
+    }
+  ],
+  "clip_plan": [
+    { "clip": "C01", "shots": ["S01", "S02"], "note": "Same set, cut at clip-local frame 120." },
+    { "clip": "C02", "shots": ["S03"], "note": "The catch, alone: hardest action, Blender-guide test clip." },
+    { "clip": "C03", "shots": ["S04", "S05"], "note": "Same set and cast, cut at clip-local frame 48." }
+  ]
+}

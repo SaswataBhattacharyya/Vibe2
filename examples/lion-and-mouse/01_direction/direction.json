@@ -1,0 +1,16 @@
+{
+  "example": true,
+  "production": "lion-and-mouse",
+  "type": { "id": "movie", "version": "0.1.0" },
+  "style": { "id": "movie/suspense", "version": "0.1.0" },
+  "look": { "id": "realistic", "version": "0.1.0" },
+  "format": { "aspect_ratio": "16:9", "fps": 24, "target_seconds": 20 },
+  "overrides": [
+    {
+      "id": "OV01",
+      "rule": "Keep the lion's catch inside one shot, no cut between wake and contact.",
+      "reason": "The audience must see cause and effect in one frame; the suspense style would otherwise allow a cut on the eye opening.",
+      "applies_to": ["S03"]
+    }
+  ]
+}
