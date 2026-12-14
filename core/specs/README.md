@@ -28,6 +28,13 @@ These specs hand the code parts of build step 1 to Sol in Codex. Claude wrote th
 | Create a production | `step2_followups.md` §2 | `scripts/new_production.py` + tests |
 | Fixed host names | `step2_followups.md` §3 | `approve.py`, `approval_line.schema.json` |
 
+## Build steps 3 and 4
+
+| Deliverable | Spec | Lands at |
+| --- | --- | --- |
+| Profile schemas, resolver, beats, slot check | `step3.md` | `scripts/profile.py`, `scripts/check_slots.py`, schemas |
+| Timing revisions: draft, check, radio-play mix, cut-list check | `step4.md` | `scripts/timing.py` + tests |
+
 ## Ground rules for every script
 
 - **Python 3.10+ standard library only.** No third-party packages, so the folder runs on any machine with Python.
@@ -44,4 +51,3 @@ These specs hand the code parts of build step 1 to Sol in Codex. Claude wrote th
 2. The generated `movie_log.html` opens from `file://` with no console errors and shows S03.
 3. `check_relocation.py` passes on the skeleton in an isolated copy.
 4. Every example JSON file validates against its schema.
-- `step4.md`: build step 4, timing revisions (`scripts/timing.py`) for stages 07–08.
