@@ -59,6 +59,8 @@ def _check(value, rule, root, where):
     if type(value) in (int, float) and value < rule.get('minimum', value):
         raise Refusal(f'{where}: below minimum')
     if isinstance(value, list) and 'items' in rule:
+        if not rule.get('minItems', 0) <= len(value) <= rule.get('maxItems', len(value)):
+            raise Refusal(f'{where}: invalid number of items')
         for index, item in enumerate(value):
             _check(item, rule['items'], root, f'{where}[{index}]')
     if isinstance(value, dict):
@@ -67,10 +69,14 @@ def _check(value, rule, root, where):
             if key not in value:
                 raise Refusal(f'{where}: missing {key}')
         for key, item in value.items():
+            if 'propertyNames' in rule:
+                _check(key, rule['propertyNames'], root, f'{where} key')
             if key in properties:
                 _check(item, properties[key], root, f'{where}.{key}')
             elif rule.get('additionalProperties') is False:
                 raise Refusal(f'{where}: unexpected field {key}')
+            elif isinstance(rule.get('additionalProperties'), dict):
+                _check(item, rule['additionalProperties'], root, f'{where}.{key}')
 
 
 def require(condition, message):
@@ -90,11 +96,46 @@ def shotboard(board):
             for key in ('why_it_ends', 'framing', 'camera', 'blocking', 'light', 'dialogue',
                         'cues', 'panels', 'sheets', 'review_question'):
                 require(key in shot, f'{name}: missing {key}')
+        beats = shot.get('beats', [])
+        require(len(beats) == len(set(beats)), f'{name}: duplicate beats')
+        if len(beats) >= 2:
+            require(shot.get('beat_exception', '').strip(), f'{name}: missing beat_exception')
         camera = shot.get('camera', {})
         if camera.get('move') in ('push-in', 'pull-out'):
             require('growth_pct' in camera, f'{name}: missing camera growth_pct')
         require(all(row['frame'] < shot['intended_frames'] for row in shot.get('blocking', [])),
                 f'{name}: blocking frame is outside shot')
+
+
+def shotboard_beats(board, brief):
+    beat_map = board['beat_map']
+    beats = set(re.findall(r'^\s*\|[ \t]*(B[0-9]{2})[ \t]*\|', brief, re.MULTILINE))
+    missing = beats - beat_map.keys()
+    extra = beat_map.keys() - beats
+    require(not missing, 'shotboard: beat_map is missing brief beats ' + ', '.join(sorted(missing)))
+    require(not extra, 'shotboard: beat_map contains unknown beats ' + ', '.join(sorted(extra)))
+    mapped = set()
+    for beat, shots in beat_map.items():
+        require(len(shots) == len(set(shots)), f'{beat}: duplicate shots in beat_map')
+        mapped.update((beat, shot) for shot in shots)
+    assigned = {(beat, shot['id']) for shot in board['shots'] for beat in shot.get('beats', [])}
+    mismatch = mapped ^ assigned
+    require(not mismatch, 'shotboard: beats disagree with beat_map for ' +
+            ', '.join(f'{beat}/{shot}' for beat, shot in sorted(mismatch)))
+
+
+def profile_ranges(data):
+    sound = data.get('sound', {})
+    movement = data.get('camera', {}).get('movement_scale', {})
+    growth = {f'{move}.growth_pct': values['growth_pct'] for move, values in movement.items()
+              if isinstance(values['growth_pct'], list)}
+    ranges = {'typical': data.get('shot_length_frames', {}).get('typical'),
+              'setups_per_scene': data.get('coverage', {}).get('setups_per_scene'),
+              'sound_leads_picture_frames': sound.get('sound_leads_picture_frames'),
+              'music_ducking_db_under_dialogue': sound.get('music_ducking_db_under_dialogue'),
+              **data.get('holds', {}), **growth}
+    for name, pair in ranges.items():
+        require(pair is None or pair[0] <= pair[1], f'profile: {name} minimum exceeds maximum')
 
 
 def timing(data):
@@ -156,7 +197,8 @@ def refs(data):
                 'refs: paired audio needs Video 1 with its soundtrack enabled')
 
 
-SEMANTIC = {'shotboard': shotboard, 'timing': timing, 'refs': refs}
+SEMANTIC = {'shotboard': shotboard, 'timing': timing, 'refs': refs,
+            'profile_type': profile_ranges, 'profile_style': profile_ranges}
 
 
 if __name__ == '__main__':

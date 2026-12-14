@@ -20,6 +20,14 @@ These specs hand the code parts of build step 1 to Sol in Codex. Claude wrote th
 | Open question | `impact.md` §2 | `approve.py ask` + schema update |
 | Rebuild safety after a move | `impact.md` §3 | tests only |
 
+## Step 2 follow-ups (before build step 3)
+
+| Deliverable | Spec | Lands at |
+| --- | --- | --- |
+| Optional tools in the config | `step2_followups.md` §1 | `scripts/_config.py`, `config/local.example.json` |
+| Create a production | `step2_followups.md` §2 | `scripts/new_production.py` + tests |
+| Fixed host names | `step2_followups.md` §3 | `approve.py`, `approval_line.schema.json` |
+
 ## Ground rules for every script
 
 - **Python 3.10+ standard library only.** No third-party packages, so the folder runs on any machine with Python.

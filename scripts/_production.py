@@ -43,6 +43,15 @@ def existing(root, name):
     return path
 
 
+def approved_file(root, active, step, name):
+    for (number, _), row in active.items():
+        if number == step:
+            for entry in row['outputs']:
+                if working(entry['path']) == name:
+                    return existing(root, entry['path'])
+    return None
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 

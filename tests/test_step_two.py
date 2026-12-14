@@ -31,7 +31,7 @@ class StepTwoTest(unittest.TestCase):
         return {path.relative_to(self.root): path.read_bytes()
                 for path in self.root.rglob('*') if path.is_file()}
 
-    def ask(self, step, question, *, host='claude', code=0):
+    def ask(self, step, question, *, host='claude-code', code=0):
         return self.cli('ask', '--step', step, '--question', question,
                         '--host', host, '--model', 'test', code=code)
 

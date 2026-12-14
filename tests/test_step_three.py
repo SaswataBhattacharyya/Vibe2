@@ -1,0 +1,273 @@
+"""Verify production setup, profile resolution, beat coverage and image slots."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import test_step_one as step_one
+import new_production
+import profile as profiles
+
+ROOT = step_one.ROOT
+SCHEMA = step_one.schema
+
+
+class ProductionSetupTest(unittest.TestCase):
+    def test_seed_step_one_and_two_as_new_production(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / 'my-film'
+            result = subprocess.run(
+                [sys.executable, 'scripts/new_production.py', 'my-film', '--path', str(folder),
+                 '--from-example', 'lion-and-mouse', '--steps', '01,02'],
+                cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), {
+                'production': str(folder), 'seeded_steps': ['01', '02']})
+            state = json.loads((folder / 'state.json').read_text())
+            self.assertEqual(state['next_step'], '01')
+            self.assertNotIn('example', state)
+            self.assertNotIn('Example data', (folder / 'movie_log.html').read_text())
+            self.assertFalse((folder / 'log/approvals.jsonl').exists())
+            self.assertFalse((folder / '03_shotboard').exists())
+            self.assertFalse(list(folder.rglob('rev')))
+            for file in folder.glob('0*/*'):
+                if file.suffix == '.md':
+                    self.assertNotIn('EXAMPLE DATA', file.read_text())
+                else:
+                    self.assertNotIn('example', json.loads(file.read_text()))
+            with self.assertRaisesRegex(SCHEMA.Refusal, 'not an empty folder'):
+                new_production.create('my-film', folder)
+
+    def test_default_root_from_config(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with patch.object(new_production, 'load_config', return_value={'productions_root': temp}):
+                result = new_production.create('my-film')
+            folder = root / 'my-film'
+            self.assertEqual(result, {'production': str(folder), 'seeded_steps': []})
+            self.assertTrue((folder / 'movie_log.html').is_file())
+
+    def test_config_accepts_unused_tools_and_refuses_bad_root(self):
+        template = json.loads((ROOT / 'config' / 'local.example.json').read_text())
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'config.json'
+            template['productions_root'] = 'relative'
+            path.write_text(json.dumps(template))
+            with self.assertRaisesRegex(SCHEMA.Refusal, 'absolute path'):
+                step_one.config.load_config(path=path)
+            template['productions_root'] = str(path.parent / 'productions')
+            template['tools']['h3'] = None
+            template['tools']['comfyui']['input_dir'] = None
+            template['tools']['comfyui'].pop('output_dir')
+            path.write_text(json.dumps(template))
+            self.assertEqual(step_one.config.load_config(path=path), template)
+            self.assertTrue(Path(template['productions_root']).is_dir())
+            self.assertIsNone(step_one.config.load_config('comfyui', path=path)['input_dir'])
+            with self.assertRaisesRegex(SCHEMA.Refusal, 'tool h3 is not configured'):
+                step_one.config.load_config('h3', path=path)
+
+
+class ProfileSchemaTest(unittest.TestCase):
+    def test_all_profiles_validate_and_style_parents_exist(self):
+        items = list(profiles.catalog())
+        types = {item['id'] for item in items if item['layer'] == 'type'}
+        self.assertEqual({item['layer'] for item in items}, {'type', 'style', 'look'})
+        for item in items:
+            if item['layer'] == 'style':
+                style = profiles.read_profile(
+                    ROOT / 'profiles' / 'styles' / item['id'] / 'style.json', 'style', item['id'])
+                self.assertIn(style['parent_type'], types)
+
+    def test_schemas_reject_mixed_layers_and_invalid_ranges(self):
+        style = json.loads((ROOT / 'profiles/styles/movie/suspense/style.json').read_text())
+        with self.assertRaisesRegex(SCHEMA.Refusal, 'unexpected field image_prompt'):
+            SCHEMA.validate({**style, 'image_prompt': {}}, 'profile_style')
+        look = json.loads((ROOT / 'profiles/looks/anime/look.json').read_text())
+        with self.assertRaisesRegex(SCHEMA.Refusal, 'unexpected field camera'):
+            SCHEMA.validate({**look, 'camera': {}}, 'profile_look')
+        for invalid in ([144, 48], [48, 144, 160], [48, 120.5]):
+            with self.subTest(invalid=invalid), self.assertRaises(SCHEMA.Refusal):
+                SCHEMA.validate({**style, 'shot_length_frames': {'typical': invalid}}, 'profile_style')
+
+    def test_type_schema_rejects_reversed_growth_and_music_ducking_ranges(self):
+        path = ROOT / 'profiles/types/movie/profile.json'
+        for field in ('slow push.growth_pct', 'music_ducking_db_under_dialogue'):
+            with self.subTest(field=field):
+                data = json.loads(path.read_text())
+                if field.endswith('growth_pct'):
+                    data['camera']['movement_scale']['slow push']['growth_pct'] = [20.5, 8]
+                else:
+                    data['sound'][field] = [-8, -20]
+                with self.assertRaisesRegex(SCHEMA.Refusal, field + ' minimum exceeds maximum'):
+                    SCHEMA.validate(data, 'profile_type')
+
+
+class StepThreeTest(unittest.TestCase):
+    setUp = step_one.ProductionTest.setUp
+    cli = step_one.ProductionTest.cli
+    state = step_one.ProductionTest.state
+    approve = step_one.ProductionTest.approve
+
+    def snapshots(self):
+        return {path.relative_to(self.root): path.read_bytes()
+                for path in self.root.rglob('*') if path.is_file()}
+
+    def run_script(self, script, *args, code=0):
+        before = self.snapshots()
+        result = subprocess.run([sys.executable, f'scripts/{script}.py', *map(str, args)],
+                                cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, code, result.stderr)
+        self.assertEqual(self.snapshots(), before)
+        return json.loads(result.stdout)
+
+    def test_resolve_merges_layers_and_limits_overrides_to_shot_and_scene(self):
+        direction_path = self.root / '01_direction/direction.json'
+        direction = json.loads(direction_path.read_text())
+        direction['overrides'].append({
+            'id': 'OV02', 'rule': 'Use this scene rule', 'reason': 'Scene override',
+            'applies_to': ['SC01'],
+        })
+        direction_path.write_text(json.dumps(direction))
+        for decision in step_one.DECISIONS[:3]:
+            self.approve(*decision)
+        direction_path.write_text('{}')
+        result = self.run_script('profile', 'resolve', self.root, '--shot', 'S03', '--json')
+        movie = json.loads((ROOT / 'profiles/types/movie/profile.json').read_text())
+        suspense = json.loads((ROOT / 'profiles/styles/movie/suspense/style.json').read_text())
+        look = json.loads((ROOT / 'profiles/looks/realistic/look.json').read_text())
+        self.assertEqual(result['shot_length_frames'], {**movie['shot_length_frames'], 'typical': [48, 144]})
+        self.assertEqual(result['cut_motivation_rules'],
+                         movie['cut_motivation_rules'] + suspense['cut_motivation_rules'])
+        self.assertEqual(result['story'], movie['story'])
+        self.assertEqual(result['image_prompt'], look['image_prompt'])
+        self.assertEqual(result['_sources']['shot_length_frames'], 'movie/suspense@0.1.0')
+        self.assertEqual(result['_sources']['image_prompt'], 'realistic@0.1.0')
+        self.assertEqual(result['_sources']['anti_patterns'],
+                         ['movie@0.1.0', 'movie/suspense@0.1.0', 'realistic@0.1.0'])
+        self.assertEqual(result['_sources']['cut_motivation_rules'], ['movie@0.1.0', 'movie/suspense@0.1.0'])
+        self.assertEqual(result['layers']['type']['id'], 'movie')
+        self.assertEqual(result['layers']['style']['id'], 'movie/suspense')
+        self.assertEqual(result['layers']['look']['id'], 'realistic')
+        self.assertTrue({'id', 'version', 'layer', 'summary'}.isdisjoint(result))
+        self.assertEqual([item['id'] for item in result['overrides']], ['OV01', 'OV02'])
+        unrelated = self.run_script('profile', 'resolve', self.root, '--shot', 'S99', '--json')
+        self.assertEqual(unrelated['overrides'], [])
+
+    def test_resolve_refuses_a_version_mismatch(self):
+        path = self.root / '01_direction/direction.json'
+        data = json.loads(path.read_text())
+        data['style']['version'] = '0.2.0'
+        path.write_text(json.dumps(data))
+        self.approve(*step_one.DECISIONS[0])
+        result = self.run_script('profile', 'resolve', self.root, '--json', code=2)
+        self.assertIn('version mismatch for movie/suspense', result['error'])
+
+    def test_beat_validation_reads_approved_brief_and_checks_both_directions(self):
+        brief = self.root / '00_brief/brief.md'
+        brief.write_text('| B01 | First beat |\n| B02 | Second beat |\n')
+        for decision in step_one.DECISIONS[:2]:
+            self.approve(*decision)
+        brief.write_text('| B03 | Unapproved change |\n')
+        path = self.root / '03_shotboard/shotboard.json'
+        board = json.loads(path.read_text())
+        shot = board['shots'][0]
+        shot['beats'] = ['B01', 'B02']
+        shot_id = shot['id']
+        for beats, error in ((['B01', 'B02'], 'missing beat_exception'),
+                             (['B01', 'B01'], 'duplicate beats')):
+            shot['beats'] = beats
+            path.write_text(json.dumps(board))
+            result = self.cli('approve', '--step', '03', '--files', '03_shotboard/shotboard.json',
+                              *step_one.OWNER, code=2)
+            self.assertIn(error, result)
+
+        shot['beats'] = ['B01', 'B02']
+        shot['beat_exception'] = 'A single action carries both beats.'
+        for beat_map, error in (({'B01': [shot_id]}, 'missing brief beats B02'),
+                                ({'B01': [shot_id], 'B02': ['S99']}, 'beats disagree with beat_map')):
+            board['beat_map'] = beat_map
+            path.write_text(json.dumps(board))
+            result = self.cli('approve', '--step', '03', '--files', '03_shotboard/shotboard.json',
+                              *step_one.OWNER, code=2)
+            self.assertIn(error, result)
+        board['beat_map']['B02'] = [shot_id]
+        path.write_text(json.dumps(board))
+        self.approve(*step_one.DECISIONS[2])
+        self.assertEqual(self.state()['steps']['03']['status'], 'approved')
+
+    def test_slots_and_state_share_empty_results_and_report_other_issues(self):
+        for decision in step_one.DECISIONS[:5]:
+            self.approve(*decision)
+        folder = '04_bible/character/CHR_mouse'
+        candidate = f'{folder}/candidates/mouse.png'
+        path = self.root / candidate
+        path.parent.mkdir()
+        path.write_bytes(b'candidate')
+        orphan = '05_storyboard/P999.png'
+        (self.root / orphan).write_bytes(b'orphan')
+        report = self.run_script('check_slots', self.root, '--json', code=3)
+        self.assertEqual(report['06']['unselected'], [f'{folder}/selected.json'])
+        self.assertEqual(report['06']['orphan'], [orphan])
+        self.assertIn('05_storyboard/P004.png', report['06']['empty'])
+        self.cli('rebuild')
+        self.assertEqual(self.state()['empty_slots'],
+                         [{'step': '06', 'path': path} for path in report['06']['empty']])
+        self.cli('select', '--sheet', 'CHR_mouse', '--file', candidate, *step_one.OWNER)
+        path.write_bytes(b'changed')
+        report = self.run_script('check_slots', self.root, '--json', code=3)
+        self.assertEqual(report['06']['changed'], [f'{folder}/selected.json'])
+        self.assertEqual(report['06']['unselected'], [])
+        path.write_bytes(b'candidate')
+        for empty in report['06']['empty']:
+            target = self.root / empty
+            if target.name == 'candidates':
+                target.mkdir(exist_ok=True)
+                name = target.relative_to(self.root) / 'sheet.png'
+                (self.root / name).write_bytes(b'candidate')
+                self.cli('select', '--sheet', target.parent.name, '--file', str(name), *step_one.OWNER)
+            else:
+                target.write_bytes(b'panel')
+        self.assertEqual(self.run_script('check_slots', self.root, '--json')['06']['orphan'], [orphan])
+
+    def test_slot_report_flags_overwritten_approved_panel_and_first_frame(self):
+        for decision in step_one.DECISIONS:
+            self.approve(*decision)
+        panel = '05_storyboard/P004.png'
+        first_frame = '09_clips/C02/first_frame.png'
+        for path in (panel, first_frame):
+            (self.root / path).write_bytes(b'approved image')
+        self.cli('approve', '--step', '06', '--item', 'P004', '--files', panel, *step_one.OWNER)
+        self.cli('approve', '--step', '10', '--item', 'C02', '--files', first_frame, *step_one.OWNER)
+        report = self.run_script('check_slots', self.root, '--json', code=3)
+        self.assertEqual(report['06']['changed'], [])
+        self.assertNotIn('10', report)
+        for path in (panel, first_frame):
+            (self.root / path).write_bytes(b'replacement image')
+        report = self.run_script('check_slots', self.root, '--json', code=3)
+        self.assertEqual(report['06']['changed'], [panel])
+        self.assertEqual(report['10']['changed'], [first_frame])
+
+    def test_read_only_scripts_do_not_create_bytecode_in_fresh_checkout(self):
+        copy = self.root.parent / 'clean-vibe2'
+        for folder in ('scripts', 'core', 'profiles'):
+            shutil.copytree(ROOT / folder, copy / folder, ignore=shutil.ignore_patterns('__pycache__'))
+        for args in (('profile.py', 'list'), ('check_slots.py', str(self.root), '--json')):
+            result = subprocess.run([sys.executable, *args], cwd=copy / 'scripts',
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(list(copy.rglob('__pycache__')))
+
+    def test_rejects_unknown_host_and_empty_model_without_writing(self):
+        before = self.snapshots()
+        result = self.cli('ask', '--step', '01', '--question', 'Which look?',
+                          '--host', 'Codex Desktop', '--model', 'test', code=2)
+        for allowed in ('claude-code', 'claude-desktop', 'codex', 'antigravity', 'other'):
+            self.assertIn(allowed, result)
+        result = self.cli('ask', '--step', '01', '--question', 'Which look?',
+                          '--host', 'codex', '--model', ' ', code=2)
+        self.assertIn('model must not be empty', result)
+        self.assertEqual(self.snapshots(), before)

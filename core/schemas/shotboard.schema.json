@@ -256,6 +256,16 @@
           },
           "composition": {
             "type": "string"
+          },
+          "beats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^B[0-9]{2}$"
+            }
+          },
+          "beat_exception": {
+            "type": "string"
           }
         },
         "required": [
@@ -294,6 +304,21 @@
           "note"
         ],
         "additionalProperties": true
+      }
+    },
+    "beat_map": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^B[0-9]{2}$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "pattern": "^S[0-9]{2}$"
+        }
       }
     }
   },

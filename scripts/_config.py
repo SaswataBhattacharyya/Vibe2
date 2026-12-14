@@ -29,16 +29,21 @@ def load_config(tool=None, *, path=CONFIG):
         raise Refusal('missing configuration keys: ' + ', '.join(missing))
     if not isinstance(data['tools'], dict):
         raise Refusal('configuration tools must be an object')
-    if has_placeholder(data):
-        raise Refusal('replace the unedited absolute path placeholders in local configuration')
+    root = data['productions_root']
+    if not isinstance(root, str) or not Path(root).is_absolute() or has_placeholder(root):
+        raise Refusal('productions_root must be an absolute path; edit config/local.json')
+    try:
+        Path(root).mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise Refusal(f'cannot create productions_root: {error.strerror}') from error
     if tool is None:
         return data
     kind, _, name = tool.partition('/')
     entry = data['tools'].get(kind)
     if name and isinstance(entry, list):
-        entry = next((item for item in entry if item.get('name') == name), None)
-    if not isinstance(entry, dict):
-        raise Refusal(f'tool unavailable: {tool}')
+        entry = next((item for item in entry if isinstance(item, dict) and item.get('name') == name), None)
+    if not isinstance(entry, dict) or has_placeholder(entry):
+        raise Refusal(f'tool {tool} is not configured: edit config/local.json')
     variable = entry.get('api_key_env')
     if variable and not os.environ.get(variable):
         raise Refusal(f'tool unavailable: {tool} requires {variable}')

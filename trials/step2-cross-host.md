@@ -7,18 +7,18 @@
 **Before you start**
 
 - [ ] Sol's step 2 work is merged: `scripts/impact.py` and `approve.py ask` (spec: `core/specs/impact.md`).
-- [ ] `config/local.json` exists, with `productions_root` set.
+- [ ] `config/local.json` exists, with `productions_root` set. Tools the trial does not use can be `null`.
 - [ ] No image, audio, video or GPU generation happens in this trial.
 
 ## Setup (any terminal)
 
-Copy only the first three folders of the example into a new production, so the trial starts with nothing approved:
+Create a new production seeded with the example's first three folders, so the trial starts with nothing approved and nothing marked as example data:
 
 ```bash
-mkdir -p "<productions_root>/lion-and-mouse-trial"
-cd vibe2/examples/lion-and-mouse
-cp -r 00_brief 01_direction 02_screenplay "<productions_root>/lion-and-mouse-trial/"
+python3 vibe2/scripts/new_production.py lion-and-mouse-trial --from-example lion-and-mouse --steps 01,02
 ```
+
+*(The first run of this trial, on 13 December 2026, copied the folders by hand; `new_production.py` replaces that from build step 3 on.)*
 
 ## Part A · Host 1 approves the brief and the screenplay
 

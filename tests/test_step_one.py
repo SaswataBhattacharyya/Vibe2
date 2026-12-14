@@ -282,7 +282,7 @@ class SpecTest(unittest.TestCase):
             template['tools'].pop('comfyui')
             template['tools'].pop('h3')
             path.write_text(json.dumps(template))
-            with self.assertRaisesRegex(schema.Refusal, 'tool unavailable'):
+            with self.assertRaisesRegex(schema.Refusal, 'tool missing is not configured'):
                 config.load_config('missing', path=path)
             with patch.dict('os.environ', {'OPENAI_API_KEY': 'secret-token'}):
                 self.assertEqual(config.load_config('image/gpt-image', path=path)['api_key_env'],
@@ -294,12 +294,14 @@ class SpecTest(unittest.TestCase):
             path = Path(temp) / 'local.json'
             original = json.dumps(template)
             path.write_text(original)
-            with self.assertRaisesRegex(schema.Refusal, 'unedited absolute path'):
+            with self.assertRaisesRegex(schema.Refusal, 'productions_root must be an absolute path'):
                 config.load_config(path=path)
             template['productions_root'] = str(path.parent / 'productions')
             path.write_text(json.dumps(template))
-            with self.assertRaisesRegex(schema.Refusal, 'unedited absolute path'):
-                config.load_config(path=path)
+            self.assertEqual(config.load_config(path=path), template)
+            self.assertTrue(Path(template['productions_root']).is_dir())
+            with self.assertRaisesRegex(schema.Refusal, 'tool h3 is not configured'):
+                config.load_config('h3', path=path)
             template['tools'] = []
             path.write_text(json.dumps(template))
             with self.assertRaisesRegex(schema.Refusal, 'tools must be an object'):
