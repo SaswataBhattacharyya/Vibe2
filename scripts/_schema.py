@@ -96,6 +96,10 @@ def shotboard(board):
             for key in ('why_it_ends', 'framing', 'camera', 'blocking', 'light', 'dialogue',
                         'cues', 'panels', 'sheets', 'review_question'):
                 require(key in shot, f'{name}: missing {key}')
+        beats = shot.get('beats', [])
+        require(len(beats) == len(set(beats)), f'{name}: duplicate beats')
+        if len(beats) >= 2:
+            require(shot.get('beat_exception', '').strip(), f'{name}: missing beat_exception')
         camera = shot.get('camera', {})
         if camera.get('move') in ('push-in', 'pull-out'):
             require('growth_pct' in camera, f'{name}: missing camera growth_pct')
@@ -114,23 +118,22 @@ def shotboard_beats(board, brief):
     for beat, shots in beat_map.items():
         require(len(shots) == len(set(shots)), f'{beat}: duplicate shots in beat_map')
         mapped.update((beat, shot) for shot in shots)
-    assigned = set()
-    for shot in board['shots']:
-        shot_beats = shot.get('beats', [])
-        require(len(shot_beats) == len(set(shot_beats)), f"{shot['id']}: duplicate beats")
-        if len(shot_beats) >= 2:
-            require(shot.get('beat_exception', '').strip(), f"{shot['id']}: missing beat_exception")
-        assigned.update((beat, shot['id']) for beat in shot_beats)
+    assigned = {(beat, shot['id']) for shot in board['shots'] for beat in shot.get('beats', [])}
     mismatch = mapped ^ assigned
     require(not mismatch, 'shotboard: beats disagree with beat_map for ' +
             ', '.join(f'{beat}/{shot}' for beat, shot in sorted(mismatch)))
 
 
 def profile_ranges(data):
+    sound = data.get('sound', {})
+    movement = data.get('camera', {}).get('movement_scale', {})
+    growth = {f'{move}.growth_pct': values['growth_pct'] for move, values in movement.items()
+              if isinstance(values['growth_pct'], list)}
     ranges = {'typical': data.get('shot_length_frames', {}).get('typical'),
               'setups_per_scene': data.get('coverage', {}).get('setups_per_scene'),
-              'sound_leads_picture_frames': data.get('sound', {}).get('sound_leads_picture_frames'),
-              **data.get('holds', {})}
+              'sound_leads_picture_frames': sound.get('sound_leads_picture_frames'),
+              'music_ducking_db_under_dialogue': sound.get('music_ducking_db_under_dialogue'),
+              **data.get('holds', {}), **growth}
     for name, pair in ranges.items():
         require(pair is None or pair[0] <= pair[1], f'profile: {name} minimum exceeds maximum')
 

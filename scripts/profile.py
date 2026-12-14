@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import sys
 
+sys.dont_write_bytecode = True
+
 from _production import POSITIVE, approved_file, latest, records, safe
 from _schema import Refusal, parse_json, require, validate
 from approve import DecisionParser, report_error
@@ -14,6 +16,7 @@ LAYERS = {
     'style': ('styles', 'style.json', '*/*/style.json'),
     'look': ('looks', 'look.json', '*/look.json'),
 }
+METADATA = ('id', 'version', 'layer', 'summary')
 ACCUMULATE = {'cut_motivation_rules', 'anti_patterns', 'review_questions', 'examples'}
 
 
@@ -54,6 +57,7 @@ def resolve(root, shot=None):
     validate(direction, 'direction')
     result = {}
     sources = {}
+    layers = {}
     for layer, (folder, filename, _) in LAYERS.items():
         choice = direction[layer]
         name = choice['id']
@@ -67,8 +71,16 @@ def resolve(root, shot=None):
         if layer == 'style':
             require(data['parent_type'] == direction['type']['id'],
                     f"{name} belongs to {data['parent_type']}, not {direction['type']['id']}")
+        layers[layer] = {key: data.pop(key) for key in METADATA}
+        source = f"{name}@{choice['version']}"
         result = merge_objects(result, data)
-        sources.update(dict.fromkeys(data, f"{name}@{data['version']}"))
+        for key in data:
+            if key in ACCUMULATE:
+                sources.setdefault(key, []).append(source)
+            else:
+                sources[key] = source
+    result['layers'] = layers
+    sources['layers'] = [f"{item['id']}@{item['version']}" for item in layers.values()]
     if shot:
         require(re.fullmatch(r'S[0-9]{2}', shot), f'invalid shot ID: {shot}')
         targets = {shot}
@@ -102,7 +114,8 @@ def main():
             else:
                 sources = result.pop('_sources')
                 for key, value in result.items():
-                    print(f'{key} ({sources[key]})')
+                    source = sources[key]
+                    print(f'{key} ({", ".join(source) if isinstance(source, list) else source})')
                     print(json.dumps(value, indent=2, ensure_ascii=False))
         return 0
     except (Refusal, json.JSONDecodeError) as error:

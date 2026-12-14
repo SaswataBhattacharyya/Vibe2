@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 import sys
 
+sys.dont_write_bytecode = True
+
 from _production import approvals, records
 from _schema import Refusal, require
 from _slots import inspect_slots

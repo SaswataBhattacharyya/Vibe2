@@ -1,6 +1,7 @@
 """Verify production setup, profile resolution, beat coverage and image slots."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -92,6 +93,18 @@ class ProfileSchemaTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(SCHEMA.Refusal):
                 SCHEMA.validate({**style, 'shot_length_frames': {'typical': invalid}}, 'profile_style')
 
+    def test_type_schema_rejects_reversed_growth_and_music_ducking_ranges(self):
+        path = ROOT / 'profiles/types/movie/profile.json'
+        for field in ('slow push.growth_pct', 'music_ducking_db_under_dialogue'):
+            with self.subTest(field=field):
+                data = json.loads(path.read_text())
+                if field.endswith('growth_pct'):
+                    data['camera']['movement_scale']['slow push']['growth_pct'] = [20.5, 8]
+                else:
+                    data['sound'][field] = [-8, -20]
+                with self.assertRaisesRegex(SCHEMA.Refusal, field + ' minimum exceeds maximum'):
+                    SCHEMA.validate(data, 'profile_type')
+
 
 class StepThreeTest(unittest.TestCase):
     setUp = step_one.ProductionTest.setUp
@@ -133,6 +146,13 @@ class StepThreeTest(unittest.TestCase):
         self.assertEqual(result['image_prompt'], look['image_prompt'])
         self.assertEqual(result['_sources']['shot_length_frames'], 'movie/suspense@0.1.0')
         self.assertEqual(result['_sources']['image_prompt'], 'realistic@0.1.0')
+        self.assertEqual(result['_sources']['anti_patterns'],
+                         ['movie@0.1.0', 'movie/suspense@0.1.0', 'realistic@0.1.0'])
+        self.assertEqual(result['_sources']['cut_motivation_rules'], ['movie@0.1.0', 'movie/suspense@0.1.0'])
+        self.assertEqual(result['layers']['type']['id'], 'movie')
+        self.assertEqual(result['layers']['style']['id'], 'movie/suspense')
+        self.assertEqual(result['layers']['look']['id'], 'realistic')
+        self.assertTrue({'id', 'version', 'layer', 'summary'}.isdisjoint(result))
         self.assertEqual([item['id'] for item in result['overrides']], ['OV01', 'OV02'])
         unrelated = self.run_script('profile', 'resolve', self.root, '--shot', 'S99', '--json')
         self.assertEqual(unrelated['overrides'], [])
@@ -157,21 +177,23 @@ class StepThreeTest(unittest.TestCase):
         shot = board['shots'][0]
         shot['beats'] = ['B01', 'B02']
         shot_id = shot['id']
-        cases = [
-            ({'B01': [shot_id]}, 'missing brief beats B02'),
-            ({'B01': [shot_id], 'B02': ['S99']}, 'beat_exception'),
-        ]
-        for beat_map, error in cases:
+        for beats, error in ((['B01', 'B02'], 'missing beat_exception'),
+                             (['B01', 'B01'], 'duplicate beats')):
+            shot['beats'] = beats
+            path.write_text(json.dumps(board))
+            result = self.cli('approve', '--step', '03', '--files', '03_shotboard/shotboard.json',
+                              *step_one.OWNER, code=2)
+            self.assertIn(error, result)
+
+        shot['beats'] = ['B01', 'B02']
+        shot['beat_exception'] = 'A single action carries both beats.'
+        for beat_map, error in (({'B01': [shot_id]}, 'missing brief beats B02'),
+                                ({'B01': [shot_id], 'B02': ['S99']}, 'beats disagree with beat_map')):
             board['beat_map'] = beat_map
             path.write_text(json.dumps(board))
             result = self.cli('approve', '--step', '03', '--files', '03_shotboard/shotboard.json',
                               *step_one.OWNER, code=2)
             self.assertIn(error, result)
-        shot['beat_exception'] = 'A single action carries both beats.'
-        path.write_text(json.dumps(board))
-        result = self.cli('approve', '--step', '03', '--files', '03_shotboard/shotboard.json',
-                          *step_one.OWNER, code=2)
-        self.assertIn('beats disagree with beat_map', result)
         board['beat_map']['B02'] = [shot_id]
         path.write_text(json.dumps(board))
         self.approve(*step_one.DECISIONS[2])
@@ -210,6 +232,34 @@ class StepThreeTest(unittest.TestCase):
             else:
                 target.write_bytes(b'panel')
         self.assertEqual(self.run_script('check_slots', self.root, '--json')['06']['orphan'], [orphan])
+
+    def test_slot_report_flags_overwritten_approved_panel_and_first_frame(self):
+        for decision in step_one.DECISIONS:
+            self.approve(*decision)
+        panel = '05_storyboard/P004.png'
+        first_frame = '09_clips/C02/first_frame.png'
+        for path in (panel, first_frame):
+            (self.root / path).write_bytes(b'approved image')
+        self.cli('approve', '--step', '06', '--item', 'P004', '--files', panel, *step_one.OWNER)
+        self.cli('approve', '--step', '10', '--item', 'C02', '--files', first_frame, *step_one.OWNER)
+        report = self.run_script('check_slots', self.root, '--json', code=3)
+        self.assertEqual(report['06']['changed'], [])
+        self.assertNotIn('10', report)
+        for path in (panel, first_frame):
+            (self.root / path).write_bytes(b'replacement image')
+        report = self.run_script('check_slots', self.root, '--json', code=3)
+        self.assertEqual(report['06']['changed'], [panel])
+        self.assertEqual(report['10']['changed'], [first_frame])
+
+    def test_read_only_scripts_do_not_create_bytecode_in_fresh_checkout(self):
+        copy = self.root.parent / 'clean-vibe2'
+        for folder in ('scripts', 'core', 'profiles'):
+            shutil.copytree(ROOT / folder, copy / folder, ignore=shutil.ignore_patterns('__pycache__'))
+        for args in (('profile.py', 'list'), ('check_slots.py', str(self.root), '--json')):
+            result = subprocess.run([sys.executable, *args], cwd=copy / 'scripts',
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(list(copy.rglob('__pycache__')))
 
     def test_rejects_unknown_host_and_empty_model_without_writing(self):
         before = self.snapshots()

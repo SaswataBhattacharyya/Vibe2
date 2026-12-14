@@ -22,6 +22,9 @@ def inspect_slots(root, active):
     report = defaultdict(lambda: {kind: set() for kind in KINDS})
     expected = set()
     named_images = set()
+    approved_hashes = {(step, working(entry['path'])): entry['sha256']
+                       for (step, _), row in active.items() if step in ('06', '10')
+                       for entry in row['outputs']}
     for (step, _), row in active.items():
         for entry in row['outputs']:
             name = PurePosixPath(working(entry['path']))
@@ -42,6 +45,10 @@ def inspect_slots(root, active):
                 expected.add((destination, slot))
                 if not path.is_file():
                     report[destination]['empty'].add(slot)
+                else:
+                    expected_hash = approved_hashes.get((destination, slot))
+                    if expected_hash is not None and digest(path.read_bytes()) != expected_hash:
+                        report[destination]['changed'].add(slot)
                 named_images.add(path)
                 continue
 
