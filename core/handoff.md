@@ -11,6 +11,12 @@ Any agent in any host can stop after an approval, and another can continue from 
 
 Do not write handoff notes in other files. If something matters to the next agent, it belongs in an approved file or the log.
 
+## Starting a new production
+
+1. Ask the owner for a working title. Make a slug from it (`core/conventions.md` §10).
+2. Run `python3 scripts/new_production.py <slug>`, or `--path <folder>` if the owner named a place. Tell the owner where it was created.
+3. Continue with "Starting a session" below; step 01 is next.
+
 ## Starting a session
 
 1. Read `vibe2/README.md`, `core/conventions.md`, `core/approvals.md` and this file.

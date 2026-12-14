@@ -24,7 +24,7 @@ Approvals are the only thing that moves a production forward. This file says wha
 | `inputs` | The approved revisions this one was built from, with their hashes |
 | `outputs` | The frozen files, with their SHA-256 hashes |
 | `owner_note` | The owner's words in chat, short |
-| `host`, `model` | Where and by which model the draft was made |
+| `host`, `model` | Where and by which model the draft was made, in the fixed format of `core/conventions.md` §11 |
 | `time` | ISO-8601 with offset |
 
 Repeating an approval whose outputs hash the same as the latest revision adds nothing.

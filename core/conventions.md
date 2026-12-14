@@ -129,3 +129,24 @@ Before the owner commits to a change, the agent lists everything it affects. Unt
 ## 9. Example data
 
 Any file that is example data says so on its first line (Markdown) or in an `"example": true` field (JSON). Files sent verbatim to a tool, such as `h3.prompt.txt`, carry no banner, because the banner would be sent too; the folder's README marks them. Agents never treat example data as an approved production.
+
+## 10. Where productions live
+
+- A production can sit anywhere. **The path the owner gives always wins.**
+- When the owner starts a new film without naming a place, it goes in `<productions_root>/<slug>`, where `productions_root` comes from `config/local.json`. The slug is lowercase, words joined by `-` (for example `lion-and-mouse`).
+- New productions are created with `scripts/new_production.py`, never by copying folders by hand. A production seeded from an example starts as real work: the script removes the example banners and flags, and no approval is carried over.
+
+## 11. Host and model names in the log
+
+Every decision records where and by which model the draft was made, so drafts from different hosts can be compared (decision D6). Use these exact values:
+
+| `host` | For |
+| --- | --- |
+| `claude-code` | Claude Code, in the terminal or the desktop app's Code tab |
+| `claude-desktop` | Claude Desktop chat |
+| `codex` | Codex, in any of its apps |
+| `antigravity` | Antigravity |
+| `other` | anything else; say which in the owner note |
+
+`model` is the model name as the host shows it, followed by the reasoning effort in parentheses when the host shows one: `Claude Opus 5.5 (medium)`, `Sol (high)`.
+
