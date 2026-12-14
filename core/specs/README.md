@@ -44,3 +44,4 @@ These specs hand the code parts of build step 1 to Sol in Codex. Claude wrote th
 2. The generated `movie_log.html` opens from `file://` with no console errors and shows S03.
 3. `check_relocation.py` passes on the skeleton in an isolated copy.
 4. Every example JSON file validates against its schema.
+- `step4.md`: build step 4, timing revisions (`scripts/timing.py`) for stages 07–08.
