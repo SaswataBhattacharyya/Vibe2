@@ -18,6 +18,7 @@ from _schema import (FILE_SCHEMAS, SCHEMAS, Refusal, legacy_example_board, parse
                      shotboard_beats, shotboard_profile, validate)
 from _slots import inspect_slots
 from build_log import build
+from timing import CUT_LIST, TIMING, check_cut_list, check_timing
 
 
 def timestamp():
@@ -333,11 +334,19 @@ def decision(root, args, rows, jobs, expected):
             if path.suffix == '.json':
                 require(path.name in FILE_SCHEMAS, f'no approval schema for {relative}')
                 data = parse_json(body.decode())
-                validate(data, FILE_SCHEMAS[path.name])
+                if args.step == '07' and relative == TIMING:
+                    check_timing(root, approvals(rows), data)
+                elif args.step == '08' and relative == CUT_LIST:
+                    check_cut_list(root, approvals(rows), data)
+                else:
+                    validate(data, FILE_SCHEMAS[path.name])
                 if args.step == '03' and path.name == 'shotboard.json':
                     validate_shotboard(root, rows, data)
                 example |= data.get('example') is True
             entries[relative] = body
+        required = {'07': TIMING, '08': CUT_LIST}.get(args.step)
+        if required:
+            require(required in entries, f'step {args.step} approval requires {required}')
     elif args.command == 'select':
         entries = select(root, args, moment, example)
     elif args.command == 'reject':

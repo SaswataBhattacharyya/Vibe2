@@ -22,10 +22,14 @@ def parse_json(text):
 
 
 def validate(data, name):
-    root = parse_json((SCHEMAS / (name + '.schema.json')).read_text())
-    _check(data, root, root, name)
+    validate_shape(data, name)
     if name in SEMANTIC:
         SEMANTIC[name](data)
+
+
+def validate_shape(data, name):
+    root = parse_json((SCHEMAS / (name + '.schema.json')).read_text())
+    _check(data, root, root, name)
 
 
 def _check(value, rule, root, where):
