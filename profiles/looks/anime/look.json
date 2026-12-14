@@ -1,6 +1,6 @@
 {
   "id": "anime",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "layer": "look",
   "summary": "Hand-drawn Japanese animation look: clean line art, cel shading, painted backgrounds. Expressive, but still grounded in the story's world.",
   "palette": {
@@ -35,5 +35,10 @@
     "Does every frame read as one drawn film, characters and background alike?",
     "Is the mouse still tiny beside the lion?",
     "Do the identity marks match the sheets?"
-  ]
+  ],
+  "action_timing_floor_frames": {
+    "rule": "Minimum on-screen duration for drawn motion at 24 fps, on twos. Anticipation and smears may shorten the strike itself, never the anticipation.",
+    "anticipation": 6,
+    "paw_strike_lift_to_contact": 6
+  }
 }

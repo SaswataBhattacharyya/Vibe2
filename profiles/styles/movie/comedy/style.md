@@ -1,4 +1,4 @@
-# Style · Movie · Comedy (0.1.0)
+# Style · Movie · Comedy (0.2.0)
 
 **Setup, payoff, held reaction.** The audience usually learns the joke at the same instant as the character. Timing is exact: the payoff lands on the frame the setup ends, and the reaction is held longer than feels safe.
 
@@ -15,7 +15,7 @@
 ## Rules
 
 1. **Hide the payoff until it lands.** If the audience is let in early, the character must be visibly confident and wrong.
-2. **Payoff on the frame the setup ends.** No pause.
+2. **Payoff on the frame the setup ends.** No pause. Start the payoff's action early enough to travel in real time: the contact, not the start, lands on that frame.
 3. **Play physical comedy wide.** Cause and effect in one frame. Reveal by going wider, never closer.
 4. **Hold the reaction in silence**, at least 36 frames.
 5. **Sound:** light, rhythmic music in setups that stops dead for the payoff; one clear sound, slightly bigger than real, on the payoff frame.
