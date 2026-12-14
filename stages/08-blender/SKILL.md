@@ -9,6 +9,7 @@ description: Vibe2 step 8, Blender animation. Write the Blender brief from the a
 | --- | --- |
 | **Reads** | Approved step 07 `timing.json` (the timing revision), steps 03, 05 and 06 (shot board, panels, selected sheets), the stems in `07_audio/rev/<NNN>/`. The resolved profile (camera movement scale, look's action timing floor). |
 | **Writes** | `08_blender/blender_brief.md`, `master.blend`, `rough_cut.mp4` (gray), `rough_cut_color.mp4` (color-coded), `cut_list.json` |
+| **Who** | A strong model only: Claude Opus, Neon or Astra (owner's rule). Sol and lighter models may run a finished script, never build or edit the scene. |
 | **Template** | `templates/blender_brief.md`; `cut_list.json` shape in `core/schemas/cut_list.schema.json` |
 | **Tools** | Blender through the MCP server or a `bpy` script, as named in `config/local.json`; `scripts/timing.py check` |
 | **Owner's review question** | Watch the rough cut with sound at normal speed: does every cut, move and contact land where the radio play put it? |
