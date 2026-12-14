@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import test_step_one as step_one
+from _profiles import read_profile
 import new_production
 import profile as profiles
 
@@ -78,9 +79,16 @@ class ProfileSchemaTest(unittest.TestCase):
         self.assertEqual({item['layer'] for item in items}, {'type', 'style', 'look'})
         for item in items:
             if item['layer'] == 'style':
-                style = profiles.read_profile(
+                style = read_profile(
                     ROOT / 'profiles' / 'styles' / item['id'] / 'style.json', 'style', item['id'])
                 self.assertIn(style['parent_type'], types)
+        self.assertEqual({item['version'] for item in items}, {'0.2.0'})
+        archives = list((ROOT / 'profiles').glob('**/versions/0.1.0/*.json'))
+        self.assertEqual(len(archives), len(items))
+        for path in archives:
+            data = json.loads(path.read_text())
+            SCHEMA.validate(data, 'profile_' + data['layer'])
+            self.assertEqual(data['version'], '0.1.0')
 
     def test_schemas_reject_mixed_layers_and_invalid_ranges(self):
         style = json.loads((ROOT / 'profiles/styles/movie/suspense/style.json').read_text())
@@ -136,9 +144,9 @@ class StepThreeTest(unittest.TestCase):
             self.approve(*decision)
         direction_path.write_text('{}')
         result = self.run_script('profile', 'resolve', self.root, '--shot', 'S03', '--json')
-        movie = json.loads((ROOT / 'profiles/types/movie/profile.json').read_text())
-        suspense = json.loads((ROOT / 'profiles/styles/movie/suspense/style.json').read_text())
-        look = json.loads((ROOT / 'profiles/looks/realistic/look.json').read_text())
+        movie = json.loads((ROOT / 'profiles/types/movie/versions/0.1.0/profile.json').read_text())
+        suspense = json.loads((ROOT / 'profiles/styles/movie/suspense/versions/0.1.0/style.json').read_text())
+        look = json.loads((ROOT / 'profiles/looks/realistic/versions/0.1.0/look.json').read_text())
         self.assertEqual(result['shot_length_frames'], {**movie['shot_length_frames'], 'typical': [48, 144]})
         self.assertEqual(result['cut_motivation_rules'],
                          movie['cut_motivation_rules'] + suspense['cut_motivation_rules'])
@@ -152,6 +160,8 @@ class StepThreeTest(unittest.TestCase):
         self.assertEqual(result['layers']['type']['id'], 'movie')
         self.assertEqual(result['layers']['style']['id'], 'movie/suspense')
         self.assertEqual(result['layers']['look']['id'], 'realistic')
+        self.assertNotIn('track', result['camera']['movement_scale'])
+        self.assertNotIn('action_timing_floor_frames', result)
         self.assertTrue({'id', 'version', 'layer', 'summary'}.isdisjoint(result))
         self.assertEqual([item['id'] for item in result['overrides']], ['OV01', 'OV02'])
         unrelated = self.run_script('profile', 'resolve', self.root, '--shot', 'S99', '--json')
@@ -160,11 +170,46 @@ class StepThreeTest(unittest.TestCase):
     def test_resolve_refuses_a_version_mismatch(self):
         path = self.root / '01_direction/direction.json'
         data = json.loads(path.read_text())
-        data['style']['version'] = '0.2.0'
+        data['style']['version'] = '0.3.0'
         path.write_text(json.dumps(data))
         self.approve(*step_one.DECISIONS[0])
         result = self.run_script('profile', 'resolve', self.root, '--json', code=2)
         self.assertIn('version mismatch for movie/suspense', result['error'])
+
+    def test_resolve_020_fields_and_independent_version_pins(self):
+        path = self.root / '01_direction/direction.json'
+        direction = json.loads(path.read_text())
+        for layer in ('type', 'style', 'look'):
+            direction[layer]['version'] = '0.2.0'
+        path.write_text(json.dumps(direction))
+        self.approve(*step_one.DECISIONS[0])
+        result = self.run_script('profile', 'resolve', self.root, '--json')
+        self.assertEqual(result['holds']['eye_line_to_reaction_frames'], [12, 36])
+        self.assertEqual(result['camera']['movement_scale']['track']['growth_pct'], 0)
+        self.assertIn('track', result['camera']['movement_vocabulary'])
+        self.assertIn('setup_rule', result['coverage'])
+        self.assertIn('dialogue_reaction_rule', result['coverage'])
+        self.assertIn('cue_legend', result['sound'])
+        self.assertEqual(result['action_timing_floor_frames']['paw_strike_lift_to_contact'], 10)
+        direction['type']['version'] = '0.1.0'
+        path.write_text(json.dumps(direction))
+        self.approve(*step_one.DECISIONS[0])
+        result = self.run_script('profile', 'resolve', self.root, '--json')
+        self.assertNotIn('track', result['camera']['movement_scale'])
+        self.assertEqual(result['layers']['style']['version'], '0.2.0')
+
+    def current_board(self):
+        path = self.root / '03_shotboard/shotboard.json'
+        board = json.loads(path.read_text())
+        board.pop('example')
+        detailed = next(shot for shot in board['shots'] if 'framing' in shot)
+        for shot in board['shots']:
+            shot['framing'] = {**detailed['framing'], 'setup': 'A'}
+        detailed['camera']['move'] = 'push'
+        detailed['cues'] = ['Q001', 'Q002']
+        board['sound_cues'] = {'Q001': {'kind': 'hard', 'shot': detailed['id'], 'frame': 12},
+                               'Q002': {'kind': 'soft'}}
+        return path, board
 
     def test_beat_validation_reads_approved_brief_and_checks_both_directions(self):
         brief = self.root / '00_brief/brief.md'
@@ -172,8 +217,11 @@ class StepThreeTest(unittest.TestCase):
         for decision in step_one.DECISIONS[:2]:
             self.approve(*decision)
         brief.write_text('| B03 | Unapproved change |\n')
-        path = self.root / '03_shotboard/shotboard.json'
-        board = json.loads(path.read_text())
+        path, board = self.current_board()
+        path.write_text(json.dumps(board))
+        result = self.cli('approve', '--step', '03', '--files', '03_shotboard/shotboard.json',
+                          *step_one.OWNER, code=2)
+        self.assertIn('missing brief beats B01, B02', result)
         shot = board['shots'][0]
         shot['beats'] = ['B01', 'B02']
         shot_id = shot['id']
@@ -198,6 +246,144 @@ class StepThreeTest(unittest.TestCase):
         path.write_text(json.dumps(board))
         self.approve(*step_one.DECISIONS[2])
         self.assertEqual(self.state()['steps']['03']['status'], 'approved')
+
+    def test_partial_brief_requires_exactly_the_approved_scope(self):
+        direction_path = self.root / '01_direction/direction.json'
+        direction = json.loads(direction_path.read_text())
+        direction['scope_beats'] = ['B02', 'B02']
+        with self.assertRaisesRegex(SCHEMA.Refusal, 'duplicate scope_beats'):
+            SCHEMA.validate(direction, 'direction')
+        direction['scope_beats'] = ['bad']
+        with self.assertRaises(SCHEMA.Refusal):
+            SCHEMA.validate(direction, 'direction')
+        direction['scope_beats'] = ['B02']
+        direction_path.write_text(json.dumps(direction))
+        (self.root / '00_brief/brief.md').write_text('| B01 | One |\n| B02 | Two |\n| B03 | Three |\n')
+        for decision in step_one.DECISIONS[:2]:
+            self.approve(*decision)
+        direction['scope_beats'] = ['B03']
+        direction_path.write_text(json.dumps(direction))
+        path, board = self.current_board()
+        board['shots'][0]['beats'] = ['B02']
+        shot_id = board['shots'][0]['id']
+        for beat_map, error in (({}, 'missing scoped beats B02'),
+                                ({'B02': [shot_id], 'B03': [shot_id]}, 'out-of-scope beats B03')):
+            board['beat_map'] = beat_map
+            path.write_text(json.dumps(board))
+            result = self.cli('approve', '--step', '03', '--files', '03_shotboard/shotboard.json',
+                              *step_one.OWNER, code=2)
+            self.assertIn(error, result)
+        board['beat_map'] = {'B02': [shot_id]}
+        path.write_text(json.dumps(board))
+        self.approve(*step_one.DECISIONS[2])
+        with self.assertRaisesRegex(SCHEMA.Refusal, 'unknown brief beats B99'):
+            SCHEMA.shotboard_beats(board, '| B02 | Two |', ['B99'])
+
+    def test_shotboard_setup_budget_and_move_follow_frozen_type(self):
+        for decision in step_one.DECISIONS[:2]:
+            self.approve(*decision)
+        path, board = self.current_board()
+        detailed = next(shot for shot in board['shots'] if 'camera' in shot)
+        for key, value, error in (('setup', None, 'missing framing.setup'),
+                                  ('setup', 'AB', 'framing.setup: invalid format'),
+                                  ('move', 'dolly', 'outside the resolved vocabulary'),
+                                  ('move', 'track', 'outside the resolved vocabulary')):
+            with self.subTest(key=key, value=value):
+                container = detailed['framing' if key == 'setup' else 'camera']
+                original = container.pop(key)
+                if value is not None:
+                    container[key] = value
+                if key == 'setup':
+                    with self.assertRaisesRegex(SCHEMA.Refusal, error):
+                        SCHEMA.validate(board, 'shotboard')
+                else:
+                    path.write_text(json.dumps(board))
+                    result = self.cli('approve', '--step', '03', '--files', '03_shotboard/shotboard.json',
+                                      *step_one.OWNER, code=2)
+                    self.assertIn(error, result)
+                container[key] = original
+        detailed['camera'].update(move='pull', growth_pct=-20)
+        for number in (6, 7):
+            shot_id = f'S{number:02}'
+            board['shots'].append({**board['shots'][0], 'id': shot_id})
+            board['order'].append(shot_id)
+            board['clip_plan'][-1]['shots'].append(shot_id)
+        for shot, letter in zip(board['shots'], 'ABCDEFG'):
+            shot['framing'] = {**shot['framing'], 'setup': letter}
+        path.write_text(json.dumps(board))
+        result = self.cli('approve', '--step', '03', '--files', '03_shotboard/shotboard.json',
+                          *step_one.OWNER, code=2)
+        self.assertIn('SC01: 7 setups exceeds the limit of 6', result)
+        board['scenes'].append({**board['scenes'][0], 'id': 'SC02'})
+        board['shots'][-1]['scene'] = 'SC02'
+        path.write_text(json.dumps(board))
+        self.approve(*step_one.DECISIONS[2])
+        direction_path = self.root / '01_direction/direction.json'
+        direction = json.loads(direction_path.read_text())
+        direction['type']['version'] = '0.2.0'
+        direction_path.write_text(json.dumps(direction))
+        self.approve(*step_one.DECISIONS[0])
+        self.approve(*step_one.DECISIONS[1])
+        detailed['camera'].update(move='track', growth_pct=0)
+        path.write_text(json.dumps(board))
+        self.approve(*step_one.DECISIONS[2])
+
+    def test_camera_growth_requires_the_sign_in_the_approved_movement_scale(self):
+        direction_path = self.root / '01_direction/direction.json'
+        direction = json.loads(direction_path.read_text())
+        direction['type']['version'] = '0.2.0'
+        direction_path.write_text(json.dumps(direction))
+        for decision in step_one.DECISIONS[:2]:
+            self.approve(*decision)
+        path, board = self.current_board()
+        camera = next(shot['camera'] for shot in board['shots'] if 'camera' in shot)
+        camera.pop('growth_pct')
+        for move, valid, wrong in (('push', 1, (-1, 0)), ('pull', -1, (0, 1)),
+                                   ('locked', 0, (-1, 1)), ('track', 0, (-1, 1))):
+            camera['move'] = move
+            for growth in (None, *wrong, valid):
+                with self.subTest(move=move, growth=growth):
+                    camera.pop('growth_pct', None)
+                    if growth is not None:
+                        camera['growth_pct'] = growth
+                    path.write_text(json.dumps(board))
+                    if growth == valid:
+                        self.approve(*step_one.DECISIONS[2])
+                    else:
+                        result = self.approve(*step_one.DECISIONS[2], code=2)
+                        error = 'needs growth_pct' if growth is None else 'growth_pct sign conflicts'
+                        self.assertIn(error, result)
+
+    def test_shotboard_sound_cues_require_legend_and_valid_hard_positions(self):
+        _, board = self.current_board()
+        legend = board.pop('sound_cues')
+        with self.assertRaisesRegex(SCHEMA.Refusal, 'missing sound_cues legend'):
+            SCHEMA.validate(board, 'shotboard')
+        board['sound_cues'] = legend
+        original = legend.pop('Q001')
+        with self.assertRaisesRegex(SCHEMA.Refusal, 'Q001 is missing from sound_cues'):
+            SCHEMA.validate(board, 'shotboard')
+        for cue, error in (({'kind': 'hard', 'shot': 'S03'}, 'needs a shot and frame'),
+                           ({'kind': 'hard', 'frame': 0}, 'needs a shot and frame'),
+                           ({**original, 'frame': 120}, 'frame is outside'),
+                           ({**original, 'shot': 'S99'}, 'frame is outside')):
+            legend['Q001'] = cue
+            with self.subTest(cue=cue), self.assertRaisesRegex(SCHEMA.Refusal, error):
+                SCHEMA.validate(board, 'shotboard')
+        legend['Q001'] = original
+        SCHEMA.validate(board, 'shotboard')
+        board['shots'][0]['cues'] = ['Q001']
+        with self.assertRaisesRegex(SCHEMA.Refusal, 'S01: Q001 belongs to S03'):
+            SCHEMA.validate(board, 'shotboard')
+
+    def test_hard_cue_must_be_listed_on_its_own_shot(self):
+        _, board = self.current_board()
+        shot = next(shot for shot in board['shots'] if shot['id'] == board['sound_cues']['Q001']['shot'])
+        shot['cues'].remove('Q001')
+        with self.assertRaisesRegex(SCHEMA.Refusal, 'S03: hard cue Q001 is missing from cues'):
+            SCHEMA.validate(board, 'shotboard')
+        shot['cues'].append('Q001')
+        SCHEMA.validate(board, 'shotboard')
 
     def test_slots_and_state_share_empty_results_and_report_other_issues(self):
         for decision in step_one.DECISIONS[:5]:

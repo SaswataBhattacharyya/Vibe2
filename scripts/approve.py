@@ -13,7 +13,9 @@ import time
 
 from _production import (CLIP, PANEL, POSITIVE, SHEET, STEPS, TAKE, approvals, approved_file, atomic,
                          digest, existing, json_bytes, latest, records, safe, working)
-from _schema import FILE_SCHEMAS, SCHEMAS, Refusal, parse_json, require, shotboard_beats, validate
+from _profiles import resolve_layers
+from _schema import (FILE_SCHEMAS, SCHEMAS, Refusal, legacy_example_board, parse_json, require,
+                     shotboard_beats, shotboard_profile, validate)
 from _slots import inspect_slots
 from build_log import build
 
@@ -304,6 +306,19 @@ def decision_inputs(root, step, entries, rows):
     return sorted(files, key=lambda out: out['path'])
 
 
+def validate_shotboard(root, rows, board):
+    active = approvals(rows)
+    direction_path = approved_file(root, active, '01', '01_direction/direction.json')
+    require(direction_path is not None, 'shotboard: needs an approved direction')
+    direction = parse_json(direction_path.read_text(encoding='utf-8'))
+    if not legacy_example_board(board):
+        profile, _ = resolve_layers(direction)
+        shotboard_profile(board, profile)
+    brief = approved_file(root, active, '01', '00_brief/brief.md')
+    require(brief is not None, 'shotboard: needs an approved brief')
+    shotboard_beats(board, brief.read_text(encoding='utf-8'), direction.get('scope_beats'))
+
+
 def decision(root, args, rows, jobs, expected):
     key = (args.step, args.item)
     current = latest(rows).get(key)
@@ -319,10 +334,8 @@ def decision(root, args, rows, jobs, expected):
                 require(path.name in FILE_SCHEMAS, f'no approval schema for {relative}')
                 data = parse_json(body.decode())
                 validate(data, FILE_SCHEMAS[path.name])
-                if args.step == '03' and path.name == 'shotboard.json' and 'beat_map' in data:
-                    brief = approved_file(root, approvals(rows), '01', '00_brief/brief.md')
-                    require(brief is not None, 'shotboard: beat_map needs an approved brief')
-                    shotboard_beats(data, brief.read_text(encoding='utf-8'))
+                if args.step == '03' and path.name == 'shotboard.json':
+                    validate_shotboard(root, rows, data)
                 example |= data.get('example') is True
             entries[relative] = body
     elif args.command == 'select':

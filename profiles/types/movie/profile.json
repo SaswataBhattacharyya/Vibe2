@@ -1,6 +1,6 @@
 {
   "id": "movie",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "layer": "type",
   "summary": "A narrative film told in scenes. The audience follows characters through a story; every shot exists to move that story or to let the audience feel it.",
   "story": {
@@ -43,14 +43,17 @@
       6
     ],
     "new_setup_requires_new_information": true,
-    "keep_screen_direction": true
+    "keep_screen_direction": true,
+    "setup_rule": "A setup is one camera position and axis. A lens change or a push from the same position stays the same setup. Label every shot's setup with a letter (A, B, C…) per scene; returning to a setup reuses its letter. Count the letters against setups_per_scene.",
+    "dialogue_reaction_rule": "A dialogue line addressed to another character gets at least one cut to the listener's reaction, inside the same beat, unless an override in direction.json says to hold."
   },
   "cut_motivation_rules": [
     "Cut when the next shot shows something the audience needs and the current shot cannot show it.",
     "Cut on action: start the movement in the outgoing shot and finish it in the incoming one.",
     "Cut to a reaction when how someone feels about an event matters more than the event.",
     "Let sound lead picture: an off-screen sound may arrive 6 to 24 frames before the cut that reveals its source.",
-    "Do not cut while a single readable action is in progress unless the cut itself is the point (a reveal or a shock)."
+    "Do not cut while a single readable action is in progress unless the cut itself is the point (a reveal or a shock).",
+    "Give a physical action its real duration on screen: never compress a wake, a strike or a turn below the look's action timing floor to make it land on a chosen frame. Start it earlier instead."
   ],
   "camera": {
     "movement_scale": {
@@ -91,11 +94,24 @@
           -20
         ],
         "over_frames": 48
+      },
+      "track": {
+        "growth_pct": 0,
+        "over_frames": 48
       }
     },
-    "movement_rule": "Describe every move as how much the subject grows or shrinks in frame over the beat. Blender derives the travel from the lens and scene scale.",
+    "movement_rule": "Describe every move as how much the subject grows or shrinks in frame over the beat. Blender derives the travel from the lens and scene scale. Use only the move names in movement_scale. 'track' follows a moving subject and holds its size (growth 0). A shrinking move (pull) has negative growth.",
     "eye_height": "The camera lives at the eye height of the point-of-view character unless a shot is deliberately breaking from that point of view.",
-    "handheld": "Not used unless the style allows it."
+    "handheld": "Not used unless the style allows it.",
+    "movement_vocabulary": [
+      "locked",
+      "slow push",
+      "push",
+      "fast push",
+      "slow pull",
+      "pull",
+      "track"
+    ]
   },
   "sound": {
     "sound_leads_picture_frames": [
@@ -107,7 +123,8 @@
       -12,
       -8
     ],
-    "silence": "Silence is a choice: use it for a held breath, never as a gap left by missing sound."
+    "silence": "Silence is a choice: use it for a held breath, never as a gap left by missing sound.",
+    "cue_legend": "Every cue ID used on the shot board has a legend entry: hard cues name their shot and shot-local frame; soft cues say where they start, change and stop by shot and frame. A shot lists a cue only while it is audible in that shot."
   },
   "speed_effects": {
     "allowed": [
@@ -121,13 +138,17 @@
     "A new angle that shows nothing new.",
     "Cutting away from an action before it resolves, with no reason given.",
     "A camera move described only in metres or seconds, with no growth in frame.",
-    "Music that tells the audience what to feel at the exact moment the picture already does."
+    "Music that tells the audience what to feel at the exact moment the picture already does.",
+    "More setups than setups_per_scene, or a new setup letter for an angle already used.",
+    "A camera move not in the movement vocabulary.",
+    "A cue ID on the board with no legend entry, or listed on a shot where it is not audible."
   ],
   "review_questions": [
     "Is every beat in the brief on screen, in order, with its own shot or a stated exception?",
     "For each cut: what does the audience gain at that instant, and what would staying lose?",
     "Does the camera stay at the point-of-view character's height, and is every break from it deliberate?",
-    "Can you follow the story with the sound off? With the picture off?"
+    "Can you follow the story with the sound off? With the picture off?",
+    "Count the setup letters per scene: within the budget? Is every cue in the legend?"
   ],
   "examples": [
     {

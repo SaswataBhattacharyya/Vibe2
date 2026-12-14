@@ -1,0 +1,74 @@
+{
+  "id": "movie/comedy",
+  "version": "0.1.0",
+  "layer": "style",
+  "parent_type": "movie",
+  "summary": "Setup, then payoff, then a held reaction. The audience learns the joke at the same instant as the character, or one beat before. Timing lives in exact frame counts.",
+  "audience_knowledge": {
+    "default": "level",
+    "rule": "Hide the payoff until the moment it lands. When the audience is let in early (dramatic irony), the character must be visibly confident and wrong."
+  },
+  "pacing": {
+    "setup": "Clear and quick: show what the character believes.",
+    "payoff": "Immediate. No pause between the end of the setup gesture and the payoff.",
+    "reaction": "Held, in silence, longer than feels safe."
+  },
+  "shot_length_frames": {
+    "typical": [24, 96]
+  },
+  "holds": {
+    "reaction_frames": [36, 72],
+    "pre_payoff_pause_frames": [0, 4]
+  },
+  "camera": {
+    "preferred_moves": ["locked", "pull"],
+    "framing_rule": "Physical comedy plays wide enough to see the whole body and the cause together. Reveal by cutting wider or pulling out, not by cutting closer."
+  },
+  "sound": {
+    "music_rule": "Light and rhythmic in setups; stops dead for the payoff.",
+    "payoff_sound": "One clear sound on the payoff frame, slightly bigger than real.",
+    "reaction_rule": "Silence, or ambience only, under the held reaction."
+  },
+  "cut_motivation_rules": [
+    "Cut wider to reveal the payoff; never cut closer during a physical gag.",
+    "Cut on the end of the setup gesture, not in the middle of it.",
+    "After the payoff, cut to the character who is wrong, and hold."
+  ],
+  "anti_patterns": [
+    "Telegraphing the payoff with music or a slow push before it.",
+    "Cutting into a close-up in the middle of a physical gag, which hides the cause.",
+    "A reaction shot shorter than 36 frames.",
+    "A pause between the setup gesture and the payoff."
+  ],
+  "review_questions": [
+    "Does the payoff land on the frame the setup gesture ends?",
+    "Is each physical gag wide enough to see cause and effect together?",
+    "Is the reaction held, in silence, for at least 36 frames?"
+  ],
+  "examples": [
+    {
+      "situation": "Beat B03: the mouse jumps onto the lion's tail.",
+      "decision": "Stay at the mouse's height and keep the lion out of frame. The mouse climbs the root, looks around proudly, and leaps to the next 'root'. The instant it lands, cut wide: the root is a tail, and the whole lion lies at the end of it. Hold.",
+      "why": "The audience learns the joke with the mouse; the wide cut is the punchline.",
+      "exception": "None."
+    },
+    {
+      "situation": "Beat B04: the catch.",
+      "decision": "The mouse finishes an overconfident gesture (a stretch, a little victory pose on the tail). On the frame the gesture ends, the paw lands. Hold on the mouse's reaction in silence.",
+      "why": "The payoff lands on the end of the setup with no pause, and the held silence lets the audience laugh.",
+      "exception": "None."
+    },
+    {
+      "situation": "Beat B06: the lion laughs at the idea of a mouse helping him.",
+      "decision": "Two-shot, locked, both in frame: the tiny mouse, earnest; the huge lion begins to laugh, and the laugh shakes his paw off the mouse. The release is caused by the laugh.",
+      "why": "Cause and effect in one frame makes the release a gag, not a decision.",
+      "exception": "None."
+    },
+    {
+      "situation": "Beat B13: 'Hold still. I told you I could help.'",
+      "decision": "Mouse in the foreground, small and certain; the lion's huge doubtful eye fills the background. Hold on the eye for one blink after the line.",
+      "why": "The doubt is the joke; the blink is its timing.",
+      "exception": "None."
+    }
+  ]
+}

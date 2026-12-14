@@ -84,12 +84,27 @@ def require(condition, message):
         raise Refusal(message)
 
 
+def direction(data):
+    scope = data.get('scope_beats', [])
+    require(len(scope) == len(set(scope)), 'direction: duplicate scope_beats')
+
+
+def legacy_example_board(board):
+    # The original Step 1 replay predates setups, the move vocabulary and the cue legend.
+    return (board.get('example') is True and 'sound_cues' not in board and 'beat_map' not in board
+            and all(board['profile_versions'][layer].endswith('@0.1.0')
+                    for layer in ('type', 'style', 'look')))
+
+
 def shotboard(board):
     ids = sorted(shot['id'] for shot in board['shots'])
     require(ids == sorted(board['order']) and len(set(ids)) == len(ids),
             'shotboard: order must contain each shot once')
     require(ids == sorted(shot for clip in board['clip_plan'] for shot in clip['shots']),
             'shotboard: each shot must appear once in the clip plan')
+    legacy = legacy_example_board(board)
+    if not legacy:
+        require('sound_cues' in board, 'shotboard: missing sound_cues legend')
     for shot in board['shots']:
         name = shot['id']
         if shot.get('outline_only') is not True:
@@ -101,19 +116,72 @@ def shotboard(board):
         if len(beats) >= 2:
             require(shot.get('beat_exception', '').strip(), f'{name}: missing beat_exception')
         camera = shot.get('camera', {})
-        if camera.get('move') in ('push-in', 'pull-out'):
+        if legacy and camera.get('move') in ('push-in', 'pull-out'):
             require('growth_pct' in camera, f'{name}: missing camera growth_pct')
+        if not legacy:
+            require('setup' in shot.get('framing', {}), f'{name}: missing framing.setup')
         require(all(row['frame'] < shot['intended_frames'] for row in shot.get('blocking', [])),
                 f'{name}: blocking frame is outside shot')
 
+    if not legacy:
+        shotboard_cues(board)
 
-def shotboard_beats(board, brief):
-    beat_map = board['beat_map']
+
+def shotboard_cues(board):
+    legend = board['sound_cues']
+    shots = {shot['id']: shot for shot in board['shots']}
+    for cue_id, cue in legend.items():
+        if cue['kind'] == 'hard':
+            require('shot' in cue and 'frame' in cue, f'{cue_id}: hard cue needs a shot and frame')
+            shot = shots.get(cue['shot'])
+            require(shot is not None and cue['frame'] < shot['intended_frames'],
+                    f'{cue_id}: hard cue frame is outside its shot')
+            require(cue_id in shot.get('cues', []), f"{shot['id']}: hard cue {cue_id} is missing from cues")
+    for shot in board['shots']:
+        for cue_id in shot.get('cues', []):
+            require(cue_id in legend, f"{shot['id']}: {cue_id} is missing from sound_cues")
+            cue = legend[cue_id]
+            if cue['kind'] == 'hard':
+                require(cue['shot'] == shot['id'], f"{shot['id']}: {cue_id} belongs to {cue['shot']}")
+
+
+def shotboard_profile(board, profile):
+    moves = profile['camera']['movement_scale']
+    limit = profile['coverage']['setups_per_scene'][1]
+    by_scene = {}
+    for shot in board['shots']:
+        camera = shot.get('camera', {})
+        move = camera.get('move')
+        if move is not None:
+            require(move in moves, f"{shot['id']}: camera.move {move!r} is outside the resolved vocabulary "
+                    f"({', '.join(moves)})")
+            require('growth_pct' in camera, f"{shot['id']}: camera.move {move!r} needs growth_pct")
+            growth = camera['growth_pct']
+            scale = moves[move]['growth_pct']
+            low, high = scale if isinstance(scale, list) else (scale, scale)
+            require((growth < 0 and low < 0) or (growth > 0 and high > 0)
+                    or (growth == 0 and low <= 0 <= high),
+                    f"{shot['id']}: growth_pct sign conflicts with camera.move {move!r} "
+                    f"(profile growth_pct: {scale})")
+        by_scene.setdefault(shot['scene'], set()).add(shot['framing']['setup'])
+    for scene, setups in by_scene.items():
+        require(len(setups) <= limit, f'{scene}: {len(setups)} setups exceeds the limit of {limit}')
+
+
+def shotboard_beats(board, brief, scope=None):
+    beat_map = board.get('beat_map', {})
     beats = set(re.findall(r'^\s*\|[ \t]*(B[0-9]{2})[ \t]*\|', brief, re.MULTILINE))
+    if scope is not None:
+        unknown = set(scope) - beats
+        require(not unknown, 'direction: scope_beats contains unknown brief beats ' + ', '.join(sorted(unknown)))
+        beats = set(scope)
+        require('beat_map' in board, 'shotboard: scope_beats requires a beat_map')
     missing = beats - beat_map.keys()
     extra = beat_map.keys() - beats
-    require(not missing, 'shotboard: beat_map is missing brief beats ' + ', '.join(sorted(missing)))
-    require(not extra, 'shotboard: beat_map contains unknown beats ' + ', '.join(sorted(extra)))
+    coverage = 'scoped' if scope is not None else 'brief'
+    require(not missing, f'shotboard: beat_map is missing {coverage} beats ' + ', '.join(sorted(missing)))
+    unexpected = 'out-of-scope' if scope is not None else 'unknown'
+    require(not extra, f'shotboard: beat_map contains {unexpected} beats ' + ', '.join(sorted(extra)))
     mapped = set()
     for beat, shots in beat_map.items():
         require(len(shots) == len(set(shots)), f'{beat}: duplicate shots in beat_map')
@@ -197,7 +265,7 @@ def refs(data):
                 'refs: paired audio needs Video 1 with its soundtrack enabled')
 
 
-SEMANTIC = {'shotboard': shotboard, 'timing': timing, 'refs': refs,
+SEMANTIC = {'direction': direction, 'shotboard': shotboard, 'timing': timing, 'refs': refs,
             'profile_type': profile_ranges, 'profile_style': profile_ranges}
 
 

@@ -35,7 +35,7 @@ Ask only what the owner has not already said, in one message, most important fir
    - Every beat the owner named is in the list, in their order, in their words where possible.
    - When the story needs a beat the owner did not name (a cause, a release, a payoff), add it and mark it *added*. Never drop or merge an owner's beat.
    - A beat is not a shot. "The mouse jumps onto the lion's tail" is one beat; it may become three shots later.
-3. Fill `templates/direction.json` with the chosen type, style and look and their current versions (read from the profile files). Add an override only when the owner asks for something the profiles would not do, with the reason and the shots or scenes it applies to.
+3. Fill `templates/direction.json` with the chosen type, style and look and their current versions (read from the profile files). If the owner wants to direct only part of the brief now (a trial, or one act at a time), list those beat IDs in `scope_beats`; never trim the brief to do it. Add an override only when the owner asks for something the profiles would not do, with the reason and the shots or scenes it applies to.
 
 ## Common mistakes
 

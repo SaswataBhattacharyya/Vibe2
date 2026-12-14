@@ -1,4 +1,4 @@
-# Style · Movie · Suspense (0.1.0)
+# Style · Movie · Suspense (0.2.0)
 
 **The audience knows about the danger before the character does, and waits.** Tension lives in the gap between what the audience knows and what the character knows. The director's job is to open that gap early, hold it, and close it only at the payoff.
 
@@ -19,6 +19,7 @@
 3. **At the payoff, go fast.** Short shots on the action.
 4. **After the payoff, the character's face first**, then the threat.
 5. **Sound narrows.** Ambience thins as danger nears; music thins and leaves before the payoff; one sharp, close sound marks the payoff. No music sting.
+6. **When the threat notices the character**, give the audience 12–36 frames of the threat knowing before the character reacts.
 
 ## Never
 

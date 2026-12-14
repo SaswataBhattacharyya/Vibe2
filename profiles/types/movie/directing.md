@@ -1,4 +1,4 @@
-# Type · Movie (0.1.0)
+# Type · Movie (0.2.0)
 
 A narrative film told in scenes. The audience follows characters through a story. Every shot exists to move the story forward or to let the audience feel it; a shot that does neither is cut.
 
@@ -41,7 +41,8 @@ For each cut the shot board answers: *what does the audience gain at this instan
 ## Coverage
 
 - Show where things are before the first action in a scene.
-- Two to six setups per scene. A new setup must show something new.
+- Two to six setups per scene. A setup is one camera position and axis; a lens change or a push from the same place is the same setup. Label each shot's setup with a letter (A, B, C…) and reuse the letter when you return. A new setup must show something new.
+- A line spoken to another character gets at least one cut to the listener's reaction inside the same beat, unless an override says to hold.
 - Keep screen direction. The mouse that runs left to right keeps running left to right until something turns it.
 
 ## Camera
@@ -57,6 +58,9 @@ Moves are written as **growth in frame**, never only as metres or seconds:
 | fast push | 40–80 % | 24 frames |
 | slow pull | shrinks 8–20 % | 48 frames |
 | pull | shrinks 20–40 % | 48 frames |
+| track | holds its size while moving | — |
+
+Use only these names. A pull has negative growth.
 
 The Blender brief turns growth into travel using the lens and the scene scale.
 
@@ -65,10 +69,15 @@ The Blender brief turns growth into travel using the lens and the scene scale.
 - Sound may lead picture by 6–24 frames.
 - Music enters on a change of intention, not on a cut. It ducks 8–12 dB under dialogue.
 - Silence is a choice for a held breath, never a gap left by missing sound.
+- **Cue legend.** Every cue ID on the shot board has an entry: hard cues give shot and frame; soft cues say where they start, change and stop. List a cue on a shot only while it is audible there.
 
 ## Speed effects
 
 Slow motion only for a moment the audience must not miss and could not read at normal speed. Never on dialogue.
+
+## Physical action takes real time
+
+Never squeeze a wake, a strike or a turn to make it land on a chosen frame. Start it earlier so the contact lands there. The look sets the minimum frames (`action_timing_floor_frames`).
 
 ## Never
 

@@ -1,4 +1,4 @@
-# Look · Anime (0.1.0)
+# Look · Anime (0.2.0)
 
 Hand-drawn Japanese animation look: clean line art, cel shading, painted backgrounds.
 
@@ -9,6 +9,8 @@ Hand-drawn Japanese animation look: clean line art, cel shading, painted backgro
 - **Scale:** the mouse stays tiny beside the lion, however stylised.
 
 **Image prompts** start with "Anime film still, hand-drawn cel animation, painted background," and end with "clean line art, cel shading, soft painted light, 16:9." Negative: photorealistic, photograph, 3D render, chibi, clothing, human body, text, watermark.
+
+**Action timing floor:** anticipation at least 6 frames, paw strike 6 frames from lift to contact; smears may shorten a strike, never its anticipation.
 
 **Never:** chibi proportions that break the size contrast; photographic textures mixed with cel shading; identity marks that change shape.
 

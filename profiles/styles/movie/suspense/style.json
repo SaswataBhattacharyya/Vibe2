@@ -1,6 +1,6 @@
 {
   "id": "movie/suspense",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "layer": "style",
   "parent_type": "movie",
   "summary": "The audience knows about the danger before the character does, and waits. Tension comes from the gap between what the audience knows and what the character knows.",
@@ -14,14 +14,30 @@
     "after_payoff": "One held reaction, then let the scene breathe."
   },
   "shot_length_frames": {
-    "typical": [48, 144]
+    "typical": [
+      48,
+      144
+    ]
   },
   "holds": {
-    "reaction_frames": [24, 72],
-    "anticipation_frames": [24, 96]
+    "reaction_frames": [
+      24,
+      72
+    ],
+    "anticipation_frames": [
+      24,
+      96
+    ],
+    "eye_line_to_reaction_frames": [
+      12,
+      36
+    ]
   },
   "camera": {
-    "preferred_moves": ["locked", "slow push"],
+    "preferred_moves": [
+      "locked",
+      "slow push"
+    ],
     "framing_rule": "Keep the threat and the unaware character in the same frame during the wait whenever the geography allows."
   },
   "sound": {
@@ -32,7 +48,8 @@
   "cut_motivation_rules": [
     "Hold the shot while the audience knows something the character does not. Cut only when the character's knowledge catches up, or to show the threat moving closer.",
     "At the payoff, shorten shots to 12 to 36 frames and cut on the action.",
-    "After the payoff, cut to the character's face before the threat's."
+    "After the payoff, cut to the character's face before the threat's.",
+    "When the threat notices the character, give the audience 12 to 36 frames of the threat knowing before the character reacts."
   ],
   "anti_patterns": [
     "Revealing the danger to the audience and to the character in the same instant: that is surprise, not suspense.",

@@ -110,6 +110,12 @@
         },
         "keep_screen_direction": {
           "type": "boolean"
+        },
+        "setup_rule": {
+          "type": "string"
+        },
+        "dialogue_reaction_rule": {
+          "type": "string"
         }
       },
       "required": [
@@ -161,6 +167,12 @@
         },
         "handheld": {
           "type": "string"
+        },
+        "movement_vocabulary": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -189,6 +201,9 @@
           "maxItems": 2
         },
         "silence": {
+          "type": "string"
+        },
+        "cue_legend": {
           "type": "string"
         }
       },

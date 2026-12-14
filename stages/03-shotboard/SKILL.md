@@ -21,15 +21,15 @@ Read the approved screenplay, its scene intentions and the resolved profile. Des
 
 1. **Beat map first.** For each beat in the screenplay, decide its shots before writing any of them. Rules from the movie type: at least one shot per beat, at most one beat per shot, except one continuous physical action spanning two adjacent beats, which you must name and justify.
 2. **Use the style.** For each beat, apply the style's `audience_knowledge`, `pacing`, `holds` and `cut_motivation_rules`. If the style has an example for this kind of beat, follow it or say why not.
-3. **Write each shot**: purpose, the beat(s) it carries, what the cut into it reveals, why it ends, intended frames (within the profile's ranges), framing (size, angle, lens, sensor), camera (move and growth in frame), blocking with shot-local frames, light, dialogue IDs, cue IDs, transition, speed effect, continuity notes.
-4. **Add soft cues.** Ambience and music get their `Q` IDs here, following the style's sound rules.
+3. **Write each shot**: purpose, the beat(s) it carries, what the cut into it reveals, why it ends, intended frames (within the profile's ranges), framing (size, angle, lens, sensor, and `setup` letter), camera (a move from the profile's vocabulary, and growth in frame), blocking with shot-local frames, light, dialogue IDs, cue IDs, transition, speed effect, continuity notes.
+4. **Write the cue legend** (`sound_cues`). Every `Q` ID used on the board gets an entry: hard cues with shot and frame, soft cues (ambience, music) with where they start, change and stop. List a cue on a shot only while it is audible there. Follow the style's sound rules.
 5. **Cut test.** Read the whole board in order with the scene intentions. For every cut, fill "what the audience gains" and "what staying would lose". If you cannot fill both, merge or remove the shot.
-6. **Check against the profile**: shot lengths inside the ranges or with a stated reason; no anti-pattern from the type or the style.
+6. **Check against the profile**: shot lengths inside the ranges or with a stated reason; setup letters per scene within the budget; every dialogue line to a listener has a reaction cut; every physical action at least the look's timing floor; no anti-pattern from the type, the style or the look.
 7. **Group into clips** (a proposal; Step 9 finalises it). Consecutive shots in the same place with the same cast, about 6–10 s and two or three cuts per clip, never over 345 frames after rounding, and never splitting a shot. A shot too short for a clip on its own is noted for disposable handles.
 
 ## Output
 
-- `shotboard.json`, valid against the schema. Fields per shot as in the S03 example, plus `beats` (list of beat IDs). Top level adds `beat_map` (each beat ID → its shot IDs).
+- `shotboard.json`, valid against the schema. Fields per shot as in the S03 example, plus `beats` (list of beat IDs). Top level adds `beat_map` (each beat ID → its shot IDs), covering every brief beat, or exactly the beats in `direction.json` `scope_beats` when that is set.
 - `shotboard.md` from the template: the read-through table with the cut test, the beat map, then one section per shot, then the clip grouping.
 
 ## Common mistakes

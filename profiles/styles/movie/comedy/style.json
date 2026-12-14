@@ -1,6 +1,6 @@
 {
   "id": "movie/comedy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "layer": "style",
   "parent_type": "movie",
   "summary": "Setup, then payoff, then a held reaction. The audience learns the joke at the same instant as the character, or one beat before. Timing lives in exact frame counts.",
@@ -14,14 +14,26 @@
     "reaction": "Held, in silence, longer than feels safe."
   },
   "shot_length_frames": {
-    "typical": [24, 96]
+    "typical": [
+      24,
+      96
+    ]
   },
   "holds": {
-    "reaction_frames": [36, 72],
-    "pre_payoff_pause_frames": [0, 4]
+    "reaction_frames": [
+      36,
+      72
+    ],
+    "pre_payoff_pause_frames": [
+      0,
+      4
+    ]
   },
   "camera": {
-    "preferred_moves": ["locked", "pull"],
+    "preferred_moves": [
+      "locked",
+      "pull"
+    ],
     "framing_rule": "Physical comedy plays wide enough to see the whole body and the cause together. Reveal by cutting wider or pulling out, not by cutting closer."
   },
   "sound": {
@@ -32,7 +44,8 @@
   "cut_motivation_rules": [
     "Cut wider to reveal the payoff; never cut closer during a physical gag.",
     "Cut on the end of the setup gesture, not in the middle of it.",
-    "After the payoff, cut to the character who is wrong, and hold."
+    "After the payoff, cut to the character who is wrong, and hold.",
+    "To land a payoff on the last frame of a setup gesture, start the payoff's action early enough to travel in real time; the contact, not the start, lands on that frame."
   ],
   "anti_patterns": [
     "Telegraphing the payoff with music or a slow push before it.",

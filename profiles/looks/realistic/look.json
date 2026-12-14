@@ -1,6 +1,6 @@
 {
   "id": "realistic",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "layer": "look",
   "summary": "Photographic natural-history realism: real animals, real light, real lenses. The film should look as if it was shot, not drawn.",
   "palette": {
@@ -29,11 +29,19 @@
   "anti_patterns": [
     "Human facial expressions on animals.",
     "Light with no source in the scene.",
-    "Animals at the wrong size relative to each other."
+    "Animals at the wrong size relative to each other.",
+    "A strike, wake or turn faster than the action timing floor."
   ],
   "review_questions": [
     "Could this frame be a still from a wildlife film?",
     "Is every light motivated?",
     "Do the animals keep their real relative sizes?"
-  ]
+  ],
+  "action_timing_floor_frames": {
+    "rule": "Minimum on-screen duration for real animal motion at 24 fps.",
+    "eye_opening": 4,
+    "startled_head_lift": 8,
+    "paw_strike_lift_to_contact": 10,
+    "small_animal_freeze_reaction": 6
+  }
 }
