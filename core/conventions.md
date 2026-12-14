@@ -50,6 +50,7 @@ IDs never change once written, even when the thing they name is rewritten. A rew
 
 | Thing | Pattern | Example |
 | --- | --- | --- |
+| Story beat (from the brief) | `B` + two digits | `B03` |
 | Scene | `SC` + two digits | `SC01` |
 | Shot | `S` + two digits | `S03` |
 | Storyboard panel | `P` + three digits | `P005` |

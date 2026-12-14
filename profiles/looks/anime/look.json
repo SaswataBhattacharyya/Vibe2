@@ -1,0 +1,39 @@
+{
+  "id": "anime",
+  "version": "0.1.0",
+  "layer": "look",
+  "summary": "Hand-drawn Japanese animation look: clean line art, cel shading, painted backgrounds. Expressive, but still grounded in the story's world.",
+  "palette": {
+    "rule": "Limited palette per scene, with a clear key color. Saturated but harmonious. Shadows as flat cel tones with one highlight.",
+    "saturation": "high"
+  },
+  "lighting": {
+    "rule": "Painted light: strong rim light, soft gradient skies, light shafts through the canopy drawn as shapes.",
+    "contrast": "graphic, with clear light and shadow shapes"
+  },
+  "texture": {
+    "rule": "Clean line art on characters; detailed watercolor-like painted backgrounds. No photographic grain.",
+    "lens_character": "Drawn depth of field: soft painted backgrounds, crisp characters."
+  },
+  "character_design": {
+    "rule": "Animals keep their species silhouette and proportions but gain larger, more readable eyes and clear expression shapes. No clothing, no human body.",
+    "identity_marks": "One or two simple, drawable marks per character (an ear notch, a mane shape, a fur patch) that must stay identical in every frame."
+  },
+  "scale_rules": "Keep the size contrast the story depends on: the mouse must stay tiny beside the lion, even when stylised.",
+  "image_prompt": {
+    "prefix": "Anime film still, hand-drawn cel animation, painted background,",
+    "suffix": "clean line art, cel shading, soft painted light, 16:9.",
+    "negative": "photorealistic, photograph, 3D render, chibi, clothing, human body, text, watermark"
+  },
+  "h3_visual_words": "2D hand-drawn anime animation, cel shading, painted background",
+  "anti_patterns": [
+    "Chibi or super-deformed proportions that break the size contrast.",
+    "Mixing photographic textures with cel-shaded characters.",
+    "Identity marks that change shape between frames."
+  ],
+  "review_questions": [
+    "Does every frame read as one drawn film, characters and background alike?",
+    "Is the mouse still tiny beside the lion?",
+    "Do the identity marks match the sheets?"
+  ]
+}

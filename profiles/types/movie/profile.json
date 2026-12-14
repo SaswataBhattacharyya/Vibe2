@@ -1,0 +1,89 @@
+{
+  "id": "movie",
+  "version": "0.1.0",
+  "layer": "type",
+  "summary": "A narrative film told in scenes. The audience follows characters through a story; every shot exists to move that story or to let the audience feel it.",
+  "story": {
+    "brief_beats_are_mandatory": true,
+    "max_beats_per_shot": 1,
+    "min_shots_per_beat": 1,
+    "beat_exception": "One shot may carry two adjacent beats only when they are a single continuous physical action and a cut would break cause and effect (for example a wake that becomes a catch). The shot board must name both beats and give this reason."
+  },
+  "scene_intention": {
+    "required": ["point_of_view", "audience_knows_before", "change", "revealed_by"]
+  },
+  "shot_length_frames": {
+    "min": 12,
+    "typical": [36, 120],
+    "max_without_reason": 192,
+    "absolute_max": 345
+  },
+  "holds": {
+    "reaction_frames": [18, 48],
+    "end_of_scene_frames": [36, 96]
+  },
+  "coverage": {
+    "establish_geography_before_first_action": true,
+    "setups_per_scene": [2, 6],
+    "new_setup_requires_new_information": true,
+    "keep_screen_direction": true
+  },
+  "cut_motivation_rules": [
+    "Cut when the next shot shows something the audience needs and the current shot cannot show it.",
+    "Cut on action: start the movement in the outgoing shot and finish it in the incoming one.",
+    "Cut to a reaction when how someone feels about an event matters more than the event.",
+    "Let sound lead picture: an off-screen sound may arrive 6 to 24 frames before the cut that reveals its source.",
+    "Do not cut while a single readable action is in progress unless the cut itself is the point (a reveal or a shock)."
+  ],
+  "camera": {
+    "movement_scale": {
+      "locked": { "growth_pct": 0 },
+      "slow push": { "growth_pct": [8, 20], "over_frames": 48 },
+      "push": { "growth_pct": [20, 40], "over_frames": 48 },
+      "fast push": { "growth_pct": [40, 80], "over_frames": 24 },
+      "slow pull": { "growth_pct": [-20, -8], "over_frames": 48 },
+      "pull": { "growth_pct": [-40, -20], "over_frames": 48 }
+    },
+    "movement_rule": "Describe every move as how much the subject grows or shrinks in frame over the beat. Blender derives the travel from the lens and scene scale.",
+    "eye_height": "The camera lives at the eye height of the point-of-view character unless a shot is deliberately breaking from that point of view.",
+    "handheld": "Not used unless the style allows it."
+  },
+  "sound": {
+    "sound_leads_picture_frames": [6, 24],
+    "music_entry": "On a change of intention, not on a cut.",
+    "music_ducking_db_under_dialogue": [-12, -8],
+    "silence": "Silence is a choice: use it for a held breath, never as a gap left by missing sound."
+  },
+  "speed_effects": {
+    "allowed": ["slow motion"],
+    "rule": "Slow motion only on a moment the audience must not miss and could not read at normal speed. Never on dialogue."
+  },
+  "anti_patterns": [
+    "A whole beat (setup, action and reaction) inside one long camera move.",
+    "A brief beat that appears nowhere on the shot board.",
+    "A new angle that shows nothing new.",
+    "Cutting away from an action before it resolves, with no reason given.",
+    "A camera move described only in metres or seconds, with no growth in frame.",
+    "Music that tells the audience what to feel at the exact moment the picture already does."
+  ],
+  "review_questions": [
+    "Is every beat in the brief on screen, in order, with its own shot or a stated exception?",
+    "For each cut: what does the audience gain at that instant, and what would staying lose?",
+    "Does the camera stay at the point-of-view character's height, and is every break from it deliberate?",
+    "Can you follow the story with the sound off? With the picture off?"
+  ],
+  "examples": [
+    {
+      "situation": "Lion & Mouse beat B03: the mouse jumps onto a 'root' that is the lion's tail.",
+      "decision": "Three shots: the mouse climbs the real root (mouse height); the jump and landing on the tail (low, tail filling frame); a wider shot that reveals whose tail it is.",
+      "why": "The gag is a reveal. It needs the setup, the action and the reveal in separate shots, or the joke lands before the audience understands it.",
+      "exception": "The style decides whether the audience sees the lion before the jump (suspense) or only after (comedy)."
+    },
+    {
+      "situation": "Lion & Mouse beats B04 and B05: the startled wake, then the plea.",
+      "decision": "The wake and the pin in one shot (beat exception: one continuous action); cut to the mouse under the paw for the plea; cut to the lion for his reaction.",
+      "why": "Cause and effect must sit in one frame; the plea is about the mouse's face, the laugh about the lion's.",
+      "exception": "None."
+    }
+  ]
+}

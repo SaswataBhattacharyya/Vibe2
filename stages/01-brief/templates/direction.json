@@ -1,0 +1,8 @@
+{
+  "production": "{slug}",
+  "type": { "id": "movie", "version": "{version from profiles/types/movie/profile.json}" },
+  "style": { "id": "movie/{style}", "version": "{version from style.json}" },
+  "look": { "id": "{look}", "version": "{version from look.json}" },
+  "format": { "aspect_ratio": "16:9", "fps": 24, "target_seconds": 0 },
+  "overrides": []
+}
