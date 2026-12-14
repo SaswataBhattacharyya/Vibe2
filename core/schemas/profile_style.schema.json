@@ -129,6 +129,9 @@
         },
         "pre_payoff_pause_frames": {
           "$ref": "#/$defs/frame_range"
+        },
+        "eye_line_to_reaction_frames": {
+          "$ref": "#/$defs/frame_range"
         }
       },
       "required": [],

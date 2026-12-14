@@ -134,6 +134,10 @@
               },
               "composition": {
                 "type": "string"
+              },
+              "setup": {
+                "type": "string",
+                "pattern": "^[A-Z]$"
               }
             },
             "required": [
@@ -162,8 +166,7 @@
                 "type": "string"
               },
               "growth_pct": {
-                "type": "integer",
-                "minimum": 0
+                "type": "integer"
               },
               "easing": {
                 "type": "string"
@@ -319,6 +322,38 @@
           "type": "string",
           "pattern": "^S[0-9]{2}$"
         }
+      }
+    },
+    "sound_cues": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^Q[0-9]{3}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "hard",
+              "soft"
+            ]
+          },
+          "shot": {
+            "type": "string",
+            "pattern": "^S[0-9]{2}$"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
       }
     }
   },

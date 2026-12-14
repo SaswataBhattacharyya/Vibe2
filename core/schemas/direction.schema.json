@@ -115,6 +115,13 @@
         ],
         "additionalProperties": true
       }
+    },
+    "scope_beats": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^B[0-9]{2}$"
+      }
     }
   },
   "required": [

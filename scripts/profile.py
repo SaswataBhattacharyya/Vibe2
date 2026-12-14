@@ -6,46 +6,10 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from _production import POSITIVE, approved_file, latest, records, safe
-from _schema import Refusal, parse_json, require, validate
+from _production import POSITIVE, approved_file, latest, records
+from _profiles import catalog, resolve_layers
+from _schema import Refusal, parse_json, require
 from approve import DecisionParser, report_error
-
-ROOT = Path(__file__).resolve().parents[1] / 'profiles'
-LAYERS = {
-    'type': ('types', 'profile.json', '*/profile.json'),
-    'style': ('styles', 'style.json', '*/*/style.json'),
-    'look': ('looks', 'look.json', '*/look.json'),
-}
-METADATA = ('id', 'version', 'layer', 'summary')
-ACCUMULATE = {'cut_motivation_rules', 'anti_patterns', 'review_questions', 'examples'}
-
-
-def read_profile(path, layer, profile_id):
-    require(path.is_file(), f'unknown {layer} profile: {profile_id}')
-    data = parse_json(path.read_text(encoding='utf-8'))
-    validate(data, 'profile_' + layer)
-    require(data['id'] == profile_id, f'{layer} profile ID does not match its path: {profile_id}')
-    return data
-
-
-def catalog():
-    for layer, (folder, filename, pattern) in LAYERS.items():
-        for path in sorted(safe(ROOT, folder).glob(pattern)):
-            name = path.relative_to(ROOT / folder).parent.as_posix()
-            data = read_profile(safe(ROOT, Path(folder) / name / filename), layer, name)
-            yield {key: data[key] for key in ('layer', 'id', 'version', 'summary')}
-
-
-def merge_objects(earlier, later):
-    result = dict(earlier)
-    for key, value in later.items():
-        if isinstance(value, dict) and isinstance(result.get(key), dict):
-            value = merge_objects(result[key], value)
-        elif key in ACCUMULATE and key in result:
-            value = result[key] + value
-        result[key] = value
-    return result
-
 
 def resolve(root, shot=None):
     root = root.resolve()
@@ -54,33 +18,7 @@ def resolve(root, shot=None):
     path = approved_file(root, approved, '01', '01_direction/direction.json')
     require(path is not None, 'production has no approved direction')
     direction = parse_json(path.read_text(encoding='utf-8'))
-    validate(direction, 'direction')
-    result = {}
-    sources = {}
-    layers = {}
-    for layer, (folder, filename, _) in LAYERS.items():
-        choice = direction[layer]
-        name = choice['id']
-        pattern = r'[a-z0-9]+(?:-[a-z0-9]+)*'
-        if layer == 'style':
-            pattern = pattern + '/' + pattern
-        require(re.fullmatch(pattern, name), f'invalid {layer} profile ID: {name}')
-        data = read_profile(safe(ROOT, Path(folder) / name / filename), layer, name)
-        require(data['version'] == choice['version'],
-                f"version mismatch for {name}: requested {choice['version']}, found {data['version']}")
-        if layer == 'style':
-            require(data['parent_type'] == direction['type']['id'],
-                    f"{name} belongs to {data['parent_type']}, not {direction['type']['id']}")
-        layers[layer] = {key: data.pop(key) for key in METADATA}
-        source = f"{name}@{choice['version']}"
-        result = merge_objects(result, data)
-        for key in data:
-            if key in ACCUMULATE:
-                sources.setdefault(key, []).append(source)
-            else:
-                sources[key] = source
-    result['layers'] = layers
-    sources['layers'] = [f"{item['id']}@{item['version']}" for item in layers.values()]
+    result, sources = resolve_layers(direction)
     if shot:
         require(re.fullmatch(r'S[0-9]{2}', shot), f'invalid shot ID: {shot}')
         targets = {shot}
