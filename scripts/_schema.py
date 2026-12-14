@@ -129,12 +129,14 @@ def shotboard(board):
 
 def shotboard_cues(board):
     legend = board['sound_cues']
-    frames = {shot['id']: shot['intended_frames'] for shot in board['shots']}
+    shots = {shot['id']: shot for shot in board['shots']}
     for cue_id, cue in legend.items():
         if cue['kind'] == 'hard':
             require('shot' in cue and 'frame' in cue, f'{cue_id}: hard cue needs a shot and frame')
-            require(cue['shot'] in frames and cue['frame'] < frames[cue['shot']],
+            shot = shots.get(cue['shot'])
+            require(shot is not None and cue['frame'] < shot['intended_frames'],
                     f'{cue_id}: hard cue frame is outside its shot')
+            require(cue_id in shot.get('cues', []), f"{shot['id']}: hard cue {cue_id} is missing from cues")
     for shot in board['shots']:
         for cue_id in shot.get('cues', []):
             require(cue_id in legend, f"{shot['id']}: {cue_id} is missing from sound_cues")
@@ -148,10 +150,19 @@ def shotboard_profile(board, profile):
     limit = profile['coverage']['setups_per_scene'][1]
     by_scene = {}
     for shot in board['shots']:
-        move = shot.get('camera', {}).get('move')
+        camera = shot.get('camera', {})
+        move = camera.get('move')
         if move is not None:
             require(move in moves, f"{shot['id']}: camera.move {move!r} is outside the resolved vocabulary "
                     f"({', '.join(moves)})")
+            require('growth_pct' in camera, f"{shot['id']}: camera.move {move!r} needs growth_pct")
+            growth = camera['growth_pct']
+            scale = moves[move]['growth_pct']
+            low, high = scale if isinstance(scale, list) else (scale, scale)
+            require((growth < 0 and low < 0) or (growth > 0 and high > 0)
+                    or (growth == 0 and low <= 0 <= high),
+                    f"{shot['id']}: growth_pct sign conflicts with camera.move {move!r} "
+                    f"(profile growth_pct: {scale})")
         by_scene.setdefault(shot['scene'], set()).add(shot['framing']['setup'])
     for scene, setups in by_scene.items():
         require(len(setups) <= limit, f'{scene}: {len(setups)} setups exceeds the limit of {limit}')

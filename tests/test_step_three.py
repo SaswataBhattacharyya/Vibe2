@@ -328,6 +328,32 @@ class StepThreeTest(unittest.TestCase):
         path.write_text(json.dumps(board))
         self.approve(*step_one.DECISIONS[2])
 
+    def test_camera_growth_requires_the_sign_in_the_approved_movement_scale(self):
+        direction_path = self.root / '01_direction/direction.json'
+        direction = json.loads(direction_path.read_text())
+        direction['type']['version'] = '0.2.0'
+        direction_path.write_text(json.dumps(direction))
+        for decision in step_one.DECISIONS[:2]:
+            self.approve(*decision)
+        path, board = self.current_board()
+        camera = next(shot['camera'] for shot in board['shots'] if 'camera' in shot)
+        camera.pop('growth_pct')
+        for move, valid, wrong in (('push', 1, (-1, 0)), ('pull', -1, (0, 1)),
+                                   ('locked', 0, (-1, 1)), ('track', 0, (-1, 1))):
+            camera['move'] = move
+            for growth in (None, *wrong, valid):
+                with self.subTest(move=move, growth=growth):
+                    camera.pop('growth_pct', None)
+                    if growth is not None:
+                        camera['growth_pct'] = growth
+                    path.write_text(json.dumps(board))
+                    if growth == valid:
+                        self.approve(*step_one.DECISIONS[2])
+                    else:
+                        result = self.approve(*step_one.DECISIONS[2], code=2)
+                        error = 'needs growth_pct' if growth is None else 'growth_pct sign conflicts'
+                        self.assertIn(error, result)
+
     def test_shotboard_sound_cues_require_legend_and_valid_hard_positions(self):
         _, board = self.current_board()
         legend = board.pop('sound_cues')
@@ -340,12 +366,23 @@ class StepThreeTest(unittest.TestCase):
         for cue, error in (({'kind': 'hard', 'shot': 'S03'}, 'needs a shot and frame'),
                            ({'kind': 'hard', 'frame': 0}, 'needs a shot and frame'),
                            ({**original, 'frame': 120}, 'frame is outside'),
-                           ({**original, 'shot': 'S99'}, 'frame is outside'),
-                           ({**original, 'shot': 'S01'}, 'belongs to S01')):
+                           ({**original, 'shot': 'S99'}, 'frame is outside')):
             legend['Q001'] = cue
             with self.subTest(cue=cue), self.assertRaisesRegex(SCHEMA.Refusal, error):
                 SCHEMA.validate(board, 'shotboard')
         legend['Q001'] = original
+        SCHEMA.validate(board, 'shotboard')
+        board['shots'][0]['cues'] = ['Q001']
+        with self.assertRaisesRegex(SCHEMA.Refusal, 'S01: Q001 belongs to S03'):
+            SCHEMA.validate(board, 'shotboard')
+
+    def test_hard_cue_must_be_listed_on_its_own_shot(self):
+        _, board = self.current_board()
+        shot = next(shot for shot in board['shots'] if shot['id'] == board['sound_cues']['Q001']['shot'])
+        shot['cues'].remove('Q001')
+        with self.assertRaisesRegex(SCHEMA.Refusal, 'S03: hard cue Q001 is missing from cues'):
+            SCHEMA.validate(board, 'shotboard')
+        shot['cues'].append('Q001')
         SCHEMA.validate(board, 'shotboard')
 
     def test_slots_and_state_share_empty_results_and_report_other_issues(self):
