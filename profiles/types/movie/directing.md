@@ -83,7 +83,9 @@ Slow motion only for a moment the audience must not miss and could not read at n
 
 **Beat B03, the tail-as-root gag.** Three shots: the mouse climbs the real root at mouse height; the jump and landing, low, with the tail filling the frame; a wider shot that reveals whose tail it is. The gag is a reveal, so setup, action and reveal need separate shots. The style decides whether the audience sees the lion before the jump (suspense) or only after it (comedy).
 
-**Beats B04 and B05, the wake and the plea.** The wake and the pin in one shot, by the beat exception, because it is one continuous action. Cut to the mouse under the paw for the plea. Cut to the lion for his reaction.
+**Beats B04 and B05, the wake and the plea.** B04 plays in one shot: the eye opens and the paw comes down without a cut. That needs no beat exception, because the wake and the pin are both inside B04. Cut to the mouse under the paw for the plea (B05). Cut to the lion for his reaction.
+
+**Beats B15 and B16, an actual beat exception.** The first strands snap in their own short shots. The last strand snapping and the lion surging out of the net may share one shot, recorded as an exception covering B15 and B16, because the snap causes the escape.
 
 ## Review
 

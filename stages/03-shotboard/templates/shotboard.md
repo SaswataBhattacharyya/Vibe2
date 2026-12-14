@@ -14,7 +14,7 @@ Direction: {Type} · {Style} · {Look}. 24 fps. {N} shots, {duration}.
 | Beat | Shots | Note |
 | --- | --- | --- |
 | B01 | S01 | |
-| B04, B05 | S07 | beat exception: {one continuous action; why a cut would break it} |
+| B15, B16 | S31 | beat exception: {one continuous action; why a cut would break it} |
 
 ## S01 · {title}
 

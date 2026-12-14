@@ -16,8 +16,8 @@
 
 | ID | Beat |
 | --- | --- |
-| B01 | The mouse scurries through the forest between tall grass. |
-| B02 | A run through the grass at mouse height. |
+| B01 | The forest. Tall grass stirs as something small scurries through it, still unseen. |
+| B02 | The mouse itself, running hard between the grass blades: the first time we see it. |
 | B03 | The mouse climbs a tree root and jumps onto another root, which turns out to be the lion's tail. |
 | B04 | The lion wakes, startled, and pins the mouse under his paw. |
 | B05 | The mouse squirms and pleads: "Please, let me go. One day I could help you." |
