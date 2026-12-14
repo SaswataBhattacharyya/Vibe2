@@ -12,7 +12,7 @@ Everything here is example data. No image, audio, Blender or video file exists y
 | --- | --- | --- |
 | 0 Brief | `00_brief/brief.md` | — |
 | 1 Direction | `01_direction/direction.json` | override `OV01` applies to `S03` |
-| 2 Screenplay | `02_screenplay/screenplay.md` | scene `SC01`, its scene intention |
+| 2 Screenplay | `02_screenplay/screenplay.md` | scene `SC01`, its scene intention; lines `L001`, `L002` and the hard cue `Q003` tagged where they occur |
 | 3 Shot board | `03_shotboard/shotboard.json`, `shotboard.md` | shot `S03`; lines `L001`; cues `Q001–Q003`; panels `P004–P006`; clip `C02` |
 | 4 Bible | `04_bible/character/CHR_lion/`, `CHR_mouse/`, `location/SET_forest_clearing/` | sheet IDs cited by the panels and the first frame |
 | 5 Storyboard | `05_storyboard/P004–P006.prompt.md` | shot `S03` frames 0, 44, 80 |

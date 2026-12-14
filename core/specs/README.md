@@ -12,6 +12,14 @@ These specs hand the code parts of build step 1 to Sol in Codex. Claude wrote th
 | Static movie log | `build_log.md` | `scripts/build_log.py` + tests |
 | Relocation check | `relocation_check.md` | `scripts/check_relocation.py` |
 
+## What to build in step 2
+
+| Deliverable | Spec | Lands at |
+| --- | --- | --- |
+| Change-impact preview | `impact.md` §1 | `scripts/impact.py` + tests |
+| Open question | `impact.md` §2 | `approve.py ask` + schema update |
+| Rebuild safety after a move | `impact.md` §3 | tests only |
+
 ## Ground rules for every script
 
 - **Python 3.10+ standard library only.** No third-party packages, so the folder runs on any machine with Python.
