@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "layer": {
+      "enum": [
+        "style"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "parent_type": {
+      "type": "string"
+    },
+    "audience_knowledge": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "default",
+        "rule"
+      ],
+      "additionalProperties": false
+    },
+    "pacing": {
+      "type": "object",
+      "properties": {
+        "before_payoff": {
+          "type": "string"
+        },
+        "at_payoff": {
+          "type": "string"
+        },
+        "after_payoff": {
+          "type": "string"
+        },
+        "setup": {
+          "type": "string"
+        },
+        "payoff": {
+          "type": "string"
+        },
+        "reaction": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "cut_motivation_rules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "anti_patterns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "review_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "examples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "situation": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "exception": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "situation",
+          "decision",
+          "why",
+          "exception"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "shot_length_frames": {
+      "type": "object",
+      "properties": {
+        "typical": {
+          "$ref": "#/$defs/frame_range"
+        }
+      },
+      "required": [
+        "typical"
+      ],
+      "additionalProperties": false
+    },
+    "holds": {
+      "type": "object",
+      "properties": {
+        "reaction_frames": {
+          "$ref": "#/$defs/frame_range"
+        },
+        "anticipation_frames": {
+          "$ref": "#/$defs/frame_range"
+        },
+        "pre_payoff_pause_frames": {
+          "$ref": "#/$defs/frame_range"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "camera": {
+      "type": "object",
+      "properties": {
+        "preferred_moves": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "framing_rule": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "sound": {
+      "type": "object",
+      "properties": {
+        "music_before_payoff": {
+          "type": "string"
+        },
+        "ambience_rule": {
+          "type": "string"
+        },
+        "payoff_sound": {
+          "type": "string"
+        },
+        "music_rule": {
+          "type": "string"
+        },
+        "reaction_rule": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "layer",
+    "summary",
+    "parent_type",
+    "audience_knowledge",
+    "pacing",
+    "cut_motivation_rules",
+    "anti_patterns",
+    "review_questions",
+    "examples"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "frame_range": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    }
+  }
+}

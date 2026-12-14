@@ -11,9 +11,10 @@ import sys
 import tempfile
 import time
 
-from _production import (CLIP, PANEL, POSITIVE, SHEET, STEPS, TAKE, approvals, atomic,
+from _production import (CLIP, PANEL, POSITIVE, SHEET, STEPS, TAKE, approvals, approved_file, atomic,
                          digest, existing, json_bytes, latest, records, safe, working)
-from _schema import FILE_SCHEMAS, Refusal, parse_json, require, validate
+from _schema import FILE_SCHEMAS, SCHEMAS, Refusal, parse_json, require, shotboard_beats, validate
+from _slots import inspect_slots
 from build_log import build
 
 
@@ -124,35 +125,6 @@ def freeze(root, entries, revision):
     return sorted(outputs, key=lambda row: row['path'])
 
 
-def slot_paths(root, active):
-    slots = []
-    expected = set()
-    for (step, _), row in active.items():
-        for entry in row['outputs']:
-            name = working(entry['path'])
-            if step not in ('04', '05', '09') or not (
-                    name.endswith('.prompt.md') or name.endswith('/prompt.md')):
-                continue
-            prompt = existing(root, entry['path']).read_text(encoding='utf-8')
-            match = re.search(r'^\*\*Slot:\*\*\s+\x60([^\x60]+)\x60', prompt, re.MULTILINE)
-            if match:
-                safe(root, match[1])
-                path = (PurePosixPath(name).parent / match[1]).as_posix()
-                file = safe(root, path)
-                destination = '10' if step == '09' else '06'
-                if step == '04':
-                    expected.add((destination, str(PurePosixPath(name).parent / 'selected.json')))
-                else:
-                    expected.add((destination, path))
-                empty = not file.exists() or (file.is_dir() and not any(
-                    candidate.is_file() and not candidate.is_symlink()
-                    and candidate.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp')
-                    for candidate in file.iterdir()))
-                if empty:
-                    slots.append({'step': destination, 'path': path})
-    return sorted(slots, key=lambda entry: (entry['step'], entry['path'])), expected
-
-
 def open_questions(rows):
     pending = {}
     for row in rows:
@@ -177,7 +149,9 @@ def ask(root, args, rows, jobs):
 def rebuild(root, rows, jobs):
     current = latest(rows)
     active = approvals(rows)
-    slots, expected_slots = slot_paths(root, active)
+    report, expected_slots = inspect_slots(root, active)
+    slots = [{'step': step, 'path': path}
+             for step, issues in report.items() for path in issues['empty']]
     approved_slots = {(step, working(file['path'])) for (step, _), row in active.items()
                       if step in ('06', '10') for file in row['outputs']}
     incomplete = {step for step, _ in expected_slots - approved_slots}
@@ -345,6 +319,10 @@ def decision(root, args, rows, jobs, expected):
                 require(path.name in FILE_SCHEMAS, f'no approval schema for {relative}')
                 data = parse_json(body.decode())
                 validate(data, FILE_SCHEMAS[path.name])
+                if args.step == '03' and path.name == 'shotboard.json' and 'beat_map' in data:
+                    brief = approved_file(root, approvals(rows), '01', '00_brief/brief.md')
+                    require(brief is not None, 'shotboard: beat_map needs an approved brief')
+                    shotboard_beats(data, brief.read_text(encoding='utf-8'))
                 example |= data.get('example') is True
             entries[relative] = body
     elif args.command == 'select':
@@ -432,6 +410,7 @@ class DecisionParser(argparse.ArgumentParser):
 
 
 def parser():
+    host_choices = parse_json((SCHEMAS / 'approval_line.schema.json').read_text())['$defs']['host']['enum']
     cli = DecisionParser(description=__doc__)
     cli.add_argument('production', type=Path)
     commands = cli.add_subparsers(dest='command', required=True)
@@ -442,12 +421,13 @@ def parser():
             command.add_argument('--item', required=name == 'reject')
         if name in ('approve', 'select', 'reject', 'reopen'):
             command.add_argument('--expect-prior', metavar='NNN')
-            for arg in ('owner-note', 'host', 'model'):
-                command.add_argument('--' + arg, required=True)
+            command.add_argument('--owner-note', required=True)
         if name == 'ask':
             command.add_argument('--step', required=True, choices=STEPS)
-            for arg in ('question', 'host', 'model'):
-                command.add_argument('--' + arg, required=True)
+            command.add_argument('--question', required=True)
+        if name not in ('job', 'rebuild'):
+            command.add_argument('--host', required=True, choices=host_choices)
+            command.add_argument('--model', required=True)
         if name == 'approve':
             command.add_argument('--files', nargs='+', required=True)
         if name == 'select':
@@ -466,6 +446,8 @@ def parser():
 def main():
     args = parser().parse_args()
     try:
+        if hasattr(args, 'model'):
+            require(args.model.strip(), 'model must not be empty')
         root = args.production.resolve()
         require(root.is_dir(), 'production directory does not exist')
         if args.command == 'select':

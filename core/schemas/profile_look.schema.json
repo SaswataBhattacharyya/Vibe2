@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "layer": {
+      "enum": [
+        "look"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "palette": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "saturation": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "saturation"
+      ],
+      "additionalProperties": false
+    },
+    "lighting": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "contrast": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "contrast"
+      ],
+      "additionalProperties": false
+    },
+    "texture": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "lens_character": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "lens_character"
+      ],
+      "additionalProperties": false
+    },
+    "character_design": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "identity_marks": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "identity_marks"
+      ],
+      "additionalProperties": false
+    },
+    "scale_rules": {
+      "type": "string"
+    },
+    "image_prompt": {
+      "type": "object",
+      "properties": {
+        "prefix": {
+          "type": "string"
+        },
+        "suffix": {
+          "type": "string"
+        },
+        "negative": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "prefix",
+        "suffix",
+        "negative"
+      ],
+      "additionalProperties": false
+    },
+    "h3_visual_words": {
+      "type": "string"
+    },
+    "anti_patterns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "review_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "layer",
+    "summary",
+    "palette",
+    "lighting",
+    "texture",
+    "character_design",
+    "scale_rules",
+    "image_prompt",
+    "h3_visual_words",
+    "anti_patterns",
+    "review_questions"
+  ],
+  "additionalProperties": false
+}

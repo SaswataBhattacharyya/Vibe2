@@ -6,6 +6,7 @@ One file holds everything machine-specific. `local.json` is copied from `local.e
 
 ```json
 {
+  "_comment": "Unused tools can be null.",
   "schema_version": 1,
   "productions_root": "/absolute/path/to/productions",
   "tools": {
@@ -30,7 +31,7 @@ One file holds everything machine-specific. `local.json` is copied from `local.e
 ## Rules
 
 - Every value in `local.example.json` is a placeholder that obviously needs editing; no real paths from the build machine.
-- Absolute paths are allowed **only** in `local.json` and only for tools, never for production files.
+- Machine-specific paths belong in `local.json`. `productions_root` is required, absolute, and must exist or be creatable. Production files use relative paths.
 - Scripts read it through one function (`scripts/_config.py: load_config()`), which reports every missing required key at once.
-- A missing optional tool is reported as unavailable, not an error, until a stage needs it.
+- With no tool argument, the loader checks only the required config keys and `productions_root`. Tool entries and their paths can be omitted or null. Requesting a missing tool or one with an unedited path placeholder reports `tool <name> is not configured: edit config/local.json`.
 - `api_key_env` names an environment variable; the loader checks the variable is set when the tool is used, and never prints its value.

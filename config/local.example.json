@@ -1,4 +1,5 @@
 {
+  "_comment": "Unused tools can be null.",
   "schema_version": 1,
   "productions_root": "/absolute/path/to/productions",
   "tools": {

@@ -1,0 +1,297 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "layer": {
+      "enum": [
+        "type"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "story": {
+      "type": "object",
+      "properties": {
+        "brief_beats_are_mandatory": {
+          "type": "boolean"
+        },
+        "max_beats_per_shot": {
+          "type": "integer"
+        },
+        "min_shots_per_beat": {
+          "type": "integer"
+        },
+        "beat_exception": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "brief_beats_are_mandatory",
+        "max_beats_per_shot",
+        "min_shots_per_beat",
+        "beat_exception"
+      ],
+      "additionalProperties": false
+    },
+    "scene_intention": {
+      "type": "object",
+      "properties": {
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "required"
+      ],
+      "additionalProperties": false
+    },
+    "shot_length_frames": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "type": "integer"
+        },
+        "typical": {
+          "$ref": "#/$defs/frame_range"
+        },
+        "max_without_reason": {
+          "type": "integer"
+        },
+        "absolute_max": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "min",
+        "typical",
+        "max_without_reason",
+        "absolute_max"
+      ],
+      "additionalProperties": false
+    },
+    "holds": {
+      "type": "object",
+      "properties": {
+        "reaction_frames": {
+          "$ref": "#/$defs/frame_range"
+        },
+        "end_of_scene_frames": {
+          "$ref": "#/$defs/frame_range"
+        }
+      },
+      "required": [
+        "reaction_frames",
+        "end_of_scene_frames"
+      ],
+      "additionalProperties": false
+    },
+    "coverage": {
+      "type": "object",
+      "properties": {
+        "establish_geography_before_first_action": {
+          "type": "boolean"
+        },
+        "setups_per_scene": {
+          "$ref": "#/$defs/frame_range"
+        },
+        "new_setup_requires_new_information": {
+          "type": "boolean"
+        },
+        "keep_screen_direction": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "establish_geography_before_first_action",
+        "setups_per_scene",
+        "new_setup_requires_new_information",
+        "keep_screen_direction"
+      ],
+      "additionalProperties": false
+    },
+    "camera": {
+      "type": "object",
+      "properties": {
+        "movement_scale": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "growth_pct": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                ]
+              },
+              "over_frames": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "growth_pct"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "movement_rule": {
+          "type": "string"
+        },
+        "eye_height": {
+          "type": "string"
+        },
+        "handheld": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "movement_scale",
+        "movement_rule",
+        "eye_height",
+        "handheld"
+      ],
+      "additionalProperties": false
+    },
+    "sound": {
+      "type": "object",
+      "properties": {
+        "sound_leads_picture_frames": {
+          "$ref": "#/$defs/frame_range"
+        },
+        "music_entry": {
+          "type": "string"
+        },
+        "music_ducking_db_under_dialogue": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "silence": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sound_leads_picture_frames",
+        "music_entry",
+        "music_ducking_db_under_dialogue",
+        "silence"
+      ],
+      "additionalProperties": false
+    },
+    "speed_effects": {
+      "type": "object",
+      "properties": {
+        "allowed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rule": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "allowed",
+        "rule"
+      ],
+      "additionalProperties": false
+    },
+    "cut_motivation_rules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "anti_patterns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "review_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "examples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "situation": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "exception": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "situation",
+          "decision",
+          "why",
+          "exception"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "layer",
+    "summary",
+    "story",
+    "scene_intention",
+    "shot_length_frames",
+    "holds",
+    "coverage",
+    "camera",
+    "sound",
+    "speed_effects",
+    "cut_motivation_rules",
+    "anti_patterns",
+    "review_questions",
+    "examples"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "frame_range": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    }
+  }
+}

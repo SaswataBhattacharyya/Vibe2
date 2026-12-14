@@ -155,10 +155,17 @@
       "pattern": "^(0[1-9]|1[0-2])$"
     },
     "host": {
-      "type": "string"
+      "enum": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "antigravity",
+        "other"
+      ]
     },
     "model": {
-      "type": "string"
+      "type": "string",
+      "pattern": "\\S"
     },
     "time": {
       "type": "string",
