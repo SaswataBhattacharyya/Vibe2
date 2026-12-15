@@ -6,6 +6,9 @@ import re
 import subprocess
 import sys
 
+import _library as library
+from migrate_rev6 import initialize
+from settings import all_pins, library_project
 from _config import load_config
 from _production import STEPS, atomic, json_bytes, safe
 from _schema import Refusal, parse_json, require
@@ -52,7 +55,7 @@ def seed_files(example, steps):
     return files
 
 
-def create(slug, path=None, example=None, steps=()):
+def create(slug, path=None, example=None, steps=(), *, name=None, presets=None):
     require(re.fullmatch(SLUG, slug), 'slug must be lowercase words joined by hyphens')
     require(bool(example) == bool(steps), '--from-example and --steps must be used together')
     require(all(step in STEPS for step in steps), 'seed steps must be 01 through 12')
@@ -62,6 +65,17 @@ def create(slug, path=None, example=None, steps=()):
     require(not root.exists() or (root.is_dir() and not any(root.iterdir())),
             f'production path is not an empty folder: {root}')
     files = seed_files(example, steps) if example else {}
+    project = library_project(slug, name or slug, presets)
+    pins = list(all_pins(project))
+    for kind, id_, version in pins:
+        library.chain(kind, id_, version)
+    direction = Path('01_direction/direction.json')
+    if direction in files:
+        doc = parse_json(files[direction].decode())
+        doc['production'] = slug
+        for kind in ('type', 'style', 'look'):
+            doc[kind] = project['pinned'][kind]
+        files[direction] = json_bytes(doc)
     root.mkdir(parents=True, exist_ok=True)
     try:
         (root / 'log').mkdir()
@@ -69,6 +83,10 @@ def create(slug, path=None, example=None, steps=()):
         raise Refusal(f'production path is already initialized: {root}') from error
     for name, body in files.items():
         atomic(safe(root, name), body)
+    for kind, id_, version in pins:
+        library.pin(root, kind, id_, version)
+    initialize(root)
+    atomic(safe(root, 'project.json'), json_bytes(project))
     result = subprocess.run([sys.executable, str(REPO / 'scripts' / 'approve.py'),
                              str(root), 'rebuild'], capture_output=True, text=True)
     if result.returncode:
@@ -81,10 +99,15 @@ def main():
     cli.add_argument('slug')
     cli.add_argument('--path', type=Path)
     cli.add_argument('--from-example')
+    cli.add_argument('--name')
+    for kind in library.KINDS:
+        cli.add_argument('--' + kind)
     cli.add_argument('--steps', type=lambda value: value.split(','), default=())
     args = cli.parse_args()
     try:
-        print(json.dumps(create(args.slug, args.path, args.from_example, args.steps)))
+        presets = {kind: getattr(args, kind) for kind in library.KINDS if getattr(args, kind)}
+        print(json.dumps(create(args.slug, args.path, args.from_example, args.steps,
+                                name=args.name, presets=presets)))
         return 0
     except (Refusal, json.JSONDecodeError) as error:
         return report_error(error, 2)

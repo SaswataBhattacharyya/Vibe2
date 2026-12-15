@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "pattern": "^(0[1-9]|1[0-2])$"
+          },
+          "item": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^.+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "^.+$"
+          },
+          "change_seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "choice": {
+            "enum": [
+              "redo",
+              "keep"
+            ]
+          }
+        },
+        "required": [
+          "step",
+          "item",
+          "reason",
+          "change_seq",
+          "choice"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "additionalProperties": false
+}

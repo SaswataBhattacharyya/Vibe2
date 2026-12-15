@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^PRP-[0-9]{3,}$"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "fixture_ready",
+        "approved",
+        "rejected",
+        "project_only"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "type",
+            "style",
+            "genre",
+            "look",
+            "model"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "from_version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        },
+        "to_version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "from_version",
+        "to_version"
+      ],
+      "additionalProperties": false
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "enum": [
+              "add",
+              "replace",
+              "remove"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^.+$"
+          },
+          "value": {}
+        },
+        "required": [
+          "op",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^F[0-9]{4,}$"
+      }
+    },
+    "project_only_hint": {
+      "type": "boolean"
+    },
+    "fixture": {
+      "type": "object",
+      "properties": {
+        "old": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "new": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "old",
+        "new",
+        "notes"
+      ],
+      "additionalProperties": false
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\d"
+    },
+    "who": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "pattern": "^.+$"
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^.+$"
+        },
+        "owner_note": {
+          "type": "string",
+          "pattern": "^.+$"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "id",
+    "status",
+    "target",
+    "changes",
+    "evidence",
+    "project_only_hint",
+    "fixture",
+    "created",
+    "who"
+  ],
+  "additionalProperties": false
+}

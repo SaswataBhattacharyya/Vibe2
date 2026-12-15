@@ -319,6 +319,12 @@ def validate_shotboard(root, rows, board):
     shotboard_beats(board, brief.read_text(encoding='utf-8'), direction.get('scope_beats'))
 
 
+def clear_settings_stale(root, args):
+    if args.command in POSITIVE:
+        from settings import clear_stale
+        clear_stale(root, args.step, args.item, who={'host': args.host, 'model': args.model})
+
+
 def decision(root, args, rows, jobs, expected):
     key = (args.step, args.item)
     current = latest(rows).get(key)
@@ -357,6 +363,7 @@ def decision(root, args, rows, jobs, expected):
     if args.command == 'approve' and same_inputs and current['kind'] == 'approve':
         old = {(working(file['path']), file['sha256']) for file in current['outputs']}
         if old == {(name, digest(body)) for name, body in entries.items()}:
+            clear_settings_stale(root, args)
             rebuild(root, rows, jobs)
             return {'unchanged': True, 'revision': current['revision']}
     if args.command == 'select' and same_inputs and current['kind'] == 'select':
@@ -364,6 +371,7 @@ def decision(root, args, rows, jobs, expected):
                if PurePosixPath(file['path']).name != 'selected.json'}
         if old == {(str(name), digest(body)) for name, body in entries.items()
                    if name.name != 'selected.json'}:
+            clear_settings_stale(root, args)
             rebuild(root, rows, jobs)
             return {'unchanged': True, 'revision': current['revision']}
     if args.command == 'reopen':
@@ -390,6 +398,7 @@ def decision(root, args, rows, jobs, expected):
     append(root, 'approvals', row)
     if args.command == 'select':
         refresh_selections(root, rows + [row])
+    clear_settings_stale(root, args)
     rebuild(root, rows + [row], jobs)
     return row
 

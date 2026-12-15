@@ -1,0 +1,796 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^F[0-9]{4,}$"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d"
+        },
+        "who": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "owner_note": {
+              "type": "string",
+              "pattern": "^.+$"
+            }
+          },
+          "required": [
+            "host"
+          ],
+          "additionalProperties": false
+        },
+        "kind": {
+          "enum": [
+            "feedback"
+          ]
+        },
+        "item": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "scene",
+                "shot",
+                "panel",
+                "sheet",
+                "clip",
+                "first_frame",
+                "take",
+                "step",
+                "prompt"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "step": {
+              "type": "string",
+              "pattern": "^(0[1-9]|1[0-2])$"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "step"
+          ],
+          "additionalProperties": false
+        },
+        "what": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "story",
+              "coverage",
+              "camera",
+              "timing",
+              "performance",
+              "light",
+              "sound",
+              "continuity",
+              "look",
+              "model_behavior"
+            ]
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "teach": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "target": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "type",
+                        "style",
+                        "genre",
+                        "look",
+                        "model"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "on"
+          ],
+          "additionalProperties": false
+        },
+        "trace": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^.+$"
+          }
+        },
+        "pinned": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^.+$"
+          }
+        },
+        "verdict": {
+          "enum": [
+            "good",
+            "needs_change",
+            "wrong"
+          ]
+        },
+        "change_seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^.+$"
+        }
+      },
+      "required": [
+        "id",
+        "time",
+        "who",
+        "kind",
+        "item",
+        "what",
+        "note",
+        "teach",
+        "trace",
+        "pinned",
+        "verdict"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^F[0-9]{4,}$"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d"
+        },
+        "who": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "owner_note": {
+              "type": "string",
+              "pattern": "^.+$"
+            }
+          },
+          "required": [
+            "host"
+          ],
+          "additionalProperties": false
+        },
+        "kind": {
+          "enum": [
+            "edit"
+          ]
+        },
+        "item": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "scene",
+                "shot",
+                "panel",
+                "sheet",
+                "clip",
+                "first_frame",
+                "take",
+                "step",
+                "prompt"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "step": {
+              "type": "string",
+              "pattern": "^(0[1-9]|1[0-2])$"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "step"
+          ],
+          "additionalProperties": false
+        },
+        "what": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "story",
+              "coverage",
+              "camera",
+              "timing",
+              "performance",
+              "light",
+              "sound",
+              "continuity",
+              "look",
+              "model_behavior"
+            ]
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "teach": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "target": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "type",
+                        "style",
+                        "genre",
+                        "look",
+                        "model"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "on"
+          ],
+          "additionalProperties": false
+        },
+        "trace": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^.+$"
+          }
+        },
+        "pinned": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^.+$"
+          }
+        },
+        "verdict": {
+          "enum": [
+            "good",
+            "needs_change",
+            "wrong"
+          ]
+        },
+        "change_seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^.+$"
+        }
+      },
+      "required": [
+        "id",
+        "time",
+        "who",
+        "kind",
+        "item",
+        "what",
+        "note",
+        "teach",
+        "trace",
+        "pinned",
+        "change_seq"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^F[0-9]{4,}$"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d"
+        },
+        "who": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "owner_note": {
+              "type": "string",
+              "pattern": "^.+$"
+            }
+          },
+          "required": [
+            "host"
+          ],
+          "additionalProperties": false
+        },
+        "kind": {
+          "enum": [
+            "retake"
+          ]
+        },
+        "item": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "scene",
+                "shot",
+                "panel",
+                "sheet",
+                "clip",
+                "first_frame",
+                "take",
+                "step",
+                "prompt"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "step": {
+              "type": "string",
+              "pattern": "^(0[1-9]|1[0-2])$"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "step"
+          ],
+          "additionalProperties": false
+        },
+        "what": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "story",
+              "coverage",
+              "camera",
+              "timing",
+              "performance",
+              "light",
+              "sound",
+              "continuity",
+              "look",
+              "model_behavior"
+            ]
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "teach": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "target": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "type",
+                        "style",
+                        "genre",
+                        "look",
+                        "model"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "on"
+          ],
+          "additionalProperties": false
+        },
+        "trace": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^.+$"
+          }
+        },
+        "pinned": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^.+$"
+          }
+        },
+        "verdict": {
+          "enum": [
+            "good",
+            "needs_change",
+            "wrong"
+          ]
+        },
+        "change_seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^.+$"
+        }
+      },
+      "required": [
+        "id",
+        "time",
+        "who",
+        "kind",
+        "item",
+        "what",
+        "note",
+        "teach",
+        "trace",
+        "pinned"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^F[0-9]{4,}$"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d"
+        },
+        "who": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "owner_note": {
+              "type": "string",
+              "pattern": "^.+$"
+            }
+          },
+          "required": [
+            "host"
+          ],
+          "additionalProperties": false
+        },
+        "kind": {
+          "enum": [
+            "approve_note"
+          ]
+        },
+        "item": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "scene",
+                "shot",
+                "panel",
+                "sheet",
+                "clip",
+                "first_frame",
+                "take",
+                "step",
+                "prompt"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "step": {
+              "type": "string",
+              "pattern": "^(0[1-9]|1[0-2])$"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "step"
+          ],
+          "additionalProperties": false
+        },
+        "what": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "story",
+              "coverage",
+              "camera",
+              "timing",
+              "performance",
+              "light",
+              "sound",
+              "continuity",
+              "look",
+              "model_behavior"
+            ]
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "teach": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "target": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "type",
+                        "style",
+                        "genre",
+                        "look",
+                        "model"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "on"
+          ],
+          "additionalProperties": false
+        },
+        "trace": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^.+$"
+          }
+        },
+        "pinned": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^.+$"
+          }
+        },
+        "verdict": {
+          "enum": [
+            "good",
+            "needs_change",
+            "wrong"
+          ]
+        },
+        "change_seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^.+$"
+        }
+      },
+      "required": [
+        "id",
+        "time",
+        "who",
+        "kind",
+        "item",
+        "what",
+        "note",
+        "teach",
+        "trace",
+        "pinned"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "teach"
+          ]
+        },
+        "signal": {
+          "type": "string",
+          "pattern": "^F[0-9]{4,}$"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d"
+        },
+        "who": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^.+$"
+            },
+            "owner_note": {
+              "type": "string",
+              "pattern": "^.+$"
+            }
+          },
+          "required": [
+            "host"
+          ],
+          "additionalProperties": false
+        },
+        "teach": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "target": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "type",
+                        "style",
+                        "genre",
+                        "look",
+                        "model"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "on"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "signal",
+        "time",
+        "who",
+        "teach"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

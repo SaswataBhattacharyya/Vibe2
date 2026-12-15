@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "prompt": {
+      "type": "string",
+      "pattern": "^.+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "target": {
+      "enum": [
+        "h3",
+        "image",
+        "first-frame",
+        "blender",
+        "bgm"
+      ]
+    },
+    "model_rules": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^.+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "text_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^.+$"
+            }
+          }
+        },
+        "required": [
+          "n",
+          "text_sha256",
+          "sources"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "applied_rules": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^.+$"
+      }
+    },
+    "untraced": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "prompt",
+    "sha256",
+    "target",
+    "model_rules",
+    "lines",
+    "applied_rules",
+    "untraced"
+  ],
+  "additionalProperties": false
+}

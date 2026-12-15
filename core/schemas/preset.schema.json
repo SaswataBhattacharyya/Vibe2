@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "enum": [
+        "type",
+        "style",
+        "genre",
+        "look",
+        "model"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^.+$"
+    },
+    "intent": {
+      "type": "string"
+    },
+    "parent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+            },
+            "since": {
+              "type": "object",
+              "properties": {
+                "applies_from_step": {
+                  "type": "string",
+                  "pattern": "^(0[1-9]|1[0-2])$"
+                }
+              },
+              "required": [
+                "applies_from_step"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "fields": {
+      "type": "object"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "string",
+            "pattern": "^.+$"
+          },
+          "label": {
+            "type": "string",
+            "pattern": "^.+$"
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^.+$"
+          }
+        },
+        "required": [
+          "claim",
+          "label",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\d"
+    },
+    "created_by": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "pattern": "^.+$"
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^.+$"
+        },
+        "owner_note": {
+          "type": "string",
+          "pattern": "^.+$"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "additionalProperties": false
+    },
+    "learned_from": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^.+$"
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "id",
+    "version",
+    "name",
+    "intent",
+    "parent",
+    "fields",
+    "evidence",
+    "created",
+    "created_by",
+    "learned_from"
+  ],
+  "additionalProperties": false
+}

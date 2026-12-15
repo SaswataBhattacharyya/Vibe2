@@ -42,7 +42,8 @@ def merge_objects(earlier, later):
     return result
 
 
-def resolve_layers(direction):
+def resolve_layers(direction, root=None):
+    root = ROOT if root is None else root
     validate(direction, 'direction')
     result = {}
     sources = {}
@@ -55,8 +56,8 @@ def resolve_layers(direction):
             pattern = pattern + '/' + pattern
         require(re.fullmatch(pattern, name), f'invalid {layer} profile ID: {name}')
         directory = Path(folder) / name
-        archived = safe(ROOT, directory / 'versions' / choice['version'] / filename)
-        path = archived if archived.is_file() else safe(ROOT, directory / filename)
+        archived = safe(root, directory / 'versions' / choice['version'] / filename)
+        path = archived if archived.is_file() else safe(root, directory / filename)
         data = read_profile(path, layer, name)
         require(data['version'] == choice['version'],
                 f"version mismatch for {name}: requested {choice['version']}, found {data['version']}")
