@@ -27,6 +27,7 @@ Clone the repo, then run one file. It checks this computer, installs only what i
 | `./vibe2.sh setup` | Install only what is missing, asking first |
 | `./vibe2.sh start [production]` | Start the Studio; with no folder given, pick a recent production or create a new one |
 | `./vibe2.sh icon` | Add **Vibe2 Studio** to the app menu (Linux) or the Desktop (macOS); `vibe2.bat icon` on Windows |
+| `./vibe2.sh mcp` | Print optional MCP server setup snippets for Claude Desktop, Claude Code, Codex, and Antigravity (changes no host config) |
 | add `--yes` | Accept every install question, for scripted setups |
 
 What it checks and installs:
@@ -48,6 +49,54 @@ It never upgrades, removes or replaces anything you already have (`apt-get insta
 3. The agent reads the production's `state.json`, finds the last approved step, and opens the stage pack for the next step under `stages/`.
 
 Agents need no server: they call the scripts in `scripts/` and the tools named in your config. The Studio is the only server, and it is optional.
+
+## Optional: MCP server
+
+If you prefer typed MCP tools over shell commands, Vibe2 includes an optional stdio JSON-RPC MCP server (`scripts/mcp_server.py`, Python standard library only). It is a thin wrapper over the existing scripts: approvals, Teach, route/settings changes, and learn decisions stay owner-gated (via MCP elicitation when the host supports it, or the owner's verbatim words otherwise), and no tool starts generation, runs Blender, or deletes files. Vibe2 works identically without it.
+
+Run `./vibe2.sh mcp` to print these snippets with this machine's real path filled in (it edits no host configuration itself):
+
+- **Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
+
+  ```json
+  {
+    "mcpServers": {
+      "vibe2": {
+        "command": "python3",
+        "args": ["<vibe2>/scripts/mcp_server.py"]
+      }
+    }
+  }
+  ```
+
+- **Claude Code:**
+
+  ```bash
+  claude mcp add vibe2 -- python3 <vibe2>/scripts/mcp_server.py
+  ```
+
+- **Codex** (`~/.codex/config.toml`, or `codex mcp add vibe2 -- python3 <vibe2>/scripts/mcp_server.py`):
+
+  ```toml
+  [mcp_servers.vibe2]
+  command = "python3"
+  args = ["<vibe2>/scripts/mcp_server.py"]
+  ```
+
+- **Antigravity** (`~/.gemini/config/mcp_config.json`):
+
+  ```json
+  {
+    "mcpServers": {
+      "vibe2": {
+        "command": "python3",
+        "args": ["<vibe2>/scripts/mcp_server.py"]
+      }
+    }
+  }
+  ```
+
+Pass `--productions <folder>` after `mcp_server.py` if you want to override `productions_root` from `config/local.json`.
 
 ## Fill in the local config
 

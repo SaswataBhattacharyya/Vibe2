@@ -6,6 +6,7 @@
 #   ./vibe2.sh check           report what is present and missing; changes nothing
 #   ./vibe2.sh start [path]    start the Studio on a production (asks which, if no path)
 #   ./vibe2.sh icon            add a Vibe2 icon to the app menu / desktop
+#   ./vibe2.sh mcp             print MCP server setup snippets for your agent host (changes nothing)
 #   add --yes to accept every install question (for scripted setups)
 #
 # Rules this script keeps: it never upgrades, removes or replaces anything you already have,
@@ -296,12 +297,57 @@ DESKTOP
   fi
 }
 
+# ---------------------------------------------------------------- mcp
+mcp() {
+  local py="python3"
+  find_python && py="$PY"
+  local server="$HERE/scripts/mcp_server.py"
+  say "Vibe2 optional MCP server (stdio JSON-RPC, Python stdlib only)"
+  say "Nothing on your computer was changed. Copy the snippet for your host:"
+  say ""
+  say "1) Claude Desktop (claude_desktop_config.json):"
+  cat <<JSON
+{
+  "mcpServers": {
+    "vibe2": {
+      "command": "$py",
+      "args": ["$server"]
+    }
+  }
+}
+JSON
+  say ""
+  say "2) Claude Code:"
+  say "  claude mcp add vibe2 -- \"$py\" \"$server\""
+  say ""
+  say "3) Codex (~/.codex/config.toml):"
+  cat <<TOML
+[mcp_servers.vibe2]
+command = "$py"
+args = ["$server"]
+TOML
+  say "  # or via CLI: codex mcp add vibe2 -- \"$py\" \"$server\""
+  say ""
+  say "4) Antigravity (~/.gemini/config/mcp_config.json):"
+  cat <<JSON
+{
+  "mcpServers": {
+    "vibe2": {
+      "command": "$py",
+      "args": ["$server"]
+    }
+  }
+}
+JSON
+}
+
 case "${1:-}" in
   "") detect; if find_python && [ -f "$CONFIG" ]; then start; else setup && start; fi ;;
   setup) setup ;;
   check) check ;;
   start) shift; start "${1:-}" ;;
   icon) icon ;;
-  -h|--help|help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+  mcp) mcp ;;
+  -h|--help|help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command: $1 (try ./vibe2.sh help)" ;;
 esac
