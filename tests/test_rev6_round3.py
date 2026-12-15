@@ -181,5 +181,82 @@ class RoundThreeTest(FreshProductionTest):
         self.assertEqual(state['next_step'], '03')
         self.assertIn('03_shotboard/rev/001/shotboard.json', [entry['path'] for entry in state['stale']])
 
+    def take(self, number, mode, clip='C02'):
+        folder = f'10_takes/{clip}/approved/{number}'
+        path = self.root / folder
+        path.mkdir(parents=True)
+        request = dict(clip=clip, take=number, route=mode, request_frames=124,
+                       editorial_frames=120, decoded_frames=124, source_name='fixture.mp4')
+        (path / 'request.json').write_text(json.dumps(request))
+        (path / 'take.mp4').write_bytes(b'fixture')
+        return f'{folder}/take.mp4', f'{folder}/request.json'
+
+    def test_direct_refs_must_belong_to_approved_clip(self):
+        self.direct_production(with_first_frame=True)
+        path = '07_clips/C02/refs_direct.json'
+        data = json.loads((self.root / path).read_text())
+        data['clip'] = 'C01'
+        data['references'][0]['file'] = '09_first_frames/C01/first_frame.png'
+        (self.root / path).write_text(json.dumps(data))
+        self.assertIn('refs_direct', self.approve('07', path, item='C02', code=2))
+        self.assertIn('refs_direct', self.approve('07', '07_clips/timing.json', path, code=2))
+
+    def test_take_needs_matching_request_and_video(self):
+        video, request = self.take('T002', 'blender')
+        for part in (video, request):
+            self.assertIn('take.mp4', self.approve('10', part, item='C02/T002', code=2))
+        data = json.loads((self.root / request).read_text())
+        data['take'] = 'T003'
+        (self.root / request).write_text(json.dumps(data))
+        self.assertIn('T002', self.approve('10', video, request, item='C02/T002', code=2))
+
+    def test_replacement_take_unblocks_new_cut_but_not_old_cut(self):
+        self.early_steps()
+        self.fill_step_06()
+        self.timing_and_plan()
+        self.blender_and_first_frame()
+        self.approve('10', *self.take('T002', 'blender'), item='C02/T002')
+        for clip in ('C01', 'C03'):
+            self.approve('10', *self.take('T001', 'blender', clip), item=f'{clip}/T001')
+        cue_sheet.export(self.root)
+        cut = edit.LOCKED_CUT
+        (self.root / cut).parent.mkdir(exist_ok=True)
+        (self.root / cut).write_bytes(b'old cut')
+        self.approve('11', cut, cue_sheet.CUE_SHEET)
+        route.set_route(self.root, 'direct_h3', clip='C02', owner_note='direct',
+                        host='claude-code', model='test')
+        self.assertEqual(self.state()['steps']['10']['status'], 'stale')
+        self.approve('10', *self.take('T003', 'direct_h3'), item='C02/T003')
+        steps = self.state()['steps']
+        self.assertEqual(steps['10']['status'], 'approved')
+        self.assertEqual(steps['11']['status'], 'stale')
+        self.assertIn('cue_sheet', self.approve('11', cut, cue_sheet.CUE_SHEET, code=2))
+        (self.root / audio_post.SETTINGS).parent.mkdir(exist_ok=True)
+        (self.root / audio_post.SETTINGS).write_text(json.dumps(
+            {'locked_cut': cut, 'h3_audio': [], 'tracks': []}))
+        with self.assertRaisesRegex(_schema.Refusal, 'cue_sheet'):
+            audio_post.mix(self.root)
+        (self.root / cut).unlink()
+        cue_sheet.export(self.root)
+        (self.root / cut).write_bytes(b'new cut')
+        self.approve('11', cut, cue_sheet.CUE_SHEET)
+        self.assertEqual(self.state()['steps']['11']['status'], 'approved')
+        (self.root / '11_edit/edit.json').write_text(json.dumps({'takes': {'C02': 'T002'}}))
+        self.cli('rebuild')
+        self.assertEqual(self.state()['steps']['10']['status'], 'stale')
+        (self.root / edit.EDIT).write_text('{')
+        self.cli('rebuild')
+        self.assertEqual(self.state()['steps']['10']['status'], 'stale')
+
+    def test_notes_cannot_lock_a_cut_or_finish_a_film(self):
+        self.through_step_11()
+        for step, folder, required in [('12', '12_audio', 'final.mp4'), ('11', '11_edit', 'locked_cut.mp4')]:
+            notes = f'{folder}/notes.md'
+            (self.root / folder).mkdir(exist_ok=True)
+            (self.root / notes).write_text('work in progress')
+            with self.subTest(step=step):
+                self.assertIn(required, self.approve(step, notes, code=2))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -27,7 +27,7 @@ from _production import approvals, existing, output_path, records, safe, working
 from _schema import Refusal, parse_json, require, validate
 import clips
 from cue_sheet import CUE_SHEET, PREVIEW_SHEET
-from edit import LOCKED_CUT, PREVIEW, frozen
+from edit import LOCKED_CUT, PREVIEW, check_cut_takes, frozen
 from timing import SAMPLE_RATE, audio_tool
 
 SETTINGS = '12_audio/audio_post.json'
@@ -65,6 +65,7 @@ def mix(root, out=None, preview=False):
         active = approvals(records(root, 'approvals'))
         cut = approved_input(root, active, LOCKED_CUT)
         sheet = parse_json(approved_input(root, active, CUE_SHEET).read_text(encoding='utf-8'))
+        check_cut_takes(root, sheet)
     output_path(root, mix_name, official=None if preview else MIX, suffix='.wav')
     output_path(root, out, official=None if preview else FINAL, suffix='.mp4')
     fps = sheet['fps'] if sheet else 24

@@ -22,8 +22,6 @@ import re
 import subprocess
 import sys
 
-from pathlib import PurePosixPath
-
 from _production import CLIP, TAKE, approvals, digest, existing, output_path, records, safe
 from _schema import Refusal, parse_json, require
 import clips
@@ -52,15 +50,46 @@ def approved_take(root, active, clip, take=None):
             return None
         take = max(rows)
     require(take in rows, f'{clip}/{take} is not an approved take')
-    requests = [entry for entry in rows[take]['outputs'] if PurePosixPath(entry['path']).name == 'request.json']
-    if requests:
-        made_for = parse_json(frozen(root, requests[0]).read_text(encoding='utf-8'))['route']
-        now = route.for_clip(route.read(root), clip)
-        require(made_for == now, f'{clip}/{take} was made for the {made_for} route; {clip} is now {now}: '
-                'approve a take for the new route, or switch the route back')
-    videos = [entry for entry in rows[take]['outputs'] if PurePosixPath(entry['path']).suffix.lower() in VIDEO]
-    require(len(videos) == 1, f'{clip}/{take}: the approval must hold exactly one video')
-    return frozen(root, videos[0])
+    outputs = {entry['path']: entry for entry in rows[take]['outputs']}
+    prefix = f"10_takes/{clip}/{take}/rev/{rows[take]['revision']}"
+    request = outputs.get(prefix + '/request.json')
+    video = outputs.get(prefix + '/take.mp4')
+    require(request and video, f'{clip}/{take} requires request.json and take.mp4')
+    data = parse_json(frozen(root, request).read_text(encoding='utf-8'))
+    check_request(data, clip, take, route.read(root))
+    return frozen(root, video)
+
+
+def check_request(data, clip, take, routes):
+    require((data['clip'], data['take']) == (clip, take), f'{clip}/{take}: request.json names another take')
+    now = route.for_clip(routes, clip)
+    require(data['route'] == now, f"{clip}/{take} was made for the {data['route']} route; {clip} is now {now}: "
+            'approve a take for the new route, or switch the route back')
+
+
+def selected_takes(root, active):
+    """Use the same explicit selection or highest approved take for state, inputs and assembly."""
+    selected = {}
+    for step, item in active:
+        if step == '10' and item and '/' in item:
+            clip, take = item.split('/')
+            selected[clip] = max(selected.get(clip, ''), take)
+    named = edit_settings(root).get('takes', {})
+    require(isinstance(named, dict), 'edit.json: takes must be an object')
+    for clip, value in named.items():
+        match = re.search(TAKE, str(value))
+        require(match, f'edit.json: {clip} must name a take such as T002')
+        selected[clip] = match[0]
+    return selected
+
+
+def check_cut_takes(root, sheet):
+    """A cue sheet cannot carry a previous route's takes into a new cut or final mix."""
+    _, chosen, _ = choose_takes(root, {})
+    expected = [(entry['clip'], path.relative_to(root).as_posix()) for entry, path in chosen]
+    require(not sheet.get('preview') and sheet['locked_cut'] == LOCKED_CUT and
+            [(entry['clip'], entry['take']) for entry in sheet['clips']] == expected,
+            'cue_sheet.json does not match the selected approved takes: reassemble and export the cue sheet')
 
 
 def has_audio(path):
@@ -90,7 +119,7 @@ def choose_takes(root, overrides, partial=False, preview=False):
     active = approvals(records(root, 'approvals'))
     require(preview or ('07', None) in active, 'the locked cut needs the approved step 07 clip timing')
     plan = clips.plan(root)
-    named = edit_settings(root).get('takes', {})
+    selected = selected_takes(root, active)
     chosen, missing = [], []
     for entry in plan['clips']:
         clip = entry['clip']
@@ -98,12 +127,7 @@ def choose_takes(root, overrides, partial=False, preview=False):
         if path:
             path = Path(path).expanduser().resolve()
         else:
-            take = None
-            if clip in named:
-                match = re.search(TAKE, str(named[clip]))
-                require(match, f'edit.json: {clip} must name a take such as T002')
-                take = match[0]
-            path = approved_take(root, active, clip, take)
+            path = approved_take(root, active, clip, selected.get(clip))
         if path is None or not path.is_file():
             missing.append(clip)
             continue

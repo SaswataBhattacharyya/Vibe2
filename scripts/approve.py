@@ -17,6 +17,9 @@ from _schema import (FILE_SCHEMAS, approval_schema, SCHEMAS, Refusal, legacy_exa
                      shotboard_beats, shotboard_profile, validate)
 from _changes import TRANSACTION
 from _trace_check import check_trace_file
+import edit
+from audio_post import FINAL, MIX, SETTINGS
+from cue_sheet import CUE_SHEET
 import route as routes
 from _slots import inspect_slots
 from build_log import build
@@ -156,31 +159,72 @@ def ask(root, args, rows, jobs):
     return row
 
 
+DELIVERABLES = {'11': (edit.LOCKED_CUT, CUE_SHEET), '12': (FINAL, MIX, SETTINGS)}
+
+
+def check_deliverables(step, files):
+    for name in DELIVERABLES.get(step, ()):
+        require(name in files, f'step {step} approval requires {name}')
+
+
 def rebuild(root, rows, jobs):
     current = latest(rows)
     stale = []
     # First, every approval's frozen files: one that is missing or changed makes the approval stale,
     # and nothing below reads it, so the state is always rebuilt and saved.
     altered = set()
-    for key, row in approvals(rows).items():
+    approved = approvals(rows)
+    for key, row in approved.items():
         for file in row['outputs']:
             path = safe(root, file['path'])
             if not path.is_file() or digest(path.read_bytes()) != file['sha256']:
                 altered.add(key)
                 stale.append({'path': file['path'], 'reason': 'frozen file is missing or was changed after approval'})
     route_data = routes.read(root)
-    # A take approved for one route is not valid after the clip's route changed.
-    for (step, item), row in approvals(rows).items():
-        if step == '10' and item and '/' in item and (step, item) not in altered:
-            for file in row['outputs']:
-                if PurePosixPath(file['path']).name == 'request.json':
-                    request = parse_json(existing(root, file['path']).read_text(encoding='utf-8'))
-                    current_route = routes.for_clip(route_data, item.partition('/')[0])
-                    if request['route'] != current_route:
-                        altered.add((step, item))
-                        stale.append({'path': file['path'], 'reason': f"take was made for the {request['route']} "
-                                      f"route; the clip is now {current_route}"})
-    active = {key: row for key, row in approvals(rows).items() if key not in altered}
+    # Historical takes remain visible, but only the selected take can gate a new cut.
+    invalid_edit = False
+    try:
+        selected = edit.selected_takes(root, approved)
+    except (OSError, ValueError) as error:
+        # An unfinished working edit must not prevent rebuilding the approval log.
+        selected = {}
+        invalid_edit = True
+        stale.append({'path': edit.EDIT, 'reason': str(error)})
+    chosen = {f'{clip}/{take}' for clip, take in selected.items()}
+    for key, row in approved.items():
+        step, item = key
+        if key in altered:
+            continue
+        outputs = {working(entry['path']): entry['path'] for entry in row['outputs']}
+        path = row['outputs'][0]['path']
+        try:
+            check_deliverables(step, outputs)
+            if step == '10' and item and '/' in item:
+                clip, take = item.split('/')
+                prefix = f'10_takes/{clip}/approved/{take}'
+                request = outputs.get(prefix + '/request.json')
+                require(request and prefix + '/take.mp4' in outputs, f'{item} requires request.json and take.mp4')
+                path = request
+                edit.check_request(parse_json(existing(root, path).read_text(encoding='utf-8')), clip, take, route_data)
+            if step == '07':
+                for name, path in outputs.items():
+                    if PurePosixPath(name).name == 'refs_direct.json':
+                        check_direct(item, name, parse_json(existing(root, path).read_text(encoding='utf-8')))
+        except Refusal as error:
+            altered.add(key)
+            stale.append({'path': path, 'reason': str(error)})
+    active = {key: row for key, row in approved.items() if key not in altered}
+    # Never let an earlier locked cut or film silently carry over to a different selection.
+    take_paths = {out['path'] for (step, item), row in active.items() if step == '10' and item in chosen
+                  for out in row['outputs'] if out['path'].endswith('/take.mp4')}
+    for step in ('11', '12'):
+        row = active.get((step, None))
+        if row:
+            cited = {entry['path'] for entry in row['inputs'] if entry['path'].startswith('10_takes/')
+                     and entry['path'].endswith('/take.mp4')}
+            if cited != take_paths or (step == '12' and ('11', None) not in active):
+                del active[step, None]
+                stale.append({'path': row['outputs'][0]['path'], 'reason': 'approved edit inputs changed'})
     report, expected_slots = inspect_slots(root, active)
     slots = [{'step': step, 'path': path}
              for step, issues in report.items() for path in issues['empty']]
@@ -232,7 +276,13 @@ def rebuild(root, rows, jobs):
                         first_frame_clips.add(item)
     for step, value in steps.items():
         items = value.get('items', {})
+        if step == '10':
+            items = {item: value for item, value in items.items() if '/' not in item or item in chosen}
         statuses = {entry['status'] for entry in items.values()}
+        if step == '10' and invalid_edit:
+            statuses.add('stale')
+        if step == '10' and chosen - items.keys():
+            statuses.add('open')
         revisions = [entry['revision'] for entry in items.values() if entry['revision']]
         if revisions:
             value['revision'] = max(filter(None, [value['revision'], *revisions]))
@@ -345,7 +395,10 @@ def reject(root, args):
 
 def decision_inputs(root, step, entries, rows):
     active = approvals(rows)
-    files = [out for (number, _), row in active.items() if number < step
+    selected = edit.selected_takes(root, active) if step in ('11', '12') else {}
+    chosen = {f'{clip}/{take}' for clip, take in selected.items()}
+    files = [out for (number, item), row in active.items() if number < step
+             if number != '10' or '/' not in item or item in chosen
              for out in row['outputs']]
     panels = {PurePosixPath(name).stem for name in entries if str(name).startswith('05_storyboard/')}
     if step == '06' and panels:
@@ -425,6 +478,15 @@ def clear_settings_stale(root, args):
         clear_stale(root, args.step, args.item, who={'host': args.host, 'model': args.model})
 
 
+def check_direct(item, name, data):
+    require(item == data['clip'] and name == f'07_clips/{item}/refs_direct.json',
+            'refs_direct.json requires a matching step 07 clip item')
+    for ref in data['references']:
+        if ref['file'].startswith('09_first_frames/'):
+            require(ref['file'] == f'09_first_frames/{item}/first_frame.png',
+                    'refs_direct.json must use the approved clip’s first_frame.png')
+
+
 def decision(root, args, rows, jobs, expected, *, settings_transaction=False):
     # An interrupted settings change must finish (settings.py recover) before any other decision, so
     # its reopen entries are never confused with an owner's own decision.
@@ -457,8 +519,19 @@ def decision(root, args, rows, jobs, expected, *, settings_transaction=False):
                     validate(data, schema)
                 if args.step == '03' and path.name == 'shotboard.json':
                     validate_shotboard(root, rows, data)
+                if path.name == 'refs_direct.json':
+                    check_direct(args.item, relative, data)
                 example |= data.get('example') is True
             entries[relative] = body
+        if args.step == '10' and '/' in args.item:
+            clip, take = args.item.split('/')
+            prefix = f'10_takes/{clip}/approved/{take}'
+            request = entries.get(prefix + '/request.json')
+            require(request and prefix + '/take.mp4' in entries, f'{args.item} requires request.json and take.mp4')
+            edit.check_request(parse_json(request.decode()), clip, take, routes.read(root))
+        check_deliverables(args.step, entries)
+        if args.step == '11':
+            edit.check_cut_takes(root, parse_json(entries[CUE_SHEET].decode()))
         check_traces(root, entries)
         required = {'07': TIMING, '08': CUT_LIST}.get(args.step) if args.item is None else None
         if required:
