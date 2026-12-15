@@ -167,6 +167,16 @@ def check_deliverables(step, files):
         require(name in files, f'step {step} approval requires {name}')
 
 
+def production_slug(root):
+    """A production's name before step 01: its project.json slug, so renaming the folder keeps it."""
+    path = safe(root, 'project.json')
+    if path.is_file() and not path.is_symlink():
+        slug = parse_json(path.read_text(encoding='utf-8')).get('slug')
+        if isinstance(slug, str) and slug:
+            return slug
+    return root.name
+
+
 def rebuild(root, rows, jobs):
     current = latest(rows)
     stale = []
@@ -313,7 +323,7 @@ def rebuild(root, rows, jobs):
                  key=lambda value: datetime.fromisoformat(value.replace('Z', '+00:00')),
                  default=None)
     state = {
-        'production': root.name, 'rebuilt_at': moment, 'steps': steps,
+        'production': production_slug(root), 'rebuilt_at': moment, 'steps': steps,
         'next_step': next((step for step, item in steps.items()
                            if item['status'] not in ('approved', 'skipped')), None),
         'open_question': next(reversed(open_questions(rows).values()), None), 'empty_slots': slots,

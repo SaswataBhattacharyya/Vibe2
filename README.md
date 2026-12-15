@@ -8,13 +8,46 @@ This folder is self-contained. It can be moved anywhere. Nothing in it reads or 
 
 Build step 2 (cross-host transition) of six. The stage packs and profiles are placeholders until their build step. See [the build status](#build-status) below.
 
+## Install and start (one step)
+
+Clone the repo, then run one file. It checks this computer, installs only what is missing (asking before each install and before any `sudo`), writes `config/local.json`, and opens the Studio in your browser.
+
+**Linux, macOS, or Windows inside WSL**
+
+```bash
+./vibe2.sh
+```
+
+**Windows:** double-click `vibe2.bat`. Vibe2 runs inside WSL on Windows, because its scripts use Linux-style file locks. If WSL is missing, `vibe2.bat` offers to install it (with your yes; this needs administrator rights and usually a restart), then runs `vibe2.sh` inside it. The Studio still opens in your normal Windows browser.
+
+| Command | What it does |
+| --- | --- |
+| `./vibe2.sh` | Set up anything missing, then start the Studio |
+| `./vibe2.sh check` | Report what is present and missing; changes nothing |
+| `./vibe2.sh setup` | Install only what is missing, asking first |
+| `./vibe2.sh start [production]` | Start the Studio; with no folder given, pick a recent production or create a new one |
+| `./vibe2.sh icon` | Add **Vibe2 Studio** to the app menu (Linux) or the Desktop (macOS); `vibe2.bat icon` on Windows |
+| add `--yes` | Accept every install question, for scripted setups |
+
+What it checks and installs:
+
+| Need | Why | If missing |
+| --- | --- | --- |
+| Python 3.10 or newer | Vibe2 itself | Installed with your package manager (apt, dnf, pacman, zypper, apk, or Homebrew). If your system Python is older, it is **not** replaced: setup offers a separate Python 3.12 in your home folder with `uv` (no sudo) |
+| FFmpeg and ffprobe | Timing, the locked cut and the audio mix (steps 07, 11, 12) | Installed with your package manager |
+| A way to open the browser | Opening the Studio | Optional: `xdg-utils` on Linux; otherwise open the printed address yourself |
+
+What it does **not** need: Node/npm, pip packages or a virtual environment. Vibe2 uses only Python's standard library, so nothing is installed into any Python. The tools for the later steps (Blender, ComfyUI/H3, image and audio tools) are set up separately; add their paths to `config/local.json` when you reach those steps.
+
+It never upgrades, removes or replaces anything you already have (`apt-get install --no-upgrade`, `pacman --needed`). It writes only inside this folder, `~/.config/vibe2/`, the productions folder you choose (default `~/Vibe2/productions`), and your app menu or desktop when you run `icon`.
+
 ## Point a host at this folder
 
 1. Open this folder (or its parent) in your agent host.
 2. Tell the agent: *"Read `vibe2/AGENTS.md`, then continue the production at `<path to production folder>`."*
 3. The agent reads the production's `state.json`, finds the last approved step, and opens the stage pack for the next step under `stages/`.
 
-There is no server to start. The agent calls the scripts in `scripts/` and the tools named in your config.
+Agents need no server: they call the scripts in `scripts/` and the tools named in your config. The Studio is the only server, and it is optional.
 
 ## Fill in the local config
 
@@ -32,7 +65,8 @@ A production is a folder (for example `productions/lion-and-mouse/`) laid out as
 - `studio.html` is **Vibe2 Studio**: the same production as a colourful, slide-style reader (story beats, screenplay, one slide per shot with its panels, storyboard, cast, clips with their videos). Open it directly to read, or run it live to switch how clips are made:
 
   ```bash
-  python3 vibe2/scripts/studio.py <production>      # then open http://127.0.0.1:8765/
+  ./vibe2.sh start <production>
+  # or directly: python3 scripts/studio.py <production> [--port 8765 | --port 0] [--open]
   ```
 
   Live, the Clips page has a switch per clip: **Blender guide** (gray-box animation, then first frame, then H3) or **Direct H3** (H3 straight from the storyboard and sheets, with the pictures the director proposes and you confirm). It listens on this computer only.

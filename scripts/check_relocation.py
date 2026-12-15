@@ -31,7 +31,8 @@ RULE_QUOTE = {'core/specs/README.md', 'core/conventions.md'}
 def files(folder):
     for directory, folders, names in os.walk(folder):
         folders[:] = sorted(name for name in folders if name not in IGNORED)
-        for name in sorted(folders + names):
+        # A git worktree has a .git file (a pointer to the main checkout), not a folder.
+        for name in sorted(folders + [name for name in names if name not in IGNORED]):
             path = Path(directory) / name
             if path.is_symlink() or path.is_file():
                 yield path

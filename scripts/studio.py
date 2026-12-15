@@ -805,11 +805,11 @@ def _settings_kwargs(body):
 
 def serve(root, port, *, recent_path=None, library=None, poll_interval=1.0):
     stop_event = threading.Event()
-    server = ThreadingHTTPServer(
-        ('127.0.0.1', port),
-        handler_for(root, port, recent_path=recent_path, library=library,
-                    poll_interval=poll_interval, stop_event=stop_event),
-    )
+    # Bind first, so --port 0 gets a free port and the handler accepts that real port.
+    server = ThreadingHTTPServer(('127.0.0.1', port), SimpleHTTPRequestHandler, bind_and_activate=True)
+    port = server.server_address[1]
+    server.RequestHandlerClass = handler_for(root, port, recent_path=recent_path, library=library,
+                                             poll_interval=poll_interval, stop_event=stop_event)
     server._vibe2_stop = stop_event
     original_shutdown = server.shutdown
 
@@ -824,7 +824,8 @@ def serve(root, port, *, recent_path=None, library=None, poll_interval=1.0):
 def main():
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument('production', type=Path)
-    cli.add_argument('--port', type=int, default=8765)
+    cli.add_argument('--port', type=int, default=8765, help='0 picks a free port')
+    cli.add_argument('--open', action='store_true', help='open the Studio in the browser')
     args = cli.parse_args()
     root = args.production.resolve()
     if not _is_production(root):
@@ -833,8 +834,17 @@ def main():
     save_recent(root)
     if _safe_regular_file(root, 'state.json') is not None:
         build_studio.build(root)
-    server = serve(root, args.port)
-    print(f'Vibe2 Studio: http://127.0.0.1:{args.port}/   (Ctrl+C to stop)', flush=True)
+    try:
+        server = serve(root, args.port)
+    except OSError as error:
+        print(json.dumps({'error': f'port {args.port} is not free ({error.strerror}); try --port 0',
+                          'exit_code': 2}))
+        return 2
+    url = f'http://127.0.0.1:{server.server_address[1]}/'
+    print(f'Vibe2 Studio: {url}   (Ctrl+C to stop)', flush=True)
+    if args.open:
+        import webbrowser
+        threading.Timer(0.5, webbrowser.open, (url,)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
