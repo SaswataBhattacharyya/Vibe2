@@ -12,7 +12,7 @@ import sys
 
 import _changes as changes
 import _library as lib
-from _production import POSITIVE, STEPS, atomic, digest, existing, latest, records, safe, working
+from _production import json_lines, POSITIVE, STEPS, atomic, digest, existing, latest, records, safe, working
 from _schema import Refusal, parse_json
 from build_log import Log
 import feedback as feedbacks
@@ -516,7 +516,7 @@ def collect(root, *, library=None):
     route_log = []
     route_path = safe(root, 'log/route.jsonl')
     if route_path.is_file() and not route_path.is_symlink():
-        route_log = [parse_json(line) for line in route_path.read_text(encoding='utf-8').splitlines()
+        route_log = [parse_json(line) for line in json_lines(route_path)
                      if line.strip()]
 
     project = _read_json_if(safe(root, 'project.json'), None)

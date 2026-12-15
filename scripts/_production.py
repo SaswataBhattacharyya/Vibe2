@@ -96,12 +96,18 @@ def atomic(path, content):
         Path(temp).unlink(missing_ok=True)
 
 
+def json_lines(path):
+    """Split JSONL only on physical newlines, preserving Unicode separators in quoted text."""
+    with path.open(encoding='utf-8') as stream:
+        yield from stream
+
+
 def records(root, name):
     path = safe(root, 'log/' + name + '.jsonl')
     kind = {'approvals': 'approval_line', 'jobs': 'job_line'}[name]
     rows = []
     if path.exists():
-        for line in path.read_text(encoding='utf-8').splitlines():
+        for line in json_lines(path):
             row = parse_json(line)
             validate(row, kind)
             rows.append(row)

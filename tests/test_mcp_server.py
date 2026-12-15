@@ -142,7 +142,7 @@ class MCPServerTest(unittest.TestCase):
             'vibe2_trace', 'vibe2_feedback_add', 'vibe2_teach',
             'vibe2_learn', 'vibe2_ask', 'vibe2_job', 'vibe2_takes', 'vibe2_approve',
         }
-        self.assertTrue(expected.issubset(names), f'Missing tools: {expected - names}')
+        self.assertEqual(expected, names)
         # No tool may start generation, run Blender, or delete anything.
         forbidden = ('generate', 'render', 'blender', 'comfy', 'delete', 'remove', 'rm')
         for tool in tools:
@@ -311,6 +311,15 @@ class MCPServerTest(unittest.TestCase):
         self.assertEqual(len(t_elicits), 1)
         self.assertTrue(taught['teach']['on'])
 
+        failed, result, _ = client.call_tool('vibe2_approve', dict(
+            self.identity, production='mcp-lion', action='reopen', step='03'),
+            on_elicitation=lambda _: {'action': 'accept', 'content': {'owner_words': 'Reopen board'}})
+        self.assertFalse(failed, result)
+        failed, result, _ = client.call_tool('vibe2_takes', {
+            'production': 'mcp-lion', 'action': 'timing_draft'})
+        self.assertTrue(failed, result)
+        self.assertIn('03', result['error'])
+
     def test_owner_gate_refusals_elicitation_declined_no_owner_note_and_studio_host(self):
         # 1) Client WITH elicitation: declining or cancelling refuses approve, teach, and route_set
         client_e = self.start_client(elicitation=True)
@@ -454,6 +463,166 @@ class MCPServerTest(unittest.TestCase):
         # Server is still alive and answers ping cleanly
         pong, _ = client.request('ping')
         self.assertEqual(pong['result'], {})
+
+
+    def production(self, client):
+        failed, result, _ = client.call_tool('vibe2_new_production', {
+            'slug': 'sample', 'example': 'lion-and-mouse', 'steps': ['01', '02', '03']})
+        self.assertFalse(failed, result)
+        return Path(result['production'])
+
+    identity = {'production': 'sample', 'host': 'codex', 'model': 'test'}
+
+    def test_protected_records_cannot_be_written_as_drafts(self):
+        client = self.start_client(elicitation=False)
+        root = self.production(client)
+        for name in ('log/approvals.jsonl', './log/jobs.jsonl', 'state.json', 'project.json',
+                     'settings/overrides.json', 'settings/stale.json', 'feedback/signals.jsonl',
+                     'feedback/proposals/PRP-001/proposal.json', '07_clips//route.json', 'route.json',
+                     '04_bible/character/CHR_lion/selected.json', '01_direction/rev/001/test.md',
+                     '10_takes/C01/approved/T001/request.json', 'prompts/history/h3/C01/a.txt',
+                     '11_edit/locked_cut.mp4', 'settings/transaction.json', '11_edit/cue_sheet.json',
+                     '10_takes/C01/approved/T001/seed.txt', '10_takes/C01/review/T001/h3.prompt.txt'):
+            with self.subTest(name=name):
+                path = root / name
+                before = path.read_bytes() if path.is_file() else None
+                base = client.call_tool('vibe2_read', {'production': 'sample', 'path': name})[1].get('hash')
+                failed, result, _ = client.call_tool('vibe2_write', dict(
+                    self.identity, path=name, content='{}', base_hash=base, reason='draft'))
+                self.assertTrue(failed, result)
+                self.assertEqual(before, path.read_bytes() if path.is_file() else None)
+
+    def test_pointer_and_trace_cannot_bypass_owner_tools(self):
+        client = self.start_client(elicitation=False)
+        root = self.production(client)
+        doc = client.call_tool('vibe2_read', dict(production='sample', path='project.json'))[1]
+        failed, result, _ = client.call_tool('vibe2_write', dict(self.identity, path='project.json',
+            pointer='/pinned/genre/id', value='comedy', base_hash=doc['hash'], reason='change pin'))
+        self.assertTrue(failed, result)
+        src = '01_direction/test.src.md'
+        (root / src).write_text('{"default":"direct_h3","clips":{}}')
+        for out in ('07_clips/route.json', 'feedback/signals.jsonl', 'settings/transaction.json',
+                    'log/approvals.jsonl', 'state.json', 'project.json', '02_screenplay/screenplay.md'):
+            with self.subTest(out=out):
+                failed, data, _ = client.call_tool('vibe2_trace', dict(
+                    self.identity, action='build', src=src, out=out, target='image'))
+                self.assertTrue(failed, data)
+        self.assertFalse((root / '07_clips/route.json').exists())
+
+    def test_nested_production_and_external_take_paths_refused(self):
+        client = self.start_client()
+        root = self.production(client)
+        for name in ('log/nested', '01_direction/rev/001'):
+            failed, result, _ = client.call_tool('vibe2_new_production', {
+                'slug': 'inside', 'path': str(root / name)})
+            self.assertTrue(failed, result)
+            self.assertFalse((root / name).exists())
+        for args in [dict(action='file', clip='C01', video=str(Path('..') / 'other.mp4')),
+                     dict(action='edit_assemble', overrides={'C01': str(self.recent)}),
+                     dict(action='edit_assemble', out='10_takes/C01/approved/T001/take.mp4'),
+                     dict(action='audio_post_mix', out='08_blender/animatic.mp4')]:
+            failed, data, _ = client.call_tool('vibe2_takes', dict(production='sample', **args))
+            self.assertTrue(failed, data)
+            self.assertRegex(data['error'], 'path|preview')
+
+    def test_approval_is_bound_to_the_reviewed_bytes(self):
+        client = self.start_client()
+        root = self.production(client)
+        def edit_while_waiting(params):
+            (root / '00_brief/brief.md').write_text('different draft')
+            return {'action': 'accept', 'content': {'owner_words': 'yes to original'}}
+        failed, data, _ = client.call_tool('vibe2_approve', dict(self.identity, action='approve',
+            step='01', files=['00_brief/brief.md']), on_elicitation=edit_while_waiting)
+        self.assertTrue(failed, data)
+        self.assertFalse((root / '00_brief/rev/001').exists())
+        self.assertEqual(client.call_tool('vibe2_status', self.identity)[1]['next_step'], '01')
+
+    def test_no_gate_downgrade_or_pre_initialize_mutation(self):
+        client = StdioMCPClient(self.prods, self.lib_copy, self.recent)
+        self.addCleanup(client.close)
+        reply, _ = client.request('tools/call', {'name': 'vibe2_new_production', 'arguments': {'slug': 'early'}})
+        self.assertIn('error', reply)
+        self.assertFalse((self.prods / 'early').exists())
+        client = self.start_client()
+        self.production(client)
+        reply, _ = client.request('initialize', {'capabilities': {}})
+        self.assertIn('error', reply)
+        failed, _, prompts = client.call_tool('vibe2_route_set', dict(
+            self.identity, mode='direct_h3', owner_note='fallback'))
+        self.assertTrue(failed)
+        self.assertEqual(len(prompts), 1)
+
+    def test_cancel_and_invalid_elicitation_never_authorize(self):
+        client = self.start_client()
+        root = self.production(client)
+        for request_id in (90, 91):
+            client.send({'jsonrpc': '2.0', 'id': request_id, 'method': 'tools/call', 'params': {
+                'name': 'vibe2_route_set', 'arguments': dict(self.identity, mode='direct_h3')}})
+            prompt = client.recv()
+            response = {'id': prompt['id'], 'result': {'action': 'accept', 'content': {'owner_words': 'yes'}}}
+            if request_id == 91:
+                client.notify('notifications/cancelled', {'requestId': request_id})
+                response['jsonrpc'] = '2.0'
+            client.send(response)
+            reply = client.recv()
+            self.assertTrue(reply['result']['isError'])
+            self.assertFalse((root / '07_clips/route.json').exists())
+        self.assertEqual(client.request('ping')[0]['result'], {})
+
+    def test_feedback_add_cannot_bypass_teach(self):
+        for supported in (False, True):
+            client = self.start_client(elicitation=supported)
+            root = self.prods / 'sample'
+            if not root.exists():
+                self.production(client)
+            payload = dict(self.identity, item={'step': '01', 'id': '01', 'type': 'step'},
+                           what=['story'], note='pacing', teach={'on': True, 'target': 'genre:normal'})
+            for extra in ({}, {'host': 'studio', 'owner_note': 'yes'}, {'owner_note': '   '}):
+                failed, _, _ = client.call_tool('vibe2_feedback_add', payload | extra)
+                self.assertTrue(failed)
+            self.assertEqual((root / 'feedback/signals.jsonl').read_bytes(), b'')
+
+    def test_other_tools_cannot_use_fallback_during_elicitation(self):
+        client = self.start_client()
+        self.production(client)
+        for tool, args in [
+                ('settings', dict(action='pin', kind='genre', spec='normal')),
+                ('settings', dict(action='fork', kind='genre', from_spec='normal', name='fork')),
+                ('settings', dict(action='apply', kind='genre', to='comedy', choice='from-now')),
+                ('settings', dict(action='recover')),
+                ('settings', dict(action='stale_dismiss', step='01')),
+                ('learn', dict(action='decide', proposal='PRP-001', decision='approve'))]:
+            with self.subTest(args=args):
+                failed, data, requests = client.call_tool('vibe2_' + tool,
+                    dict(self.identity, owner_note='fallback', **args),
+                    on_elicitation=lambda _: {'action': 'accept', 'content': {'owner_words': ' '}})
+                self.assertEqual(len(requests), 1, data)
+                self.assertTrue(failed, data)
+                self.assertIn('owner_words', data['error'])
+        for action in ('generate', 'blender', 'delete'):
+            failed, data, _ = client.call_tool('vibe2_takes', dict(production='sample', action=action))
+            self.assertTrue(failed, data)
+
+    def test_invalid_ids_and_non_json_numbers_never_execute(self):
+        client = self.start_client()
+        for invalid in ('null', 'true', '[]', 'NaN', '1.5'):
+            with self.subTest(invalid=invalid):
+                client.send_raw('{"jsonrpc":"2.0","id":' + invalid + ',"method":"tools/call",'
+                                '"params":{"name":"vibe2_new_production","arguments":{"slug":"bad"}}}')
+                self.assertIn('error', client.recv())
+                self.assertFalse((self.prods / 'bad').exists())
+        self.assertEqual(client.request('ping')[0]['result'], {})
+
+    def test_owner_words_with_unicode_line_separator_survive_rebuild(self):
+        client = self.start_client()
+        self.production(client)
+        failed, result, _ = client.call_tool('vibe2_approve', dict(self.identity, action='approve',
+            step='01', files=['00_brief/brief.md']), on_elicitation=lambda _: {
+                'action': 'accept', 'content': {'owner_words': 'yes\u2028approved'}})
+        self.assertFalse(failed, result)
+        failed, result, _ = client.call_tool('vibe2_status', self.identity)
+        self.assertFalse(failed, result)
+        self.assertEqual(result['next_step'], '02')
 
 
 if __name__ == '__main__':

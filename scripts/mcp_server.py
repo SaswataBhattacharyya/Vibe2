@@ -16,14 +16,14 @@ import json
 from pathlib import Path
 import re
 import sys
+from uuid import uuid4
 
 sys.dont_write_bytecode = True
 
 import _changes as changes
 import _config as config
-import _library as lib
-from _production import atomic, digest, existing, json_bytes, records, safe
-from _schema import Refusal, SCHEMAS, parse_json, require
+from _production import DELIVERABLES, STEPS, approvals as active_approvals, digest, existing, records, safe
+from _schema import Refusal, SCHEMAS, _check, parse_json, require
 import approve as approvals
 import audio_post
 import clips
@@ -69,8 +69,16 @@ def _is_production(path):
     if not path.is_dir():
         return False
     resolved = path.resolve()
-    return (_safe_regular(resolved, 'project.json') is not None or
-            _safe_regular(resolved, 'state.json') is not None)
+    for name, marker in (('project.json', 'preset_format'), ('state.json', 'steps')):
+        file = _safe_regular(resolved, name)
+        if file:
+            try:
+                data = parse_json(file.read_text(encoding='utf-8'))
+                if isinstance(data, dict) and marker in data:
+                    return True
+            except (OSError, ValueError):
+                continue
+    return False
 
 
 def _production_summary(path):
@@ -169,7 +177,7 @@ TOOLS = [
     },
     {
         'name': 'vibe2_write',
-        'description': 'Write a working file or JSON pointer through _changes with optimistic hash locking (stale base_hash is refused).',
+        'description': 'Write a step draft or JSON pointer with optimistic hash locking. Use the dedicated tools for settings, route, feedback and approvals.',
         'inputSchema': {
             'type': 'object',
             'properties': {
@@ -424,6 +432,50 @@ TOOLS = [
 ]
 
 
+SCHEMA_BY_TOOL = {tool['name']: tool['inputSchema'] for tool in TOOLS}
+WORKING_FOLDERS = {folder for folders in STEPS.values() for folder in folders}
+
+
+def _draft(root, rel, *, prompt=False):
+    """Generic writes cannot substitute for a decision, a renderer, or an audit writer."""
+    path = changes.working_file(root, rel)
+    name = path.relative_to(root)
+    require(len(name.parts) >= 2 and name.parts[0] in WORKING_FOLDERS
+            and name.as_posix() != routes.FILE
+            and name.as_posix() not in DELIVERABLES
+            and not (name.parts[0] == '10_takes' and set(takes.STATES).intersection(name.parts))
+            and name.name not in {'selected.json', 'project.json', 'state.json', 'request.json'}
+            and not name.name.endswith('.trace.json')
+            and name.suffix in {'.md', '.txt', '.json', '.csv', '.srt', '.vtt'},
+            f'protected or non-draft path: {rel}')
+    if prompt:
+        require(name.name in ('prompt.md', 'prompt.txt') or name.name.endswith(
+            ('.prompt.txt', '.prompt.md')), 'trace output must be a working prompt')
+    return name.as_posix()
+
+
+def _proposal(root, value):
+    if re.fullmatch(r'PRP-[0-9]{3}', value):
+        value = f'feedback/proposals/{value}/proposal.json'
+    path = safe(root, value)
+    require(re.fullmatch(r'feedback/proposals/PRP-[0-9]{3}(/proposal.json)?',
+                         path.relative_to(root).as_posix()), 'invalid proposal path')
+    return path
+
+
+def _reviewed(root, ns):
+    """Bind the human response to the files and decisions present when the form opened."""
+    names = ['log/approvals.jsonl', 'project.json', routes.FILE, routes.LEGACY, edit.EDIT]
+    if ns.command == 'approve':
+        names.extend(ns.files)
+        names.extend(name + '.trace.json' for name in ns.files)
+    elif ns.command == 'select':
+        names.append(ns.file)
+    elif ns.command == 'reject':
+        names.extend(approvals.reject(root, ns))
+    return {str(name): changes.current_hash(root, name) for name in names}
+
+
 class MCPServer:
     def __init__(self, stdin, stdout, *, productions_root=None, recent_path=None, library=None):
         self.stdin = stdin
@@ -437,7 +489,8 @@ class MCPServer:
         self.library = Path(library).resolve() if library is not None else None
         self.client_elicitation = False
         self.protocol_version = SUPPORTED_VERSIONS[0]
-        self._elicit_seq = 0
+        self.initialized = False
+        self.call_id = None
 
     def send(self, message):
         self.stdout.write(json.dumps(message, ensure_ascii=False, separators=(',', ':')) + '\n')
@@ -458,18 +511,19 @@ class MCPServer:
         if (self.productions_root is not None
                 and re.fullmatch(new_production.SLUG, text)
                 and (self.productions_root / text).is_dir()):
-            root = (self.productions_root / text).resolve()
+            root = safe(self.productions_root, text)
         else:
             root = Path(text).expanduser().resolve()
         if must_exist:
+            require(not any(_is_production(parent) for parent in root.parents),
+                    'nested production path is not allowed')
             require(_is_production(root), f'not a Vibe2 production: {value}')
         return root
 
     def elicit_or_require_owner_note(self, summary, args):
         """Spec §3 owner gate: ask via MCP elicitation when supported, else require quoted owner_note."""
         if self.client_elicitation:
-            self._elicit_seq += 1
-            req_id = f'vibe2-elicit-{self._elicit_seq}'
+            req_id = 'vibe2-elicit-' + uuid4().hex
             self.send({
                 'jsonrpc': '2.0',
                 'id': req_id,
@@ -498,14 +552,21 @@ class MCPServer:
                 if not line:
                     continue
                 try:
-                    msg = json.loads(line)
-                except json.JSONDecodeError:
+                    msg = parse_json(line)
+                except (ValueError, RecursionError):
+                    self.send_error(None, -32700, 'Parse error')
                     continue
-                if isinstance(msg, dict) and msg.get('id') == req_id and ('result' in msg or 'error' in msg):
+                if not isinstance(msg, dict):
+                    self.send_error(None, -32600, 'Invalid Request')
+                    continue
+                if msg.get('id') == req_id:
+                    require(msg.get('jsonrpc') == '2.0' and 'method' not in msg and
+                            ('result' in msg) != ('error' in msg), 'invalid elicitation response')
                     if 'error' in msg:
                         detail = msg['error'].get('message', str(msg['error'])) if isinstance(msg['error'], dict) else str(msg['error'])
                         raise Refusal(f'elicitation declined or failed: {detail}')
                     res = msg.get('result') or {}
+                    require(isinstance(res, dict), 'invalid elicitation result')
                     action = res.get('action')
                     require(action == 'accept', f'owner gate refused: client returned action={action!r}')
                     content = res.get('content') or {}
@@ -513,9 +574,12 @@ class MCPServer:
                     require(isinstance(words, str) and words.strip(),
                             'owner gate refused: owner_words must not be empty')
                     return _tag_note(words, 'elicitation')
-                # Respond to ping if client sends one while elicitation is open
-                if isinstance(msg, dict) and msg.get('method') == 'ping' and 'id' in msg:
+                if msg.get('method') == 'notifications/cancelled' and isinstance(msg.get('params'), dict):
+                    require(msg['params'].get('requestId') != self.call_id, 'owner request cancelled')
+                elif msg.get('method') == 'ping' and 'id' in msg:
                     self.send_result(msg['id'], {})
+                elif 'method' in msg and 'id' in msg:
+                    self.send_error(msg['id'], -32000, 'Owner confirmation pending, retry after it finishes')
         raw_note = args.get('owner_note')
         require(isinstance(raw_note, str) and raw_note.strip(),
                 'owner_note is required (the owner’s own words from chat, quoted verbatim)')
@@ -557,9 +621,12 @@ class MCPServer:
         if path:
             target = Path(path).expanduser().resolve()
         elif self.productions_root is not None:
-            target = (self.productions_root / slug.strip()).resolve()
+            target = safe(self.productions_root, slug.strip())
         else:
             target = None
+        if target is not None:
+            require(not any(_is_production(parent) for parent in target.parents),
+                    'cannot create a production inside another production')
         steps = tuple(args.get('steps') or ())
         return new_production.create(
             slug.strip(),
@@ -604,6 +671,7 @@ class MCPServer:
         require(isinstance(rel, str) and rel.strip(), 'path is required')
         require(isinstance(reason, str) and reason.strip(), 'reason is required')
         who = {'host': host, 'model': model}
+        rel = _draft(root, rel.strip())
         tagged_reason = f'{reason.strip()} [via: mcp]'
         base_hash = args.get('base_hash')
         pointer = args.get('pointer')
@@ -706,11 +774,13 @@ class MCPServer:
             src, out, target = args.get('src'), args.get('out'), args.get('target')
             require(isinstance(src, str) and isinstance(out, str) and isinstance(target, str),
                     'src, out, and target are required')
+            out = _draft(root, out, prompt=True)
             return tracing.build(root, src, out, target, who={'host': host, 'model': model})
         if action == 'untraced':
             host, model = _require_identity(args)
             prompt = args.get('prompt')
             require(isinstance(prompt, str) and prompt.strip(), 'prompt is required')
+            prompt = _draft(root, prompt, prompt=True)
             return tracing.untraced(root, prompt, target=args.get('target') or None,
                                     who={'host': host, 'model': model})
         if action == 'explain':
@@ -736,7 +806,7 @@ class MCPServer:
                    else None)
             require(tgt is not None, 'Teach requires a valid target (kind:id)')
             note = self.elicit_or_require_owner_note(
-                f'Turn Teach ON for feedback targeting {tgt["kind"]}:{tgt["id"]} in {root.name}?',
+                f'Turn Teach ON for {args.get("item")} feedback {args.get("note", "")!r} targeting {tgt["kind"]}:{tgt["id"]} in {root.name}?',
                 args,
             )
             who['owner_note'] = note
@@ -771,7 +841,7 @@ class MCPServer:
                 raise Refusal('invalid Teach target')
         summary = (f'Turn Teach ON for signal {signal_id} → {target_obj["kind"]}:{target_obj["id"]}?'
                    if target_obj else f'Turn Teach OFF for signal {signal_id}?')
-        note = self.elicit_or_require_owner_note(summary, args)
+        note = self.elicit_or_require_owner_note(f'{root}: {summary}', args)
         who = {'host': host, 'model': model, 'owner_note': note}
         return feedbacks.teach(root, signal_id.strip(), target_obj, who=who, trusted_studio=False)
 
@@ -802,9 +872,7 @@ class MCPServer:
             old_dir, new_dir = args.get('old'), args.get('new')
             require(isinstance(prop, str) and isinstance(old_dir, str) and isinstance(new_dir, str),
                     'proposal, old, and new are required')
-            prop_path = (safe(root, f'feedback/proposals/{prop}/proposal.json')
-                         if re.fullmatch(r'PRP-[0-9]{3}', prop)
-                         else safe(root, prop))
+            prop_path = _proposal(root, prop)
             return learning.fixture(prop_path, safe(root, old_dir), safe(root, new_dir),
                                     notes=args.get('notes') or '')
         if action == 'decide':
@@ -813,9 +881,7 @@ class MCPServer:
             dec = args.get('decision')
             require(isinstance(prop, str) and prop.strip(), 'proposal is required')
             require(isinstance(dec, str) and dec.strip(), 'decision is required')
-            prop_path = (safe(root, f'feedback/proposals/{prop}/proposal.json')
-                         if re.fullmatch(r'PRP-[0-9]{3}', prop)
-                         else safe(root, prop))
+            prop_path = _proposal(root, prop)
             note = self.elicit_or_require_owner_note(
                 f'Decide learning proposal {prop} as "{dec}" in {root.name}?',
                 args,
@@ -862,7 +928,7 @@ class MCPServer:
         if action == 'file':
             clip, video = args.get('clip'), args.get('video')
             require(isinstance(clip, str) and isinstance(video, str), 'clip and video are required')
-            return takes.file_take(root, clip, video, seed=args.get('seed'), job_id=args.get('job_id'))
+            return takes.file_take(root, clip, existing(root, video), seed=args.get('seed'), job_id=args.get('job_id'))
         if action == 'clips_plan':
             return clips.write_plan(root) if args.get('write') else clips.plan(root)
         if action == 'clips_draft_direct':
@@ -874,12 +940,17 @@ class MCPServer:
             require(isinstance(clip, str) and clip.strip(), 'clip is required')
             return clips.draft_refs(root, clip.strip(), variant=args.get('variant') or 'gray')
         if action == 'timing_draft':
-            active = lib.approved(root)
-            return timing.draft(root, active)
+            active = active_approvals(records(root, 'approvals'))
+            return {'path': timing.TIMING, 'issues': timing.draft(root, active)}
+        overrides = {clip: str(existing(root, name)) for clip, name in (args.get('overrides') or {}).items()}
+        if args.get('out') and args.get('preview', True):
+            out = safe(root, args['out']).relative_to(root)
+            folder = '11_edit' if action == 'edit_assemble' else '12_audio'
+            require(out.parent == Path(folder), 'preview path must be in ' + folder)
         if action == 'cue_sheet_export':
             return cue_sheet.export(
                 root,
-                overrides=args.get('overrides') or None,
+                overrides=overrides,
                 partial=bool(args.get('partial', False)),
                 cut=args.get('cut') or None,
                 preview=bool(args.get('preview', True)),
@@ -887,7 +958,7 @@ class MCPServer:
         if action == 'edit_assemble':
             return edit.assemble(
                 root,
-                overrides=args.get('overrides') or None,
+                overrides=overrides,
                 partial=bool(args.get('partial', False)),
                 out=args.get('out') or None,
                 preview=bool(args.get('preview', True)),
@@ -936,7 +1007,6 @@ class MCPServer:
         if expect_prior is not None:
             require(isinstance(expect_prior, str) and re.fullmatch(r'[0-9]{3}', expect_prior),
                     'invalid expect_prior')
-        note = self.elicit_or_require_owner_note(summary, args)
         expected = expect_prior or approvals.prior_from_state(root, step, item)
         ns = argparse.Namespace(
             command=action,
@@ -946,14 +1016,16 @@ class MCPServer:
             sheet=args.get('sheet'),
             file=args.get('file'),
             reason=args.get('reason'),
-            owner_note=note,
             host=host,
             model=model,
         )
-        with approvals.lock(root):
+        before = _reviewed(root, ns)
+        ns.owner_note = self.elicit_or_require_owner_note(f'{root}: {summary}', args)
+        with approvals.lock(root), changes.locked(root):
             rows = records(root, 'approvals')
             jobs = records(root, 'jobs')
             approvals.refresh_selections(root, rows)
+            require(before == _reviewed(root, ns), 'draft or approvals changed during confirmation; review again')
             return approvals.decision(root, ns, rows, jobs, expected)
 
     # ---------- JSON-RPC dispatch ----------
@@ -982,21 +1054,27 @@ class MCPServer:
         if fn is None:
             return None
         try:
+            if 'host' in arguments:
+                _require_identity(arguments)
+            schema = SCHEMA_BY_TOOL[name]
+            _check(arguments, schema, schema, name)
             result = fn(arguments)
             return {
                 'content': [{'type': 'text', 'text': json.dumps(result, ensure_ascii=False, sort_keys=True)}],
                 'isError': False,
             }
-        except (Refusal, ValueError, KeyError, TypeError, OSError) as error:
+        except (ValueError, KeyError, TypeError, OSError, AttributeError, IndexError, OverflowError) as error:
             return {
                 'content': [{'type': 'text', 'text': json.dumps({'error': str(error)}, ensure_ascii=False)}],
                 'isError': True,
             }
 
     def handle_message(self, msg):
+        # A late response to a cancelled elicitation is not a new client request.
+        if isinstance(msg, dict) and 'method' not in msg and ('result' in msg or 'error' in msg):
+            return
         if not isinstance(msg, dict) or msg.get('jsonrpc') != '2.0' or not isinstance(msg.get('method'), str):
-            req_id = msg.get('id') if isinstance(msg, dict) else None
-            self.send_error(req_id, -32600, 'Invalid Request')
+            self.send_error(None, -32600, 'Invalid Request')
             return
         method = msg['method']
         req_id = msg.get('id')
@@ -1008,14 +1086,24 @@ class MCPServer:
         if 'id' not in msg:
             return
 
+        if type(req_id) not in (str, int) or 'result' in msg or 'error' in msg:
+            self.send_error(None, -32600, 'Invalid Request')
+            return
         if method == 'initialize':
-            if not isinstance(params, dict):
+            if self.initialized:
+                self.send_error(req_id, -32600, 'Already initialized')
+                return
+            if not isinstance(params, dict) or not isinstance(params.get('capabilities'), dict):
                 self.send_error(req_id, -32602, 'Invalid params')
                 return
             offered = params.get('protocolVersion')
             self.protocol_version = offered if offered in SUPPORTED_VERSIONS else SUPPORTED_VERSIONS[0]
             caps = params.get('capabilities') or {}
-            self.client_elicitation = isinstance(caps, dict) and 'elicitation' in caps and caps['elicitation'] is not None
+            if 'elicitation' in caps and not isinstance(caps['elicitation'], dict):
+                self.send_error(req_id, -32602, 'Invalid elicitation capability')
+                return
+            self.client_elicitation = 'elicitation' in caps
+            self.initialized = True
             self.send_result(req_id, {
                 'protocolVersion': self.protocol_version,
                 'capabilities': {'tools': {'listChanged': False}},
@@ -1027,6 +1115,9 @@ class MCPServer:
             self.send_result(req_id, {})
             return
 
+        if not self.initialized:
+            self.send_error(req_id, -32600, 'Initialize first')
+            return
         if method == 'tools/list':
             self.send_result(req_id, {'tools': TOOLS})
             return
@@ -1041,7 +1132,11 @@ class MCPServer:
             if not isinstance(arguments, dict):
                 self.send_error(req_id, -32602, 'Invalid params: arguments must be an object')
                 return
-            outcome = self.dispatch_tool(params['name'], arguments)
+            self.call_id = req_id
+            try:
+                outcome = self.dispatch_tool(params['name'], arguments)
+            finally:
+                self.call_id = None
             if outcome is None:
                 self.send_error(req_id, -32602, f'Unknown tool: {params["name"]}')
                 return
@@ -1056,8 +1151,8 @@ class MCPServer:
             if not line:
                 continue
             try:
-                msg = json.loads(line)
-            except json.JSONDecodeError as error:
+                msg = parse_json(line)
+            except (ValueError, RecursionError) as error:
                 self.send_error(None, -32700, f'Parse error: {error}')
                 continue
             try:

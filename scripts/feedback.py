@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 
 from _changes import get_value, pointer_tokens, require_agent_host, timestamp
 from _library import FOLDERS, ID, MODELS, read
-from _production import safe
+from _production import json_lines, safe
 from _schema import Refusal, parse_json, require, validate
 
 WHAT = ('story', 'coverage', 'camera', 'timing', 'performance', 'light', 'sound',
@@ -33,7 +33,7 @@ def signal_rows(root):
     path = safe(Path(root).resolve(), 'feedback/signals.jsonl')
     result = []
     if path.is_file():
-        for line in path.read_text(encoding='utf-8').splitlines():
+        for line in json_lines(path):
             row = parse_json(line)
             validate(row, 'signal_line')
             result.append(row)

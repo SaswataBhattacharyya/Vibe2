@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 from threading import local
 
-from _production import atomic, digest, json_bytes, safe
+from _production import json_lines, atomic, digest, json_bytes, safe
 from _schema import Refusal, parse_json, require, validate
 
 
@@ -72,7 +72,7 @@ def rows(root):
     path = safe(Path(root).resolve(), 'log/changes.jsonl')
     result = []
     if path.exists():
-        for index, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        for index, line in enumerate(json_lines(path), 1):
             row = parse_json(line)
             validate(row, 'change_line')
             require(row['seq'] == index, 'change log sequence mismatch')
