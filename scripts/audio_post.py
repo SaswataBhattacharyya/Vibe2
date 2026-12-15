@@ -1,0 +1,130 @@
+"""Audio post on the locked cut (step 12): keep, mute or level H3's sound, lay music, effects,
+ambience and dubbed lines, then render the final film.
+
+    audio_post.py mix <production> [--out 12_audio/final.mp4]
+
+Reads 12_audio/audio_post.json:
+    {"locked_cut": "11_edit/locked_cut.mp4",
+     "h3_audio": [{"master_start": 240, "master_end": 300, "action": "mute|gain|keep", "gain_db": -6,
+                   "reason": "replace the paw thump"}],
+     "tracks": [{"kind": "music", "file": "12_audio/music/M01.wav", "master_start": 0, "master_end": 252,
+                 "gain_db": -12, "fade_in_frames": 12, "fade_out_frames": 36, "duck_under_dialogue": true}],
+     "duck_db": -10}
+Frames are master frames (the shot board's timeline); the cue sheet (11_edit/cue_sheet.json) gives
+where the locked cut starts and where the lines are, for ducking. Writes 12_audio/mix.wav and the
+final film with the locked cut's picture unchanged. Nothing here generates media.
+"""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from _production import existing, safe
+from _schema import Refusal, parse_json, require, validate
+import clips
+from cue_sheet import CUE_SHEET
+from timing import SAMPLE_RATE, audio_tool
+
+SETTINGS = '12_audio/audio_post.json'
+MIX = '12_audio/mix.wav'
+FINAL = '12_audio/final.mp4'
+
+
+def window(start, end, fps):
+    return f"between(t,{start / fps:.4f},{(end + 1) / fps:.4f})"
+
+
+def mix(root, out=FINAL):
+    settings = parse_json(existing(root, SETTINGS).read_text(encoding='utf-8'))
+    validate(settings, 'audio_post')
+    cut = existing(root, settings['locked_cut'])
+    sheet_path = safe(root, CUE_SHEET)
+    sheet = parse_json(sheet_path.read_text(encoding='utf-8')) if sheet_path.is_file() else None
+    fps = sheet['fps'] if sheet else 24
+    origin = sheet['clips'][0]['master_start'] if sheet else 0
+    total = clips.frame_count(cut)
+    lines = [(event['master_start'] - origin, event.get('master_end', event['master_start']) - origin)
+             for event in (sheet or {}).get('events', []) if event['kind'] == 'line']
+
+    command = [audio_tool('path'), '-nostdin', '-v', 'error', '-y', '-i', str(cut)]
+    base = [f'aresample={SAMPLE_RATE}', 'aformat=sample_fmts=fltp:channel_layouts=stereo']
+    for rule in settings['h3_audio']:
+        start, end = rule['master_start'] - origin, rule['master_end'] - origin
+        require(end >= start, 'h3_audio range ends before it starts')
+        if rule['action'] == 'mute':
+            base.append(f"volume=enable='{window(start, end, fps)}':volume=0")
+        elif rule['action'] == 'gain':
+            require('gain_db' in rule, 'h3_audio gain needs gain_db')
+            base.append(f"volume=enable='{window(start, end, fps)}':volume={float(rule['gain_db'])}dB")
+    seconds = total / fps
+    base += [f'apad=whole_dur={seconds}', f'atrim=end={seconds}']
+    graph = ['[0:a]' + ','.join(base) + '[h3]']
+    mixes = ['[h3]']
+    duck = float(settings.get('duck_db', -10))
+    for number, track in enumerate(settings['tracks'], 1):
+        start = track['master_start'] - origin
+        end = track.get('master_end', origin + total - 1) - origin
+        if end < 0 or start >= total:
+            continue
+        offset, start, end = max(0, -start), max(0, start), min(end, total - 1)
+        length = (end - start + 1) / fps
+        command.extend(('-i', str(existing(root, track['file']))))
+        chain = [f'aresample={SAMPLE_RATE}', 'aformat=sample_fmts=fltp:channel_layouts=stereo',
+                 f'atrim=start={offset / fps}:duration={length}', 'asetpts=PTS-STARTPTS',
+                 f"volume={float(track.get('gain_db', -12 if track['kind'] == 'music' else 0))}dB"]
+        if track.get('fade_in_frames'):
+            chain.append(f"afade=t=in:d={track['fade_in_frames'] / fps}")
+        if track.get('fade_out_frames'):
+            fade = track['fade_out_frames'] / fps
+            chain.append(f'afade=t=out:st={max(0, length - fade)}:d={fade}')
+        delay = round(start / fps * 1000)
+        chain.append(f'adelay={delay}|{delay}')
+        if track.get('duck_under_dialogue', track['kind'] == 'music'):
+            chain += [f"volume=enable='{window(a, b, fps)}':volume={duck}dB" for a, b in lines]
+        graph.append(f'[{number}:a]' + ','.join(chain) + f'[t{number}]')
+        mixes.append(f'[t{number}]')
+    graph.append(''.join(mixes) + f'amix=inputs={len(mixes)}:duration=first:normalize=0,atrim=end={seconds}[aout]')
+    mix_path, final = safe(root, MIX), safe(root, out)
+    require(final.suffix.lower() == '.mp4', 'output must be an .mp4')
+    mix_path.parent.mkdir(parents=True, exist_ok=True)
+    command.extend(('-filter_complex', ';'.join(graph), '-map', '[aout]', '-c:a', 'pcm_s16le',
+                    '-ar', str(SAMPLE_RATE), str(mix_path)))
+    result = subprocess.run(command, capture_output=True, text=True)
+    require(result.returncode == 0, 'ffmpeg failed: ' + ' '.join(result.stderr.split())[-600:])
+    result = subprocess.run([audio_tool('path'), '-nostdin', '-v', 'error', '-y', '-i', str(cut), '-i', str(mix_path),
+                             '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+                             '-shortest', str(final)], capture_output=True, text=True)
+    require(result.returncode == 0, 'ffmpeg failed: ' + ' '.join(result.stderr.split())[-600:])
+    frames = clips.frame_count(final)
+    report = {'mix': MIX, 'final': final.relative_to(root).as_posix(), 'frames': frames,
+              'locked_cut_frames': total, 'tracks': len(mixes) - 1, 'h3_rules': len(settings['h3_audio']),
+              'ducked_lines': len(lines)}
+    if frames != total:
+        report['problem'] = f'final has {frames} frames, the locked cut has {total}'
+    return report
+
+
+def main(argv=None):
+    cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = cli.add_subparsers(dest='command', required=True)
+    command = sub.add_parser('mix')
+    command.add_argument('production', type=Path)
+    command.add_argument('--out', default=FINAL)
+    args = cli.parse_args(argv)
+    root = args.production.resolve()
+    try:
+        require(safe(root, 'state.json').is_file(), 'not a Vibe2 production')
+        result = mix(root, args.out)
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 3 if 'problem' in result else 0
+    except Refusal as error:
+        print(json.dumps({'error': str(error), 'exit_code': 2}))
+        return 2
+    except (OSError, ValueError, KeyError) as error:
+        print(json.dumps({'error': str(error), 'exit_code': 1}))
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

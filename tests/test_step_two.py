@@ -37,7 +37,7 @@ class StepTwoTest(unittest.TestCase):
 
     def test_line_impact_uses_approved_files(self):
         self.replay()
-        working = self.root / '09_clips/C02/refs.json'
+        working = self.root / '10_takes/C02/refs.json'
         working.write_text('intentionally invalid unapproved text')
         (self.root / '04_bible/scratch.md').write_text('L001')
         output = self.preview('--id', 'L001', '--kind', 'line')
@@ -46,15 +46,14 @@ class StepTwoTest(unittest.TestCase):
         self.assertTrue({
             ('02', '02_screenplay/screenplay.md', 'L001', 'review'),
             ('03', '03_shotboard/shotboard.json', 'S03.dialogue', 'review'),
-            ('07', '07_audio/timing.json', 'L001', 'redo'),
-            ('07', '07_audio/dialogue/L001.wav', 'L001', 'redo'),
+            ('07', '07_clips/timing.json', 'L001', 'redo'),
             ('08', '08_blender/blender_brief.md', 'L001', 'review'),
             ('08', '08_blender/cut_list.json', 'S03', 'redo'),
-            ('09', '09_clips/C02/refs.json', '<Audio 1>', 'redo'),
-            ('11', '10_takes/C02/discarded/T001', 'T001', 'none (discarded)'),
+            ('10', '10_takes/C02/refs.json', 'C02', 'redo'),
+            ('10', '10_takes/C02/discarded/T001', 'T001', 'none (discarded)'),
         } <= affected, affected)
-        self.assertEqual({row['step'] for row in output['affected']}, {'02', '03', '07', '08', '09', '11'})
-        self.assertEqual(output['unaffected_steps'], ['01', '04', '05'])
+        self.assertEqual({row['step'] for row in output['affected']}, {'02', '03', '07', '08', '10'})
+        self.assertEqual(output['unaffected_steps'], ['01', '04', '05', '09'])
         self.assertTrue(all(row['revision'] == '001' for row in output['affected']))
 
     def test_camera_impact(self):
@@ -62,7 +61,7 @@ class StepTwoTest(unittest.TestCase):
         output = self.preview('--id', 'S03', '--kind', 'camera')
         affected = {(row['step'], row['record']) for row in output['affected']}
         self.assertTrue({('05', 'P004'), ('05', 'P005'), ('05', 'P006'),
-                         ('08', 'CAM_S03'), ('09', 'C02')} <= affected, affected)
+                         ('08', 'CAM_S03'), ('10', 'C02')} <= affected, affected)
         self.assertEqual({row['record']: row['action'] for row in output['affected']
                           if row['step'] == '05'},
                          {panel: 'redo' for panel in ('P004', 'P005', 'P006')})
@@ -80,8 +79,8 @@ class StepTwoTest(unittest.TestCase):
                     for row in before['affected']}
         self.assertTrue({('05', f'05_storyboard/{panel}.prompt.md', panel, 'review')
                          for panel in ('P004', 'P005', 'P006')} <= affected)
-        self.assertIn(('09', '09_clips/C02/first_frame.prompt.md', 'first frame', 'review'), affected)
-        self.assertFalse({'06', '07', '08', '10'} & {row['step'] for row in before['affected']})
+        self.assertIn(('09', '09_first_frames/C02/first_frame.prompt.md', 'first frame', 'review'), affected)
+        self.assertFalse({'06', '07', '08'} & {row['step'] for row in before['affected']})
 
         sheet = '04_bible/character/CHR_mouse/candidates/mouse.png'
         (self.root / sheet).parent.mkdir()
@@ -90,11 +89,12 @@ class StepTwoTest(unittest.TestCase):
         panel = '05_storyboard/P004.png'
         (self.root / panel).write_bytes(b'panel P004 fixture')
         self.cli('approve', '--step', '06', '--item', 'P004', '--files', panel, *step_one.OWNER)
-        first_frame = '09_clips/C02/first_frame.png'
+        first_frame = '09_first_frames/C02/first_frame.png'
         (self.root / first_frame).write_bytes(b'first frame fixture')
-        self.cli('approve', '--step', '10', '--item', 'C02', '--files', first_frame, *step_one.OWNER)
+        self.cli('approve', '--step', '09', '--item', 'C02', '--files', first_frame,
+                 '09_first_frames/C02/first_frame.prompt.md', *step_one.OWNER)
         after = self.preview(*args)
-        self.assertTrue({('06', panel), ('10', first_frame)} <=
+        self.assertTrue({('06', panel), ('09', first_frame)} <=
                         {(row['step'], row['path']) for row in after['affected'] if row['action'] == 'redo'})
 
     def test_changed_line_traces_cross_shot_dialogue_only(self):
@@ -115,7 +115,7 @@ class StepTwoTest(unittest.TestCase):
         name = '02_screenplay/screenplay.md'
         screenplay = self.root / name
         screenplay.write_text(screenplay.read_text().replace('MOUSE (S2)', 'LION (S1)'))
-        timing = self.root / '07_audio/timing.json'
+        timing = self.root / '07_clips/timing.json'
         data = json.loads(timing.read_text())
         data['lines'][1].update(speaker='CHR_lion', speaker_tag='S1')
         timing.write_text(json.dumps(data))
@@ -124,7 +124,7 @@ class StepTwoTest(unittest.TestCase):
         screenplay.write_text(screenplay.read_text().replace('One day I could help you.', 'I can help.'))
         report = self.preview('--changed', name, '--kind', 'line')
         self.assertEqual(report['ids'], ['L002'])
-        timing_path = '07_audio/timing.json'
+        timing_path = '07_clips/timing.json'
         self.assertEqual({row['record'] for row in report['affected'] if row['path'] == timing_path},
                          {'L002'})
         self.assertNotIn('L001', json.dumps(report))
@@ -149,7 +149,7 @@ class StepTwoTest(unittest.TestCase):
                       {(row['path'], row['record'], row['revision']) for row in output['affected']})
         unrelated = self.preview('--id', 'L999')
         self.assertIn(step, unrelated['unaffected_steps'])
-        self.assertFalse({'06', '10'} & set(unrelated['unaffected_steps']))
+        self.assertNotIn('06', unrelated['unaffected_steps'])
 
     def test_changed_without_traced_record_reports_real_line_numbers(self):
         self.replay()
@@ -168,7 +168,7 @@ class StepTwoTest(unittest.TestCase):
     def test_hard_cue_traces_the_shot_and_soft_cue_does_not(self):
         self.replay()
         hard = self.preview('--id', 'Q003', '--kind', 'line')
-        self.assertTrue({('03', 'S03.cues'), ('08', 'S03'), ('09', '<Audio 1>')}
+        self.assertTrue({('03', 'S03.cues'), ('08', 'S03'), ('10', 'C02')}
                         <= {(row['step'], row['record']) for row in hard['affected']})
         soft = self.preview('--id', 'Q001', '--kind', 'line')
         self.assertIn(('07', 'Q001'), {(row['step'], row['record']) for row in soft['affected']})
@@ -180,12 +180,12 @@ class StepTwoTest(unittest.TestCase):
         length = self.preview('--id', 'S03', '--id', 'S04', '--id', 'S03', '--kind', 'length')
         self.assertEqual(length['ids'], ['S03', 'S04'])
         self.assertTrue({('07', 'S03'), ('07', 'S04'), ('08', 'S03'), ('08', 'S04'),
-                         ('09', 'C02')} <= {(row['step'], row['record']) for row in length['affected']})
+                         ('10', 'C02')} <= {(row['step'], row['record']) for row in length['affected']})
         self.assertFalse(any('P004' == row['record'] and row['action'] == 'redo'
                              for row in length['affected']))
         unknown = self.preview('--id', 'P005', '--id', 'C02/T001')
         self.assertEqual(unknown['kind'], 'unknown')
-        self.assertTrue({('05', 'P005'), ('08', 'CAM_S03'), ('11', 'T001')}
+        self.assertTrue({('05', 'P005'), ('08', 'CAM_S03'), ('10', 'T001')}
                         <= {(row['step'], row['record']) for row in unknown['affected']})
 
     def test_question_survives_other_decisions_and_clears_on_same_step(self):
@@ -211,9 +211,9 @@ class StepTwoTest(unittest.TestCase):
         screenplay.write_text(screenplay.read_text().replace('Where are you going?', 'Where to?'))
         self.assertEqual(self.approve('02', *files)['kind'], 'approve')
         self.assertIsNone(self.state()['open_question'])
-        last = self.ask('11', 'Which take should we discard?')
+        last = self.ask('10', 'Which take should we discard?')
         self.assertEqual(self.state()['open_question'], last['question'])
-        self.cli('reject', '--step', '11', '--item', 'C02/T001', '--reason',
+        self.cli('reject', '--step', '10', '--item', 'C02/T001', '--reason',
                  '10_takes/C02/discarded/T001/reason.md', *step_one.OWNER)
         self.assertIsNone(self.state()['open_question'])
         self.assertIn('invalid format', self.ask('03', ' ', code=2))

@@ -3,13 +3,12 @@
 Mouse: a small wood mouse with gray-brown fur, an off-white belly and large rounded ears, as shown in <Picture 1>.
 
 [summary]
-[keyframe completion + reference generation + audio reuse]
-<Picture 1> is the first frame of [Shot 1]. One continuous shot, about 5 seconds, in a forest clearing in late-afternoon light. A sleeping lion wakes and pins a running mouse under his paw, then speaks to it. Follow the camera movement, timing and blocking of <Video 1>. Reuse <Audio 1> for the lion's voice and the paw impact.
+[keyframe completion + reference generation]
+<Picture 1> is the first frame of [Shot 1]. One continuous shot, about 5 seconds, in a forest clearing in late-afternoon light. A sleeping lion wakes and pins a running mouse under his paw, then speaks to it. Follow the camera movement, timing and blocking of <Video 1>.
 
 [retention_analysis]
 <Picture 1>: fully_preserved. Characters, set, composition and light of the first frame.
 <Video 1>: fully_preserved for camera movement, timing and blocking. Its gray shapes are position guides only; do not reproduce their look.
-<Audio 1>: fully_copy. The lion's line and the paw thump land exactly where they are in the audio.
 
 [detailed_description]
 [Shot 1] 0.00–5.17 s. Ground-level medium two-shot at the mouse's eye height, 45 mm lens. The lion lies asleep on his side in front of a mossy fallen trunk, head in the upper right of frame, near forepaw at center. The mouse runs in from the lower left, moving right across the leaf litter.
@@ -17,14 +16,14 @@ Mouse: a small wood mouse with gray-brown fur, an off-white belly and large roun
 0.50–1.50 s: the camera pushes in slowly and smoothly toward the lion's head, which grows slightly in frame, then the camera holds still to the end.
 1.08 s: the mouse stops dead and lifts its head.
 1.25 s: the lion's near forepaw lifts.
-1.83 s: the paw comes down on the mouse with a heavy thump, pinning its body; the mouse's head and whiskers stay visible in front of the paw. A few leaves lift from the impact.
+1.83 s: the paw comes down on the mouse with a heavy, close thump on leaf litter, pinning its body; the mouse's head and whiskers stay visible in front of the paw. A few leaves lift from the impact.
 2.08 s: the lion lowers his head toward the paw.
-2.63–4.38 s: (S1) "Where are you going?" spoken low, almost amused; his mouth moves with the words. The mouse trembles, looking up.
+2.63–4.38 s: (S1) <d>[English] Where are you going?</d> spoken low, almost amused; his mouth moves with the words. The mouse trembles, looking up.
 4.38–5.17 s: hold; the lion's breath settles.
 The fallen trunk and fern clump do not move. The mouse keeps the same size throughout.
 
 [overall_soundscape]
-Only the sounds in <Audio 1>: a heavy, close paw thump at 1.83 s and the lion's deep, low voice from 2.63 s. No other sound.
+Forest ambience: leaves and distant insects, birdsong thinning to nothing before the contact. A heavy, close paw thump exactly at 1.83 s. The lion's deep, low voice from 2.63 s. No music.
 
 [non_diegetic_music]
 N/A

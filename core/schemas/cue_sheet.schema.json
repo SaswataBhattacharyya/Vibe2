@@ -1,0 +1,118 @@
+{
+  "type": "object",
+  "properties": {
+    "example": {
+      "enum": [
+        true
+      ]
+    },
+    "fps": {
+      "enum": [
+        24
+      ]
+    },
+    "locked_cut": {
+      "type": "string",
+      "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "total_frames": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clips": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "clip": {
+            "type": "string",
+            "pattern": "^C[0-9]{2}$"
+          },
+          "take": {
+            "type": "string"
+          },
+          "master_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "master_end": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "clip",
+          "take",
+          "master_start",
+          "master_end"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "cut",
+              "line",
+              "sfx",
+              "ambience",
+              "music_hint"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "clip": {
+            "type": "string",
+            "pattern": "^C[0-9]{2}$"
+          },
+          "master_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "master_end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          },
+          "speaker": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "shot board",
+              "timing",
+              "measured"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "master_start",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "fps",
+    "locked_cut",
+    "total_frames",
+    "clips",
+    "events"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

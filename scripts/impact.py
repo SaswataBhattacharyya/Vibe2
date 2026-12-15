@@ -27,7 +27,7 @@ CONTEXT = re.compile(rf'^\s*(?:[#>]+\s+.*(?:{SCENE}|{SHOT})\b|>\s+.*{SPEAKER})')
 KINDS = ('line', 'camera', 'length', 'image')
 # Other text is reported for review, except for the unrelated steps in the
 # worked examples (conventions section 8).
-EXCLUDED = {'line': {'04', '05', '10'}, 'camera': {'07'}, 'image': {'07', '08'}}
+EXCLUDED = {'line': {'04', '05'}, 'camera': {'07'}, 'image': {'07', '08'}}
 BINARY_SUFFIXES = {'.blend', '.png', '.jpg', '.jpeg', '.webp', '.exr', '.gif',
                    '.mp4', '.mov', '.webm', '.wav', '.mp3', '.flac', '.ogg', '.zip'}
 
@@ -200,15 +200,17 @@ class Preview:
         hashes = {(entry['path'], entry['sha256']) for (_, item), row in self.approved.items()
                   if row['kind'] == 'select' and item in sheets
                   for entry in row['outputs'] if PurePosixPath(entry['path']).suffix != '.json'}
-        for step in ('06', '10'):
+        for step in ('06', '09'):
             for output in self.outputs[step]:
+                if step == '09' and PurePosixPath(output.path).name != 'first_frame.png':
+                    continue
                 row = self.approved[(step, output.item)]
                 panel = PurePosixPath(output.path).stem
                 if step == '06' and re.fullmatch(PANEL, panel) and (
                         panel in ids or ('camera' in kinds and panel in panels)
                         or self.cites(row, hashes)):
                     self.add(output, panel, item=panel)
-                if step == '10' and self.cites(row, hashes):
+                if step == '09' and self.cites(row, hashes):
                     self.add(output, 'first frame')
         return hashes
 
@@ -219,7 +221,7 @@ class Preview:
     def clips(self, ids, kinds, shots, sheets, audio):
         related = set()
         image_clips = set()
-        for output, data in self.data('09', 'refs.json'):
+        for output, data in self.data('10', 'refs.json'):
             clip = data['clip']
             matches = {shot['id'] for shot in data['shots']} & shots
             direct = clip in ids
@@ -239,14 +241,14 @@ class Preview:
             if output.item in related and kinds.intersection(('camera', 'length')):
                 self.add(output, 'first frame', 'review')
         if kinds.intersection(('camera', 'length')):
-            for output in self.outputs['10']:
-                if output.item in related:
+            for output in self.outputs['09']:
+                if output.item in related and PurePosixPath(output.path).name == 'first_frame.png':
                     self.add(output, 'first frame')
         return related
 
     def takes(self, ids, clips, hashes):
         for (step, item), row in (self.approved | self.discarded).items():
-            if step != '11':
+            if step != '10' or '/' not in item:
                 continue
             clip, _, take = item.partition('/')
             if (clip not in clips and not ids.intersection((clip, item, take))
@@ -289,7 +291,7 @@ class Preview:
             shots, hard_cues, audio = self.timing(ids, kinds)
             shots.update(key for key in ids if re.fullmatch(SHOT, key))
             if kinds.intersection(('camera', 'length')):
-                for _, data in self.data('09', 'refs.json'):
+                for _, data in self.data('10', 'refs.json'):
                     if data['clip'] in ids:
                         shots.update(shot['id'] for shot in data['shots'])
             panels, image_panels = self.shotboard(ids, kinds, audio, hard_cues, shots, sheets)

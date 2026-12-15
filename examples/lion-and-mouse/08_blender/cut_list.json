@@ -1,7 +1,7 @@
 {
   "example": true,
   "fps": 24,
-  "timing_revision": "07_audio/rev/001",
+  "timing_revision": "07_clips/rev/001",
   "blend": "08_blender/master.blend",
   "shots": [
     { "id": "S01", "master_start": 0,   "master_end": 119, "camera": "CAM_S01" },

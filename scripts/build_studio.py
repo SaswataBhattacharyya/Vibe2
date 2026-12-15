@@ -26,16 +26,17 @@ def beats(brief):
 def clip_media(root, clip):
     """Every playable file for a clip: Blender guides, working takes, approved and discarded takes."""
     found = []
-    for folder, kind in ((f'09_clips/{clip}', 'clip'), (f'10_takes/{clip}', 'take')):
+    for folder, kind in ((f'09_first_frames/{clip}', 'first frame'), (f'10_takes/{clip}', 'take'),
+                         (f'09_clips/{clip}', 'clip')):
         base = safe(root, folder)
         if base.is_dir():
             for path in sorted(base.rglob('*')):
                 relative = path.relative_to(root).as_posix()
-                if path.suffix.lower() in VIDEO and '/rev/' not in relative:
+                if path.suffix.lower() in VIDEO + ('.png',) and '/rev/' not in relative:
                     state = ('approved' if '/approved/' in relative else
                              'discarded' if '/discarded/' in relative else kind)
                     found.append({'file': relative, 'state': state, 'name': path.name})
-    # Fast-fail runs saved flat files such as 09_clips/C01_take01.mp4.
+    # Fast-fail runs (before plan revision 6) saved flat files such as 09_clips/C01_take01.mp4.
     flat = safe(root, '09_clips')
     if flat.is_dir():
         for path in sorted(flat.glob(f'{clip}_*')):
@@ -86,9 +87,9 @@ def collect(root):
     route = routes.read(root)
     refs = {}
     for clip in clips:
-        refs[clip] = {'blender': log.data(f'09_clips/{clip}/refs.json') or None,
-                      'direct': log.data(f'09_clips/{clip}/refs_direct.json') or None}
-        proposal = safe(root, f'09_clips/{clip}/refs_direct.json')
+        refs[clip] = {'blender': log.data(f'10_takes/{clip}/refs.json') or None,
+                      'direct': log.data(f'07_clips/{clip}/refs_direct.json') or None}
+        proposal = safe(root, f'07_clips/{clip}/refs_direct.json')
         if refs[clip]['direct'] is None and proposal.is_file():
             refs[clip]['direct'] = dict(parse_json(proposal.read_text(encoding='utf-8')),
                                         proposal=True)

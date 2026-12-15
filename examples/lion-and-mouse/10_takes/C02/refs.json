@@ -5,7 +5,11 @@
   "cut_list_revision": "08_blender/rev/001",
   "master_start": 240,
   "shots": [
-    { "id": "S03", "clip_local_start": 0, "frames": 120 }
+    {
+      "id": "S03",
+      "clip_local_start": 0,
+      "frames": 120
+    }
   ],
   "cut_offsets": [],
   "editorial_frames": 120,
@@ -14,34 +18,34 @@
   "decoded_frames": null,
   "pad_tail_frames": 4,
   "pad_source": "Rendered outgoing action of S03: the lion's breath settles, no new action.",
-  "trim": { "keep_from": 0, "keep_frames": 120, "applied": false },
+  "trim": {
+    "keep_from": 0,
+    "keep_frames": 120,
+    "applied": false
+  },
   "guide_variant": "A",
   "references": [
     {
       "label": "<Video 1>",
-      "file": "09_clips/C02/clip.mp4",
-      "role": "Camera movement, timing and blocking",
+      "file": "08_blender/clips/C02_guide.mp4",
+      "role": "Camera movement, timing and blocking (silent guide)",
       "retention": "fully_preserved",
-      "include_paired_soundtrack": true
-    },
-    {
-      "label": "<Audio 1>",
-      "source": "paired track of <Video 1>",
-      "inspection_copy": "09_clips/C02/clip_audio.wav",
-      "contains": ["L001", "Q003"],
-      "role": "Lip sync for L001 and the paw contact on Q003",
-      "retention": "fully_copy"
+      "include_paired_soundtrack": false
     },
     {
       "label": "<Picture 1>",
-      "file": "09_clips/C02/first_frame.png",
+      "file": "09_first_frames/C02/first_frame.png",
       "role": "First frame of [Shot 1]",
       "retention": "fully_preserved"
     }
   ],
   "inputs": {
-    "first_frame_blender": "09_clips/C02/first_frame_blender.png",
-    "sheets": ["CHR_lion", "CHR_mouse", "SET_forest_clearing"],
+    "first_frame_blender": "08_blender/clips/C02_first_frame_blender.png",
+    "sheets": [
+      "CHR_lion",
+      "CHR_mouse",
+      "SET_forest_clearing"
+    ],
     "continuity_anchor": null
   },
   "checks": {

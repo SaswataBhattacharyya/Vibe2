@@ -11,9 +11,9 @@ from _schema import Refusal, parse_json, validate
 STEPS = {
     '01': ('00_brief', '01_direction'), '02': ('02_screenplay',),
     '03': ('03_shotboard',), '04': ('04_bible',), '05': ('05_storyboard',),
-    '06': ('04_bible', '05_storyboard'), '07': ('07_audio',),
-    '08': ('08_blender',), '09': ('09_clips',), '10': ('09_clips',),
-    '11': ('10_takes',), '12': ('11_edit',),
+    '06': ('04_bible', '05_storyboard'), '07': ('07_clips',),
+    '08': ('08_blender',), '09': ('09_first_frames',), '10': ('10_takes',),
+    '11': ('11_edit',), '12': ('12_audio',),
 }
 POSITIVE = {'approve', 'select'}
 CLIP = r'C[0-9]{2}'
@@ -91,8 +91,7 @@ def working(name, kind='approve'):
     if parts and parts[0] != 'rev' and 'rev' in parts:
         index = parts.index('rev')
         parent = parts[:index]
-        if (parent[0] == '09_clips' and len(parent) == 3 and parent[2] == 'first_frame'
-                or parent[0] == '05_storyboard' and len(parent) == 2
+        if (parent[0] == '05_storyboard' and len(parent) == 2
                 and (parent[1] == 'panels' or re.fullmatch(PANEL, parent[1]))):
             parent = parent[:-1]
         elif parent[0] == '10_takes' and len(parent) == 3 and re.fullmatch(TAKE, parent[2]):

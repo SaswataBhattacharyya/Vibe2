@@ -1,0 +1,123 @@
+{
+  "type": "object",
+  "properties": {
+    "example": {
+      "enum": [
+        true
+      ]
+    },
+    "timing_source": {
+      "enum": [
+        "step 07",
+        "shot board"
+      ]
+    },
+    "fps": {
+      "enum": [
+        24
+      ]
+    },
+    "default_route": {
+      "enum": [
+        "blender",
+        "direct_h3"
+      ]
+    },
+    "clips": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "clip": {
+            "type": "string",
+            "pattern": "^C[0-9]{2}$"
+          },
+          "route": {
+            "enum": [
+              "blender",
+              "direct_h3"
+            ]
+          },
+          "master_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "shots": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^S[0-9]{2}$"
+                },
+                "clip_local_start": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "frames": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "clip_local_start",
+                "frames"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "cut_offsets": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "editorial_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "request_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pad_tail_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clip",
+          "route",
+          "master_start",
+          "shots",
+          "cut_offsets",
+          "editorial_frames",
+          "request_frames",
+          "pad_tail_frames",
+          "seconds"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "timing_source",
+    "fps",
+    "default_route",
+    "clips"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

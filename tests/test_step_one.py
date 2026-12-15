@@ -29,10 +29,10 @@ DECISIONS = (
      '04_bible/location/SET_forest_clearing/prompt.md'),
     ('05', '05_storyboard/P004.prompt.md', '05_storyboard/P005.prompt.md',
      '05_storyboard/P006.prompt.md'),
-    ('07', '07_audio/timing.json'),
+    ('07', '07_clips/timing.json', '07_clips/clip_plan.json'),
     ('08', '08_blender/blender_brief.md', '08_blender/cut_list.json'),
-    ('09', '09_clips/C02/refs.json', '09_clips/C02/first_frame.prompt.md',
-     '09_clips/C02/h3.prompt.txt'),
+    ('09', '09_first_frames/C02/first_frame.prompt.md'),
+    ('10', '10_takes/C02/refs.json', '10_takes/C02/h3.prompt.txt'),
 )
 
 
@@ -81,7 +81,7 @@ class ProductionTest(unittest.TestCase):
         return json.loads(result.stdout)
 
     def approve(self, step, *files, options=OWNER, code=0):
-        item = ('--item', 'C02') if step == '09' else ()
+        item = ('--item', 'C02') if step in ('09', '10') else ()
         return self.cli('approve', '--step', step, *item, '--files', *files, *options, code=code)
 
     def state(self):
@@ -93,7 +93,7 @@ class ProductionTest(unittest.TestCase):
         self.cli('job', '--item', 'C02/T001', '--provider', 'h3-local', '--job-id',
                  'EXAMPLE-0001', '--status', 'finished', '--request',
                  '10_takes/C02/discarded/T001/h3.prompt.txt')
-        self.cli('reject', '--step', '11', '--item', 'C02/T001', '--reason',
+        self.cli('reject', '--step', '10', '--item', 'C02/T001', '--reason',
                  '10_takes/C02/discarded/T001/reason.md', *OWNER)
         path = self.root / 'log' / 'approvals.jsonl'
         before = path.read_bytes()
@@ -103,20 +103,21 @@ class ProductionTest(unittest.TestCase):
         self.assertIn('latest revision 001', error)
         self.assertIn('in codex: yes', error)
         self.assertEqual(path.read_bytes(), before)
-        self.assertEqual(len(before.splitlines()), 9)
+        self.assertEqual(len(before.splitlines()), 10)
 
     def test_twelve_decision_replay_and_movie_log(self):
         self.replay()
         state = self.state()
         self.assertEqual(state['next_step'], '06')
         self.assertTrue(state['example'])
-        for step, *_ in DECISIONS:
+        for step, *_ in DECISIONS[:7]:
             self.assertEqual(state['steps'][step]['status'], 'approved')
         self.assertEqual(state['steps']['06']['status'], 'open')
-        self.assertEqual(state['steps']['10']['status'], 'open')
+        self.assertEqual(state['steps']['09']['status'], 'open')
+        self.assertEqual(state['steps']['10']['items']['C02']['status'], 'approved')
         self.assertEqual(sum(slot['step'] == '06' for slot in state['empty_slots']), 6)
-        self.assertEqual([slot['path'] for slot in state['empty_slots'] if slot['step'] == '10'],
-                         ['09_clips/C02/first_frame.png'])
+        self.assertEqual([slot['path'] for slot in state['empty_slots'] if slot['step'] == '09'],
+                         ['09_first_frames/C02/first_frame.png'])
         self.assertEqual(state['pending_jobs'], [])
         output = (self.root / 'movie_log.html').read_text()
         parser = Page()
@@ -214,18 +215,19 @@ class ProductionTest(unittest.TestCase):
 
     def test_first_frame_and_take_start_at_own_revision_001(self):
         self.replay()
-        first_frame = '09_clips/C02/first_frame.png'
+        first_frame = '09_first_frames/C02/first_frame.png'
         (self.root / first_frame).write_bytes(b'first frame')
-        decision = ('approve', '--step', '10', '--item', 'C02', '--files', first_frame, *OWNER)
+        decision = ('approve', '--step', '09', '--item', 'C02', '--files', first_frame,
+                    '09_first_frames/C02/first_frame.prompt.md', *OWNER)
         result = self.cli(*decision)
-        self.assertEqual(result['revision'], '001')
-        self.assertEqual(result['outputs'][0]['path'], '09_clips/C02/first_frame/rev/001/first_frame.png')
-        self.assertEqual(self.state()['steps']['10']['items']['C02']['status'], 'approved')
+        self.assertEqual(result['revision'], '002')
+        self.assertIn('09_first_frames/C02/rev/002/first_frame.png', [out['path'] for out in result['outputs']])
+        self.assertEqual(self.state()['steps']['09']['status'], 'approved')
         self.assertTrue(self.cli(*decision)['unchanged'])
         take = self.root / '10_takes/C02/T001/rev/001'
         self.assertEqual({path.name for path in take.iterdir()},
                          {'reason.md', 'seed.txt', 'h3.prompt.txt'})
-        self.assertTrue((self.root / '09_clips/C02/rev/001/refs.json').is_file())
+        self.assertTrue((self.root / '10_takes/C02/rev/001/refs.json').is_file())
         page = (self.root / 'movie_log.html').read_text()
         self.assertIn('<td>T001</td><td>discarded</td>', page)
 
@@ -248,17 +250,17 @@ class ProductionTest(unittest.TestCase):
         self.assertFalse((self.root / 'log/jobs.jsonl').exists())
 
     def test_invalid_input_and_pending_jobs(self):
-        source = '09_clips/C02/refs.json'
+        source = '10_takes/C02/refs.json'
         data = json.loads((self.root / source).read_text())
         data['pad_tail_frames'] += 1
         (self.root / source).write_text(json.dumps(data))
-        self.assertIn('padding', self.approve('09', source, code=2))
+        self.assertIn('padding', self.approve('10', source, code=2))
         outside = self.root.parent / 'outside.md'
         outside.write_text('never approve')
         (self.root / '00_brief' / 'linked.md').symlink_to(outside)
         self.assertIn('escaping', self.approve('01', '00_brief/linked.md', code=2))
         command = ('job', '--item', 'C02/T002', '--provider', 'h3-local', '--job-id', '123')
-        request = '09_clips/C02/h3.prompt.txt'
+        request = '10_takes/C02/h3.prompt.txt'
         self.cli(*command, '--status', 'submitted', '--request', request, '--seed', '1234')
         self.assertEqual(self.state()['pending_jobs'][0]['request'], request)
         result = self.cli(*command, '--status', 'finished')
@@ -330,7 +332,7 @@ class SpecTest(unittest.TestCase):
                 self.assertIn('FAIL isolation unavailable', output.getvalue())
 
     def test_dialogue_continues_only_into_the_next_shot(self):
-        path = EXAMPLE / '07_audio/timing.json'
+        path = EXAMPLE / '07_clips/timing.json'
         timing = json.loads(path.read_text())
         schema.validate(timing, 'timing')
         line = next(line for line in timing['lines'] if line['id'] == 'L002')

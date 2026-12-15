@@ -1,17 +1,15 @@
-"""Assemble the film from H3 takes and lay the music under it (step 12).
+"""Stitch the approved H3 takes into the locked cut (step 11).
 
-    edit.py assemble <production> [--take C01=<video>] [--partial] [--out 11_edit/final.mp4]
+    edit.py assemble <production> [--take C01=<video>] [--partial] [--out 11_edit/locked_cut.mp4]
 
-Each clip's take is trimmed to the clip's editorial length (the H3 padding is at the tail), the
-takes are joined in clip order with their own H3 sound, and the music in 11_edit/edit.json is laid
-under them. Without --take, a clip uses its latest take in 10_takes/<CLIP>/approved/.
---partial assembles only the clips that have a take (for a test of a few clips).
+Each clip's take is trimmed to the clip's editorial length (the H3 padding is at the tail) and the
+takes are joined in clip order with their own H3 sound. Without --take, a clip uses the take named
+in 11_edit/edit.json, else its latest take in 10_takes/<CLIP>/approved/. --partial assembles only
+the clips that have a take (for a test of a few clips). Music and other audio post happen on the
+locked cut at step 12 (audio_post.py). Nothing here generates media.
 
-11_edit/edit.json (optional):
-    {"take_gain_db": 0,
-     "music": [{"file": "07_audio/music.wav", "master_start": 96, "master_end": 377,
-                "gain_db": -12, "fade_in_frames": 12, "fade_out_frames": 36}]}
-master_start / master_end are master frames (the shot board's timeline). Nothing here generates media.
+11_edit/edit.json (optional): {"takes": {"C01": "10_takes/C01/approved/T002/take.mp4"},
+                               "take_gain_db": 0, "notes": ["..."]}
 """
 import argparse
 import json
@@ -26,6 +24,8 @@ import clips
 from timing import SAMPLE_RATE, audio_tool
 
 VIDEO = ('.mp4', '.mov', '.webm')
+EDIT = '11_edit/edit.json'
+LOCKED_CUT = '11_edit/locked_cut.mp4'
 
 
 def latest_approved(root, clip):
@@ -52,30 +52,47 @@ def video_size(path):
     return width, height
 
 
-def assemble(root, overrides, partial=False, out='11_edit/final.mp4'):
+def edit_settings(root):
+    path = safe(root, EDIT)
+    settings = parse_json(path.read_text(encoding='utf-8')) if path.is_file() else {}
+    require(isinstance(settings, dict), 'edit.json must be an object')
+    require('music' not in settings, 'music belongs to step 12: move it to 12_audio/audio_post.json')
+    return settings
+
+
+def choose_takes(root, overrides, partial=False):
+    """The take per clip, in clip order, and the clips with no take."""
     plan = clips.plan(root)
-    fps = plan['fps']
-    chosen = []
-    missing = []
+    named = edit_settings(root).get('takes', {})
+    chosen, missing = [], []
     for entry in plan['clips']:
         clip = entry['clip']
         path = overrides.get(clip)
-        path = Path(path).expanduser().resolve() if path else latest_approved(root, clip)
+        if path:
+            path = Path(path).expanduser().resolve()
+        elif clip in named:
+            path = existing(root, named[clip])
+        else:
+            path = latest_approved(root, clip)
         if path is None or not path.is_file():
             missing.append(clip)
             continue
         chosen.append((entry, path))
     require(chosen, 'no takes to assemble')
     require(partial or not missing, f'no take for {", ".join(missing)}; pass --partial to assemble the rest')
-    # Clips must form one run on the master timeline, so music frames map without gaps.
+    # Clips must form one run on the master timeline, so later audio post maps without gaps.
     included = [entry['clip'] for entry, _ in chosen]
     order = [entry['clip'] for entry in plan['clips']]
     first = order.index(included[0])
     require(included == order[first:first + len(included)], 'assembled clips must be consecutive')
+    return plan, chosen, missing
 
-    settings_path = safe(root, '11_edit/edit.json')
-    settings = parse_json(settings_path.read_text(encoding='utf-8')) if settings_path.is_file() else {}
-    require(isinstance(settings, dict), 'edit.json must be an object')
+
+def assemble(root, overrides, partial=False, out=LOCKED_CUT):
+    plan, chosen, missing = choose_takes(root, overrides, partial)
+    fps = plan['fps']
+    included = [entry['clip'] for entry, _ in chosen]
+    settings = edit_settings(root)
     timeline_start = chosen[0][0]['master_start']
     total = sum(entry['editorial_frames'] for entry, _ in chosen)
     width, height = video_size(chosen[0][1])
@@ -102,38 +119,7 @@ def assemble(root, overrides, partial=False, out='11_edit/final.mp4'):
         joins.append(f'[v{index}][a{index}]')
     graph.append(''.join(joins) + f'concat=n={len(chosen)}:v=1:a=1[vcat][acat]')
 
-    mixes = ['[acat]']
-    music = settings.get('music', [])
-    require(isinstance(music, list), 'edit.json music must be a list')
-    inputs = len(chosen)
-    for number, cue in enumerate(music):
-        require(isinstance(cue, dict) and 'file' in cue and 'master_start' in cue, 'music entry needs file and master_start')
-        start = cue['master_start'] - timeline_start
-        end = cue.get('master_end', timeline_start + total - 1) - timeline_start
-        if end < 0 or start >= total:
-            continue  # outside the clips being assembled
-        offset = max(0, -start)
-        start, end = max(0, start), min(end, total - 1)
-        length = (end - start + 1) / fps
-        fade_in = cue.get('fade_in_frames', 0) / fps
-        fade_out = cue.get('fade_out_frames', 0) / fps
-        command.extend(('-i', str(existing(root, cue['file']))))
-        chain = [f'aresample={SAMPLE_RATE}', 'aformat=sample_fmts=fltp:channel_layouts=stereo',
-                 f'atrim=start={offset / fps}:duration={length}', 'asetpts=PTS-STARTPTS',
-                 f'volume={float(cue.get("gain_db", -12))}dB']
-        if fade_in:
-            chain.append(f'afade=t=in:d={fade_in}')
-        if fade_out:
-            chain.append(f'afade=t=out:st={max(0, length - fade_out)}:d={fade_out}')
-        delay = round(start / fps * 1000)
-        chain.append(f'adelay={delay}|{delay}')
-        graph.append(f'[{inputs + number}:a]' + ','.join(chain) + f'[m{number}]')
-        mixes.append(f'[m{number}]')
-    if len(mixes) > 1:
-        graph.append(''.join(mixes) + f'amix=inputs={len(mixes)}:duration=first:normalize=0[aout]')
-        audio = '[aout]'
-    else:
-        audio = '[acat]'
+    audio = '[acat]'
     target = safe(root, out)
     require(target.suffix.lower() == '.mp4' and target.parts[-2:-1] != ('rev',), 'output must be an .mp4')
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -145,7 +131,9 @@ def assemble(root, overrides, partial=False, out='11_edit/final.mp4'):
     decoded = clips.frame_count(target)
     return {'out': target.relative_to(root).as_posix(), 'clips': included, 'missing': missing,
             'frames': decoded, 'expected_frames': total, 'seconds': round(total / fps, 3),
-            'music_cues': len(mixes) - 1}
+            'master_start': timeline_start,
+            'takes': {entry['clip']: (path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path))
+                      for entry, path in chosen}}
 
 
 def main(argv=None):
@@ -155,7 +143,7 @@ def main(argv=None):
     build.add_argument('production', type=Path)
     build.add_argument('--take', action='append', default=[], metavar='CLIP=VIDEO')
     build.add_argument('--partial', action='store_true')
-    build.add_argument('--out', default='11_edit/final.mp4')
+    build.add_argument('--out', default=LOCKED_CUT)
     args = cli.parse_args(argv)
     root = args.production.resolve()
     try:

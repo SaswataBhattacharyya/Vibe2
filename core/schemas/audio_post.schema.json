@@ -1,0 +1,119 @@
+{
+  "type": "object",
+  "properties": {
+    "example": {
+      "enum": [
+        true
+      ]
+    },
+    "locked_cut": {
+      "type": "string",
+      "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "h3_audio": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "master_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "master_end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "action": {
+            "enum": [
+              "keep",
+              "mute",
+              "gain"
+            ]
+          },
+          "gain_db": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "master_start",
+          "master_end",
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "music",
+              "sfx",
+              "ambience",
+              "dialogue"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string",
+            "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "master_start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "master_end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gain_db": {
+            "type": "number"
+          },
+          "fade_in_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fade_out_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duck_under_dialogue": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "file",
+          "master_start"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "duck_db": {
+      "type": "number"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "locked_cut",
+    "h3_audio",
+    "tracks"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

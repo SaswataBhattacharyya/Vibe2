@@ -270,7 +270,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.displa
 
 /* ---------- views ---------- */
 const stepNames = {'01':'Brief','02':'Screenplay','03':'Shot board','04':'Sheets','05':'Storyboard','06':'Fill slots',
-  '07':'Sound','08':'Blender','09':'Clips','10':'First frames','11':'H3 takes','12':'Edit'};
+  '07':'Clips and route','08':'Blender','09':'First frames','10':'H3 takes','11':'Stitch and lock','12':'Audio post'};
 function allDirect() { return clipPlan.length && clipPlan.every(c => D.route.per_clip[c.clip] === 'direct_h3'); }
 
 function overview() {
@@ -282,7 +282,7 @@ function overview() {
   const track = D.steps.map(n => {
     const e = steps[n] || {status: 'not_started'};
     let cls = e.status, label = e.status === 'approved' ? 'approved rev ' + e.revision : e.status.replace('_', ' ');
-    if ((n === '07' || n === '08') && allDirect() && e.status !== 'approved') { cls = 'skipped'; label = 'skipped · direct H3'; }
+    if (n === '08' && allDirect() && e.status !== 'approved') { cls = 'skipped'; label = 'skipped · direct H3'; }
     return `<div class="step ${cls} ${st.next_step === n ? 'next' : ''}"><b>${n}</b>${esc(stepNames[n])}<i>${esc(label)}</i></div>`;
   }).join('');
   const beatsIn = scope ? scope.length : D.beats.length;

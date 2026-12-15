@@ -31,7 +31,7 @@ def direct_refs(**changes):
             {'label': '<Picture 2>', 'kind': 'character',
              'file': '04_bible/character/CHR_mouse/candidates/CHR_mouse_01.png',
              'source': 'CHR_mouse', 'role': 'the mouse', 'why': 'enters after frame 0'}],
-        'prompt_file': '09_clips/C02/h3.prompt.txt', 'sound': 'birds', 'dialogue': []}
+        'prompt_file': '10_takes/C02/h3.prompt.txt', 'sound': 'birds', 'dialogue': []}
     data.update(changes)
     return data
 
@@ -122,21 +122,23 @@ class StudioTest(unittest.TestCase):
 
     def test_direct_refs_are_approved_per_clip(self):
         self.replay()
-        folder = self.root / '09_clips/C02'
+        folder = self.root / '07_clips/C02'
+        folder.mkdir(parents=True, exist_ok=True)
         refs = direct_refs()
         (folder / 'refs_direct.json').write_text(json.dumps(refs))
-        (folder / 'h3.prompt.txt').write_text('subject_definitions: ...')
-        self.approve('09', '09_clips/C02/refs_direct.json', '09_clips/C02/h3.prompt.txt')
+        self.cli('approve', '--step', '07', '--item', 'C02', '--files', '07_clips/C02/refs_direct.json',
+                 *step_one.OWNER)
         build_studio.build(self.root)
         _, data = self.page_data()
         self.assertNotIn('proposal', data['refs']['C02']['direct'])
         (folder / 'refs_direct.json').write_text(json.dumps(direct_refs(request_frames=120)))
-        self.assertIn('request length', self.approve('09', '09_clips/C02/refs_direct.json', code=2))
+        self.assertIn('request length', self.cli('approve', '--step', '07', '--item', 'C02', '--files',
+                                                 '07_clips/C02/refs_direct.json', *step_one.OWNER, code=2))
 
     def test_direct_proposal_is_shown_as_a_proposal(self):
         self.replay()
-        (self.root / '09_clips/C02').mkdir(parents=True, exist_ok=True)
-        (self.root / '09_clips/C02/refs_direct.json').write_text(json.dumps(direct_refs()))
+        (self.root / '07_clips/C02').mkdir(parents=True, exist_ok=True)
+        (self.root / '07_clips/C02/refs_direct.json').write_text(json.dumps(direct_refs()))
         build_studio.build(self.root)
         _, data = self.page_data()
         self.assertTrue(data['refs']['C02']['direct']['proposal'])

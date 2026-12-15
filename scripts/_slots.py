@@ -23,7 +23,7 @@ def inspect_slots(root, active):
     expected = set()
     named_images = set()
     approved_hashes = {(step, working(entry['path'])): entry['sha256']
-                       for (step, _), row in active.items() if step in ('06', '10')
+                       for (step, _), row in active.items() if step in ('06', '09')
                        for entry in row['outputs']}
     for (step, _), row in active.items():
         for entry in row['outputs']:
@@ -40,7 +40,7 @@ def inspect_slots(root, active):
             fallback = 'candidates/' if sheet else name.name.replace('.prompt.md', '.png')
             path = safe(root, name.parent / (match[1] if match else fallback))
             slot = path.relative_to(root).as_posix()
-            destination = '10' if first_frame else '06'
+            destination = '09' if first_frame else '06'
             if not sheet:
                 expected.add((destination, slot))
                 if not path.is_file():

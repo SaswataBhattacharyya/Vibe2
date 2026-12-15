@@ -6,26 +6,32 @@ Every agent, in every host, reads and writes a production the same way. This fil
 
 ```text
 <production>/
+  project.json               name, pinned presets, scene genre mix (spec core/specs/rev6.md §3)
+  settings/pinned/ overrides.json stale.json
   state.json                 rebuilt from the log; never edited by hand
   log/approvals.jsonl        one line per owner decision (see approvals.md)
   log/jobs.jsonl             provider jobs: submitted, running, finished, failed
+  log/changes.jsonl          every write by the Studio or an agent (rev6 §4)
+  log/route.jsonl            one line per route change
+  feedback/signals.jsonl  feedback/proposals/
+  prompts/index.json  prompts/history/  prompts/base/
   movie_log.html             static, rebuilt after each approval
   studio.html                Vibe2 Studio reader, rebuilt with the log (scripts/studio.py serves it)
-  route.json                 how each clip is made after the storyboard: blender | direct_h3 (scripts/route.py)
-  log/route.jsonl            one line per route change
   00_brief/brief.md
   01_direction/direction.json
   02_screenplay/screenplay.md
   03_shotboard/shotboard.json, shotboard.md
   04_bible/<character|prop|location>/<SHEET_ID>/prompt.md, candidates/, selected.json
   05_storyboard/<PANEL_ID>.prompt.md, <PANEL_ID>.png
-  07_audio/dialogue/ sfx/ ambience/ music/ radio_play.wav, timing.json
-  08_blender/blender_brief.md, master.blend, rough_cut.mp4, cut_list.json
-  09_clips/<CLIP_ID>/clip.mp4, clip_audio.wav, first_frame_blender.png,
-                     first_frame.prompt.md, first_frame.png, h3.prompt.txt, refs.json
-                     (direct-H3 clips: refs_direct.json, h3.prompt.txt)
-  10_takes/<CLIP_ID>/approved/<TAKE_ID>/  discarded/<TAKE_ID>/
-  11_edit/
+  07_clips/timing.json, clip_plan.json, sound_plan.md, placement.json, route.json
+           <CLIP_ID>/refs_direct.json            (direct-H3 clips)
+  08_blender/blender_brief.md, master.blend, animatic.mp4, animatic_color.mp4, cut_list.json,
+             clips/<CLIP_ID>_guide.mp4, <CLIP_ID>_guide_color.mp4, <CLIP_ID>_first_frame_blender.png
+  09_first_frames/<CLIP_ID>/source.png, first_frame.src.md, first_frame.prompt.md (+ .trace.json), first_frame.png
+  10_takes/<CLIP_ID>/refs.json (Blender clips), h3.src.md, h3.prompt.txt (+ .trace.json),
+           review/<TAKE_ID>/  approved/<TAKE_ID>/  discarded/<TAKE_ID>/
+  11_edit/edit.json, locked_cut.mp4, cue_sheet.json
+  12_audio/dialogue/ sfx/ ambience/ music/  audio_post.json, mix.wav, final.mp4
   <step folder>/rev/<NNN>/   frozen copy of each approved revision of that step
 ```
 
@@ -41,12 +47,14 @@ There is no `06_*` folder. Step 6 fills the image slots inside `04_bible/` and `
 | 04 | Character and world build | `04_bible/` |
 | 05 | Storyboard | `05_storyboard/` |
 | 06 | Fill the slots | `04_bible/*/selected.json`, `05_storyboard/*.png` |
-| 07 | Sound first | `07_audio/` |
-| 08 | Blender animation | `08_blender/` |
-| 09 | Group into clips | `09_clips/<CLIP_ID>/` |
-| 10 | First frames | `09_clips/<CLIP_ID>/first_frame.png` |
-| 11 | H3 takes | `10_takes/<CLIP_ID>/` |
-| 12 | Edit and stitch | `11_edit/` |
+| 07 | Clips and route | `07_clips/` |
+| 08 | Blender guide (Blender-route clips) | `08_blender/` |
+| 09 | First frames | `09_first_frames/<CLIP_ID>/` |
+| 10 | H3 takes | `10_takes/<CLIP_ID>/` |
+| 11 | Stitch and lock | `11_edit/` |
+| 12 | Audio post | `12_audio/` |
+
+Video first (plan revision 6): H3 makes each take's dialogue and effects; nothing is recorded before it. Productions started before revision 6 may still have `route.json` at the root and `09_clips/`; `scripts/migrate_rev6.py` moves them.
 
 ## 2. Stable IDs
 
@@ -76,8 +84,9 @@ Shot IDs are numbered in edit order when the shot board is first approved. A sho
 - **Working files** live in the step folder and can be edited freely until approved.
 - **Approved revisions** are frozen by the approval script into the revision directory for that step and item, with three-digit numbers starting at `001`. A frozen revision is never edited.
 - Most steps use `<folder>/rev/<NNN>/`. Step 06 stores sheet selections in their sheet folder’s revision directory and panel images in `05_storyboard/<PANEL_ID>/rev/<NNN>/` (`05_storyboard/panels/rev/<NNN>/` for a panel batch).
-- Step 09 uses `09_clips/<CLIP_ID>/rev/<NNN>/`. Step 10 uses its own `09_clips/<CLIP_ID>/first_frame/rev/<NNN>/`.
-- Step 11 freezes an individual take, approved or rejected, in `10_takes/<CLIP_ID>/<TAKE_ID>/rev/<NNN>/`. Working takes stay under `approved/` or `discarded/`. A clip-level approval uses `10_takes/<CLIP_ID>/rev/<NNN>/`.
+- Step 07 per-clip approvals (direct clips) use `07_clips/<CLIP_ID>/rev/<NNN>/`; the step-level approval uses `07_clips/rev/<NNN>/`.
+- Step 09 uses `09_first_frames/<CLIP_ID>/rev/<NNN>/`.
+- Step 10 freezes the clip record (`refs.json`, prompt) in `10_takes/<CLIP_ID>/rev/<NNN>/` and each take, approved or rejected, in `10_takes/<CLIP_ID>/<TAKE_ID>/rev/<NNN>/`. Working takes stay under `review/`, `approved/` or `discarded/`.
 - **Later steps read approved revisions only**, by their `rev/<NNN>/` path, never a working file.
 - `state.json` names the latest approved revision of every step.
 

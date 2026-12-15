@@ -7,7 +7,7 @@ from pathlib import Path
 SCHEMAS = Path(__file__).resolve().parents[1] / 'core' / 'schemas'
 FILE_SCHEMAS = {name + '.json': name for name in
                 ('direction', 'shotboard', 'timing', 'cut_list', 'refs', 'refs_direct',
-                 'selected')}
+                 'selected', 'clip_plan', 'cue_sheet', 'audio_post', 'edit')}
 TYPES = {'object': dict, 'array': list, 'string': str, 'integer': int,
          'number': (int, float), 'boolean': bool, 'null': type(None)}
 
@@ -299,8 +299,8 @@ def refs_direct(data):
             'refs_direct: the first frame must be <Picture 1>')
     for entry in data['references']:
         if entry['kind'] == 'first_frame':
-            require(entry['file'].startswith(('05_storyboard/', f"09_clips/{data['clip']}/")),
-                    'refs_direct: a first frame comes from a storyboard panel or this clip folder')
+            require(entry['file'].startswith(('05_storyboard/', f"09_first_frames/{data['clip']}/")),
+                    'refs_direct: a first frame comes from a storyboard panel or this clip\'s step-09 first frame')
         else:
             require(entry['file'].startswith('04_bible/') and not entry['source'].startswith('P'),
                     'refs_direct: character, location and prop pictures come from selected sheets')

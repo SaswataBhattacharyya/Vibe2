@@ -423,19 +423,20 @@ class StepThreeTest(unittest.TestCase):
         for decision in step_one.DECISIONS:
             self.approve(*decision)
         panel = '05_storyboard/P004.png'
-        first_frame = '09_clips/C02/first_frame.png'
+        first_frame = '09_first_frames/C02/first_frame.png'
         for path in (panel, first_frame):
             (self.root / path).write_bytes(b'approved image')
         self.cli('approve', '--step', '06', '--item', 'P004', '--files', panel, *step_one.OWNER)
-        self.cli('approve', '--step', '10', '--item', 'C02', '--files', first_frame, *step_one.OWNER)
+        self.cli('approve', '--step', '09', '--item', 'C02', '--files', first_frame,
+                 '09_first_frames/C02/first_frame.prompt.md', *step_one.OWNER)
         report = self.run_script('check_slots', self.root, '--json', code=3)
         self.assertEqual(report['06']['changed'], [])
-        self.assertNotIn('10', report)
+        self.assertNotIn('09', report)
         for path in (panel, first_frame):
             (self.root / path).write_bytes(b'replacement image')
         report = self.run_script('check_slots', self.root, '--json', code=3)
         self.assertEqual(report['06']['changed'], [panel])
-        self.assertEqual(report['10']['changed'], [first_frame])
+        self.assertEqual(report['09']['changed'], [first_frame])
 
     def test_read_only_scripts_do_not_create_bytecode_in_fresh_checkout(self):
         copy = self.root.parent / 'clean-vibe2'

@@ -13,7 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 import _schema  # noqa: E402
+import audio_post  # noqa: E402
 import clips  # noqa: E402
+import cue_sheet  # noqa: E402
 import edit  # noqa: E402
 import route  # noqa: E402
 import takes  # noqa: E402
@@ -76,30 +78,70 @@ class ClipsEditTest(unittest.TestCase):
             takes.decide(self.root, 'C02', taken[-1], 'discard')
         moved = takes.decide(self.root, 'C02', taken[-1], 'discard', 'too short')
         self.assertEqual(moved['now'], 'discarded')
-        self.assertIn('reject --step 11', moved['record_with'])
+        self.assertIn('reject --step 10', moved['record_with'])
         approved = takes.decide(self.root, 'C02', taken[-2], 'approve')
         self.assertTrue((self.root / f'10_takes/C02/approved/{taken[-2]}/take.mp4').is_file())
         self.assertIn(f'--item C02/{taken[-2]}', approved['record_with'])
 
-    def test_edit_trims_to_editorial_length_and_lays_music(self):
+    def test_plan_is_written_and_validated(self):
+        data = clips.write_plan(self.root)
+        self.assertTrue((self.root / clips.CLIP_PLAN).is_file())
+        self.assertEqual(data['default_route'], 'blender')
+        _schema.validate(json.loads((self.root / clips.CLIP_PLAN).read_text()), 'clip_plan')
+
+    def test_blender_guide_check_and_clip_record(self):
+        entry = self.plan['C02']
+        video(self.root / '08_blender/clips/C02_guide.mp4', entry['request_frames'], sound=False)
+        self.assertNotIn('problem', clips.check_guide(self.root, 'C02'))
+        video(self.root / '08_blender/clips/C02_guide.mp4', entry['request_frames'] - 1, sound=False)
+        self.assertIn('problem', clips.check_guide(self.root, 'C02'))
+        refs = clips.draft_refs(self.root, 'C02')
+        self.assertEqual(refs['cut_list_revision'], '08_blender/rev/001')
+        self.assertEqual([ref['label'] for ref in refs['references']], ['<Video 1>', '<Picture 1>'])
+        self.assertTrue((self.root / '10_takes/C02/refs.json').is_file())
+        route.set_route(self.root, 'direct_h3', clip='C02', owner_note='test', host='other', model='t')
+        with self.assertRaises(_schema.Refusal):
+            clips.draft_refs(self.root, 'C02')
+
+    def test_locked_cut_cue_sheet_and_audio_post(self):
         files = {clip: video(self.root.parent / f'{clip}.mp4', entry['request_frames'], sound=clip != 'C02')
                  for clip, entry in self.plan.items()}
-        music = self.root / '11_edit/music.wav'
-        music.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=110:d=30', '-ar', '48000',
-                        str(music)], check=True)
-        (self.root / '11_edit/edit.json').write_text(json.dumps(
-            {'music': [{'file': '11_edit/music.wav', 'master_start': 10, 'gain_db': -10, 'fade_out_frames': 12}]}))
         result = edit.assemble(self.root, {clip: str(path) for clip, path in files.items()})
         expected = sum(entry['editorial_frames'] for entry in self.plan.values())
         self.assertEqual((result['frames'], result['expected_frames']), (expected, expected))
-        self.assertEqual(result['music_cues'], 1)
+        self.assertEqual(result['out'], '11_edit/locked_cut.mp4')
         with self.assertRaises(_schema.Refusal):
             edit.assemble(self.root, {'C02': str(files['C02'])})
         partial = edit.assemble(self.root, {'C02': str(files['C02'])}, partial=True, out='11_edit/c02.mp4')
         self.assertEqual(partial['frames'], self.plan['C02']['editorial_frames'])
         with self.assertRaises(_schema.Refusal):
             edit.assemble(self.root, {'C01': str(files['C01']), 'C03': str(files['C03'])}, partial=True)
+
+        takes_given = {clip: str(path) for clip, path in files.items()}
+        sheet = cue_sheet.export(self.root, takes_given)
+        self.assertNotIn('problem', sheet)
+        self.assertEqual(sheet['total_frames'], expected)
+        events = {(event['kind'], event['id']): event for event in sheet['events']}
+        self.assertEqual(events[('sfx', 'Q003')]['master_start'], 284)
+        self.assertEqual(events[('line', 'L001')]['master_start'], 303)
+        self.assertEqual(events[('cut', 'S03')]['master_start'], 240)
+
+        music = self.root / '12_audio/music/M01.wav'
+        music.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=110:d=30', '-ar', '48000',
+                        str(music)], check=True)
+        (self.root / '12_audio/audio_post.json').write_text(json.dumps({
+            'locked_cut': '11_edit/locked_cut.mp4',
+            'h3_audio': [{'master_start': 280, 'master_end': 290, 'action': 'mute', 'reason': 'replace thump'}],
+            'tracks': [{'kind': 'music', 'file': '12_audio/music/M01.wav', 'master_start': 0, 'master_end': 252,
+                        'fade_out_frames': 24}]}))
+        final = audio_post.mix(self.root)
+        self.assertNotIn('problem', final)
+        self.assertEqual((final['frames'], final['tracks'], final['ducked_lines']), (expected, 1, 2))
+        self.assertTrue((self.root / '12_audio/mix.wav').is_file())
+        (self.root / '11_edit/edit.json').write_text(json.dumps({'music': []}))
+        with self.assertRaises(_schema.Refusal):
+            edit.assemble(self.root, takes_given)
 
 
 if __name__ == '__main__':

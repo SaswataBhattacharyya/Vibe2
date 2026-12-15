@@ -56,8 +56,10 @@ def is_example(root):
 
 
 def scope(step, item):
-    if step in ('09', '10', '11'):
-        require(item is not None and re.fullmatch(CLIP + (f'(?:/{TAKE})?' if step == '11' else ''),
+    if step == '07':
+        require(item is None or re.fullmatch(CLIP, item), 'step 07: invalid item')
+    elif step in ('09', '10'):
+        require(item is not None and re.fullmatch(CLIP + (f'(?:/{TAKE})?' if step == '10' else ''),
                                                    item), f'step {step}: invalid or missing item')
     elif step == '06':
         require(item is None or re.fullmatch(f'(?:{PANEL}|{SHEET})', item), 'step 06: invalid item')
@@ -70,7 +72,7 @@ def freeze_file(step, item, kind, name, body):
     require(path.parts[0] in STEPS[step] and len(path.parts) > 1 and 'rev' not in path.parts,
             f'{name} is outside step {step} working files')
     parent = source = PurePosixPath(path.parts[0])
-    if step in ('09', '10', '11'):
+    if step in ('09', '10') or step == '07' and item:
         clip, _, take = item.partition('/')
         require(len(path.parts) >= 3 and path.parts[1] == clip, f'{name} is outside {clip}')
         parent = source = parent / clip
@@ -80,9 +82,6 @@ def freeze_file(step, item, kind, name, body):
                     and path.parts[3] == take, f'{name} is outside {item}')
             source = PurePosixPath(*path.parts[:4])
             parent /= take
-    if step == '10':
-        require(path == source / 'first_frame.png', 'step 10 only approves first_frame.png')
-        parent /= 'first_frame'
     if step == '06':
         if path.parts[0] == '04_bible':
             require(len(path.parts) >= 4 and path.parts[2] == item and
@@ -156,7 +155,7 @@ def rebuild(root, rows, jobs):
     slots = [{'step': step, 'path': path}
              for step, issues in report.items() for path in issues['empty']]
     approved_slots = {(step, working(file['path'])) for (step, _), row in active.items()
-                      if step in ('06', '10') for file in row['outputs']}
+                      if step in ('06', '09') for file in row['outputs']}
     incomplete = {step for step, _ in expected_slots - approved_slots}
     steps = {step: {'status': 'not_started', 'revision': None} for step in STEPS}
     stale = []
@@ -189,15 +188,15 @@ def rebuild(root, rows, jobs):
                     detailed = {shot['id'] for shot in board['shots'] if not shot.get('outline_only')}
                     expected_clips.update(clip['clip'] for clip in board['clip_plan']
                                           if detailed.intersection(clip['shots']))
-    approved_clips = {item for step, item in active if step == '09'}
+
     for step, value in steps.items():
         items = value.get('items', {})
         statuses = {entry['status'] for entry in items.values()}
         revisions = [entry['revision'] for entry in items.values() if entry['revision']]
         if revisions:
             value['revision'] = max(filter(None, [value['revision'], *revisions]))
-        expected = expected_clips if step == '09' else approved_clips if step == '10' else set()
-        covered = set(items) if step != '11' else {item.partition('/')[0] for item in items}
+        expected = expected_clips if step == '10' else set()
+        covered = {item.partition('/')[0] for item in items}
         if 'stale' in statuses or value['status'] == 'stale':
             value['status'] = 'stale'
         elif 'open' in statuses or step in incomplete or (
@@ -271,8 +270,8 @@ def select(root, args, moment, example):
 
 
 def reject(root, args):
-    require(args.step == '11' and re.fullmatch(f'{CLIP}/{TAKE}', args.item),
-            'reject requires step 11 and a clip/take item')
+    require(args.step == '10' and re.fullmatch(f'{CLIP}/{TAKE}', args.item),
+            'reject requires step 10 and a clip/take item')
     clip, take = args.item.split('/')
     folder = PurePosixPath('10_takes', clip, 'discarded', take)
     require(PurePosixPath(args.reason) == folder / 'reason.md', 'invalid discarded reason path')
@@ -344,7 +343,7 @@ def decision(root, args, rows, jobs, expected):
                     validate_shotboard(root, rows, data)
                 example |= data.get('example') is True
             entries[relative] = body
-        required = {'07': TIMING, '08': CUT_LIST}.get(args.step)
+        required = {'07': TIMING, '08': CUT_LIST}.get(args.step) if args.item is None else None
         if required:
             require(required in entries, f'step {args.step} approval requires {required}')
     elif args.command == 'select':

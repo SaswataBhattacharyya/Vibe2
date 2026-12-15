@@ -1,0 +1,73 @@
+{
+  "example": true,
+  "timing_source": "step 07",
+  "fps": 24,
+  "default_route": "blender",
+  "clips": [
+    {
+      "clip": "C01",
+      "route": "blender",
+      "master_start": 0,
+      "shots": [
+        {
+          "id": "S01",
+          "clip_local_start": 0,
+          "frames": 120
+        },
+        {
+          "id": "S02",
+          "clip_local_start": 120,
+          "frames": 120
+        }
+      ],
+      "cut_offsets": [
+        120
+      ],
+      "editorial_frames": 240,
+      "request_frames": 243,
+      "pad_tail_frames": 3,
+      "seconds": 10.125
+    },
+    {
+      "clip": "C02",
+      "route": "blender",
+      "master_start": 240,
+      "shots": [
+        {
+          "id": "S03",
+          "clip_local_start": 0,
+          "frames": 120
+        }
+      ],
+      "cut_offsets": [],
+      "editorial_frames": 120,
+      "request_frames": 124,
+      "pad_tail_frames": 4,
+      "seconds": 5.167
+    },
+    {
+      "clip": "C03",
+      "route": "blender",
+      "master_start": 360,
+      "shots": [
+        {
+          "id": "S04",
+          "clip_local_start": 0,
+          "frames": 48
+        },
+        {
+          "id": "S05",
+          "clip_local_start": 48,
+          "frames": 96
+        }
+      ],
+      "cut_offsets": [
+        48
+      ],
+      "editorial_frames": 144,
+      "request_frames": 158,
+      "pad_tail_frames": 14,
+      "seconds": 6.583
+    }
+  ]
+}

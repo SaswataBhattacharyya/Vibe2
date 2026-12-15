@@ -45,7 +45,7 @@
       "master_start": 303,
       "master_end": 345,
       "shot": "S03",
-      "file": "07_audio/dialogue/L001.wav"
+      "source": "h3"
     },
     {
       "id": "L002",
@@ -56,9 +56,9 @@
       "master_start": 384,
       "master_end": 444,
       "shot": "S04",
-      "file": "07_audio/dialogue/L002.wav",
       "continues_into": "S05",
-      "edit_note": "L-cut: starts on the mouse in S04, carries over the cut onto the lion in S05, then 59 frames of silence while he considers."
+      "edit_note": "L-cut: starts on the mouse in S04, carries over the cut onto the lion in S05, then 59 frames of silence while he considers.",
+      "source": "h3"
     }
   ],
   "cues": [
@@ -69,7 +69,7 @@
       "master_start": 0,
       "master_end": 503,
       "sync": "soft",
-      "file": "07_audio/ambience/Q001.wav"
+      "source": "h3"
     },
     {
       "id": "Q002",
@@ -78,7 +78,7 @@
       "master_start": 0,
       "master_end": 252,
       "sync": "soft",
-      "file": "07_audio/music/Q002.wav"
+      "source": "edit"
     },
     {
       "id": "Q003",
@@ -87,7 +87,7 @@
       "master_frame": 284,
       "shot": "S03",
       "sync": "hard",
-      "file": "07_audio/sfx/Q003.wav"
+      "source": "h3"
     }
   ]
 }

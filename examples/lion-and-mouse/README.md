@@ -16,16 +16,16 @@ Everything here is example data. No image, audio, Blender or video file exists y
 | 3 Shot board | `03_shotboard/shotboard.json`, `shotboard.md` | shot `S03`; lines `L001`; cues `Q001–Q003`; panels `P004–P006`; clip `C02` |
 | 4 Bible | `04_bible/character/CHR_lion/`, `CHR_mouse/`, `location/SET_forest_clearing/` | sheet IDs cited by the panels and the first frame |
 | 5 Storyboard | `05_storyboard/P004–P006.prompt.md` | shot `S03` frames 0, 44, 80 |
-| 7 Sound | `07_audio/timing.json` | `S03` master 240–359; `L001` 303–345; `Q003` on 284 |
+| 7 Clips and route | `07_clips/timing.json`, `clip_plan.json` | `S03` master 240–359; `L001` 303–345; `Q003` on 284; clip `C02` 120 → 124 frames |
 | 8 Blender | `08_blender/blender_brief.md`, `cut_list.json` | camera `CAM_S03`; 4 tail frames |
-| 9 Clip | `09_clips/C02/refs.json`, `first_frame.prompt.md`, `h3.prompt.txt` | 120 editorial, 124 request and reference frames |
-| 11 Takes | `10_takes/C02/discarded/T001/` | a rejected take with its reason, prompt and seed |
+| 9 First frame | `09_first_frames/C02/first_frame.prompt.md` | its slot `first_frame.png` stays empty |
+| 10 Takes | `10_takes/C02/refs.json`, `h3.prompt.txt`, `discarded/T001/` | 120 editorial, 124 request and reference frames; a rejected take with its reason, prompt and seed |
 
-Step 6 has no folder of its own; it fills the slots in steps 4 and 5. Steps 10 and 12 have no example files yet.
+Step 6 has no folder of its own; it fills the slots in steps 4 and 5. Steps 11 and 12 have no example files yet.
 
 ## Files sent verbatim to a tool
 
-`09_clips/C02/h3.prompt.txt` and the copy in `10_takes/C02/discarded/T001/` carry no example banner, because their whole text would be sent to H3. They are example data like everything in this folder. The section syntax is confirmed against the extracted H3 reference grammar at build step 5.
+`10_takes/C02/h3.prompt.txt` and the copy in `10_takes/C02/discarded/T001/` carry no example banner, because their whole text would be sent to H3. They are example data like everything in this folder. The section syntax is confirmed against the extracted H3 reference grammar at build step 5.
 
 ## Frame arithmetic (24 fps)
 
@@ -46,12 +46,13 @@ There is deliberately no `state.json`, `log/` or `rev/` here: they are never han
 3. `approve --step 03` → `03_shotboard/shotboard.json`, `shotboard.md`
 4. `approve --step 04` → the three `prompt.md` files (no selection yet)
 5. `approve --step 05` → `05_storyboard/P004–P006.prompt.md`
-6. `approve --step 07` → `07_audio/timing.json`
+6. `approve --step 07` → `07_clips/timing.json`, `clip_plan.json`
 7. `approve --step 08` → `08_blender/blender_brief.md`, `cut_list.json`
-8. `approve --step 09 --item C02` → `09_clips/C02/refs.json`, `first_frame.prompt.md`, `h3.prompt.txt`
-9. `job --item C02/T001 --provider h3-local --job-id EXAMPLE-0001 --status finished --request 10_takes/C02/discarded/T001/h3.prompt.txt`
-10. `reject --step 11 --item C02/T001 --reason 10_takes/C02/discarded/T001/reason.md`
-11. Repeat decision 4 unchanged → must add nothing (idempotence).
-12. Approve step 03 again with `--expect-prior 000` → must be refused, naming revision 001 as the latest.
+8. `approve --step 09 --item C02` → `09_first_frames/C02/first_frame.prompt.md`
+9. `approve --step 10 --item C02` → `10_takes/C02/refs.json`, `h3.prompt.txt`
+10. `job --item C02/T001 --provider h3-local --job-id EXAMPLE-0001 --status finished --request 10_takes/C02/discarded/T001/h3.prompt.txt`
+11. `reject --step 10 --item C02/T001 --reason 10_takes/C02/discarded/T001/reason.md`
+12. Repeat decision 4 unchanged → must add nothing (idempotence).
+13. Approve step 03 again with `--expect-prior 000` → must be refused, naming revision 001 as the latest.
 
-Expected: `state.json` shows steps 01–05 and 07–09 approved, step 06 open with six empty slots (three sheets, three panels), the C02 first-frame slot listed under step 10, no pending job, and `movie_log.html` shows S03 with its panels' prompts, timing, clip record and the discarded take.
+Expected: `state.json` shows steps 01–05, 07 and 08 approved, step 06 open with six empty slots (three sheets, three panels), step 09 open with the C02 first-frame slot, step 10's clip record C02 approved, no pending job, and `movie_log.html` shows S03 with its panels' prompts, timing, clip record and the discarded take.

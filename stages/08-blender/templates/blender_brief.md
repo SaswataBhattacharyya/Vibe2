@@ -1,9 +1,9 @@
 # Blender brief · {Title}
 
-**Builds against:** `07_audio/rev/{NNN}/timing.json` · `03_shotboard/rev/{NNN}/shotboard.json` · `05_storyboard/rev/{NNN}/` · selected sheets in `04_bible/`
+**Builds against:** `07_clips/rev/{NNN}/timing.json` · `03_shotboard/rev/{NNN}/shotboard.json` · `05_storyboard/rev/{NNN}/` · selected sheets in `04_bible/`
 **Render:** 24 fps, {16:9}, {resolution} (the H3 output's). Overlays, gizmos and text hidden.
 **Versions:** gray (all proxies neutral gray) and color-coded ({character} {color}, …; set neutral).
-**Sound:** none in Blender (H3 makes it). Markers at the master frame of every line and hard cue, named by ID, from `07_audio/rev/{NNN}/timing.json`.
+**Sound:** none in Blender (H3 makes it). Markers at the master frame of every line and hard cue, named by ID, from `07_clips/rev/{NNN}/timing.json`.
 
 ## Scene scale and fixed landmarks
 

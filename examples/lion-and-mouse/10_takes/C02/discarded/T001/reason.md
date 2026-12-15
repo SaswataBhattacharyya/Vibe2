@@ -8,12 +8,12 @@
 | **Seed** | see `seed.txt` |
 | **Prompt** | `h3.prompt.txt` in this folder (exact copy of what was sent) |
 | **Provider job** | recorded in `log/jobs.jsonl` |
-| **Reviewed** | with the approved master audio, at normal speed |
+| **Reviewed** | with its own H3 sound, at normal speed |
 | **Decision** | Discarded by the owner |
 
 ## Why
 
-1. **Paw contact is 7 frames late.** The paw lands on clip-local frame 51; the thump in the approved audio is on 44. Outside the 2-frame tolerance.
+1. **Paw contact is 7 frames late.** The paw lands on clip-local frame 51; the guide's contact frame and the planned thump are on 44 (H3 put its thump on 51, with the paw). Outside the 2-frame tolerance.
 2. **The mouse grows.** Between frames 30 and 60 the mouse gets about 20 % larger relative to the paw.
 3. Camera move and the eye opening follow the guide correctly; the lion's identity holds.
 

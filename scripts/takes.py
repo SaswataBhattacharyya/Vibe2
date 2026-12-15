@@ -1,4 +1,4 @@
-"""File H3 takes for review and move them to approved or discarded (step 11).
+"""File H3 takes for review and move them to approved or discarded (step 10).
 
     takes.py file <production> --clip C01 --video <path> [--seed N] [--job-id ID]
         copies the video into 10_takes/C01/review/T###/take.mp4 with the clip's prompt, seed and
@@ -7,7 +7,7 @@
         moves the take to 10_takes/C01/approved/T001/ or discarded/T001/ (reason.md written)
     takes.py list <production>
 
-The owner's decision is still recorded with approve.py (approve --step 11 --item C01/T001, or
+The owner's decision is still recorded with approve.py (approve --step 10 --item C01/T001, or
 reject with --reason). This tool only files media; it generates nothing.
 """
 import argparse
@@ -47,7 +47,7 @@ def file_take(root, clip, video, seed=None, job_id=None):
     folder = safe(root, f'10_takes/{clip}/review/{take}')
     folder.mkdir(parents=True)
     shutil.copyfile(source, folder / 'take.mp4')
-    prompt = safe(root, f'09_clips/{clip}/h3.prompt.txt')
+    prompt = safe(root, f'10_takes/{clip}/h3.prompt.txt')
     (folder / 'h3.prompt.txt').write_bytes(prompt.read_bytes() if prompt.is_file() else b'')
     (folder / 'seed.txt').write_text(f'{seed if seed is not None else "unknown"}\n', encoding='utf-8')
     decoded = clips.frame_count(folder / 'take.mp4')
@@ -80,10 +80,10 @@ def decide(root, clip, take, decision, reason=None):
     relative = target.relative_to(root).as_posix()
     files = sorted(path.relative_to(root).as_posix() for path in target.iterdir() if path.is_file())
     if target_state == 'approved':
-        record = (f'approve.py <production> approve --step 11 --item {clip}/{take} --files '
+        record = (f'approve.py <production> approve --step 10 --item {clip}/{take} --files '
                   + ' '.join(files))
     else:
-        record = (f'approve.py <production> reject --step 11 --item {clip}/{take} '
+        record = (f'approve.py <production> reject --step 10 --item {clip}/{take} '
                   f'--reason {relative}/reason.md')
     return {'take': f'{clip}/{take}', 'now': target_state, 'files': files, 'record_with': record}
 

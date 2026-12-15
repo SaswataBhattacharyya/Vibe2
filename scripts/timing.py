@@ -21,9 +21,9 @@ from _schema import Refusal, legacy_example_board, parse_json, require, validate
 DIRECTION = '01_direction/direction.json'
 SCREENPLAY = '02_screenplay/screenplay.md'
 BOARD = '03_shotboard/shotboard.json'
-TIMING = '07_audio/timing.json'
+TIMING = '07_clips/timing.json'
 CUT_LIST = '08_blender/cut_list.json'
-RADIO_PLAY = '07_audio/radio_play.wav'
+RADIO_PLAY = '07_clips/scratch/radio_play.wav'
 EXAMPLE = Path(__file__).resolve().parents[1] / 'examples' / 'lion-and-mouse'
 SAMPLE_RATE = 48000
 STEM_DIRS = ('dialogue', 'sfx', 'ambience', 'music')
@@ -119,7 +119,7 @@ def measured_frames(probe, path, fps):
 def chosen_stems(root, lines, cues, issues):
     stems = {}
     for kind in STEM_DIRS:
-        folder = safe(root, f'07_audio/{kind}')
+        folder = safe(root, f'07_clips/scratch/{kind}')
         valid_ids = lines if kind == 'dialogue' else cues
         for path in sorted(folder.glob('*.wav')):
             stem_id = path.stem
@@ -230,7 +230,7 @@ def draft(root, active):
     screenplay_path, _ = approved_source(root, active, '02', SCREENPLAY)
     board = read_json(board_path)
     dialogue = read_dialogue(screenplay_path)
-    placement_path = safe(root, '07_audio/placement.json')
+    placement_path = safe(root, '07_clips/placement.json')
     placement = read_json(placement_path) if placement_path.is_file() else {}
     require(isinstance(placement, dict) and all(isinstance(row, dict) for row in placement.values()),
             'placement.json must map line, cue and shot IDs to objects')

@@ -69,11 +69,11 @@ class StepFourTest(unittest.TestCase):
         write_json(path, board)
         for decision in step_one.DECISIONS[:3]:
             self.approve(*decision)
-        samples_wav(self.root / '07_audio/dialogue/L001.wav', 10 * 2000 + 1)
-        samples_wav(self.root / '07_audio/dialogue/L002.wav', 14 * 2000)
-        samples_wav(self.root / '07_audio/sfx/Q001.wav', 2 * 2000)
-        samples_wav(self.root / '07_audio/music/Q002.wav', 120 * 2000, tone=True)
-        self.placement = self.root / '07_audio/placement.json'
+        samples_wav(self.root / '07_clips/scratch/dialogue/L001.wav', 10 * 2000 + 1)
+        samples_wav(self.root / '07_clips/scratch/dialogue/L002.wav', 14 * 2000)
+        samples_wav(self.root / '07_clips/scratch/sfx/Q001.wav', 2 * 2000)
+        samples_wav(self.root / '07_clips/scratch/music/Q002.wav', 120 * 2000, tone=True)
+        self.placement = self.root / '07_clips/placement.json'
         self.tools = {'path': shutil.which('ffmpeg'), 'ffprobe': shutil.which('ffprobe')}
         if not all(self.tools.values()):
             self.skipTest('ffmpeg and ffprobe are needed for the audio fixture')
@@ -129,21 +129,21 @@ class StepFourTest(unittest.TestCase):
                 before = (self.root / timing.TIMING).read_bytes()
                 self.check(code=expected)
                 self.assertEqual((self.root / timing.TIMING).read_bytes(), before)
-                stem = '07_audio/dialogue/L001.wav'
+                stem = '07_clips/scratch/dialogue/L001.wav'
                 if expected:
                     error = self.approve('07', timing.TIMING, stem, code=2)
                     self.assertIn('within one frame', error)
-                    self.assertFalse((self.root / '07_audio/rev').exists())
+                    self.assertFalse((self.root / '07_clips/rev').exists())
                 else:
                     self.approve('07', timing.TIMING, stem)
-                    self.assertEqual((self.root / '07_audio/rev/001/dialogue/L001.wav').read_bytes(),
+                    self.assertEqual((self.root / '07_clips/rev/001/scratch/dialogue/L001.wav').read_bytes(),
                                      (self.root / stem).read_bytes())
 
     def test_draft_reports_moved_cut_and_missing_or_unused_stems(self):
         self.prepare()
-        (self.root / '07_audio/dialogue/L001.wav').unlink()
-        (self.root / '07_audio/sfx/Q001.wav').unlink()
-        samples_wav(self.root / '07_audio/sfx/Q999.wav', 2000)
+        (self.root / '07_clips/scratch/dialogue/L001.wav').unlink()
+        (self.root / '07_clips/scratch/sfx/Q001.wav').unlink()
+        samples_wav(self.root / '07_clips/scratch/sfx/Q999.wav', 2000)
         code, issues, result = self.draft(S01={'frames': 40, 'reason': 'Hold for the reaction'},
                                           L002={'shot': 'S02', 'local_frame': 28, 'continues_into': 'S03'})
         self.assertEqual(code, 3)
@@ -154,14 +154,14 @@ class StepFourTest(unittest.TestCase):
         self.assertEqual((lines['L001']['source'], lines['L001'].get('estimated')), ('h3', True))
         self.assertNotIn('file', lines['L001'])
         self.assertEqual((cues['Q001']['source'], cues['Q001']['kind']), ('h3', 'sfx'))
-        self.assertIn('07_audio/sfx/Q999.wav: stem ID is absent from the shot board', issues)
+        self.assertIn('07_clips/scratch/sfx/Q999.wav: stem ID is absent from the shot board', issues)
         self.assertEqual(result['shots'][0]['reason'], 'Hold for the reaction')
         self.assertEqual(result['shots'][1]['master_start'], 40)
 
     def test_timing_without_any_stems_can_be_approved(self):
         # H3 speaks the lines and makes the effects; step 07 only locks the frames.
         self.prepare()
-        for path in (self.root / '07_audio').rglob('*.wav'):
+        for path in (self.root / '07_clips/scratch').rglob('*.wav'):
             path.unlink()
         code, issues, result = self.draft(L001={'local_frame': 0, 'continues_into': 'S02'},
                                           L002={'shot': 'S02', 'local_frame': 0, 'continues_into': 'S03'})
@@ -169,7 +169,7 @@ class StepFourTest(unittest.TestCase):
         self.assertFalse(any('file' in row for row in result['lines'] + result['cues']))
         self.assertEqual((code, issues), (0, []))
         self.approve('07', timing.TIMING)
-        self.assertTrue((self.root / '07_audio/rev/001/timing.json').is_file())
+        self.assertTrue((self.root / '07_clips/rev/001/timing.json').is_file())
         code, issues, _ = self.draft()
         self.assertEqual(code, 3)
         self.assertIn('L001: line overruns S01 by 21 frames', issues)
@@ -219,7 +219,7 @@ class StepFourTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.approve('07', timing.TIMING)
         (self.root / timing.TIMING).write_text('{}', encoding='utf-8')
-        cuts = {'fps': 24, 'timing_revision': '07_audio/rev/001', 'blend': '08_blender/master.blend',
+        cuts = {'fps': 24, 'timing_revision': '07_clips/rev/001', 'blend': '08_blender/master.blend',
                 'shots': [{**shot, 'camera': f'CAM_{shot["id"]}'} for shot in data['shots']],
                 'moved_cuts': []}
         path = self.root / timing.CUT_LIST

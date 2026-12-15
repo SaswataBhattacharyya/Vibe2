@@ -11,13 +11,16 @@ from _schema import Refusal, parse_json, require, validate
 
 ROUTES = ('blender', 'direct_h3')
 DEFAULT = 'blender'
-FILE = 'route.json'
+FILE = '07_clips/route.json'
+LEGACY = 'route.json'  # before plan revision 6; migrate_rev6.py moves it
 HOSTS = ('claude-code', 'claude-desktop', 'codex', 'antigravity', 'studio', 'other')
 
 
 def read(root):
     """The production's route; Blender for every clip when nothing was chosen."""
     path = safe(root, FILE)
+    if not path.is_file():
+        path = safe(root, LEGACY)
     if not path.is_file():
         return {'default': DEFAULT, 'clips': {}}
     data = parse_json(path.read_text(encoding='utf-8'))

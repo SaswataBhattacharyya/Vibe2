@@ -80,7 +80,7 @@ class Log:
                     name = working(entry['path'], row['kind'])
                     if row['kind'] in POSITIVE:
                         self.files[name] = entry['path']
-                    if key[0] == '11' and name.startswith('10_takes/'):
+                    if key[0] == '10' and name.startswith('10_takes/'):
                         parts = PurePosixPath(name).parts
                         if len(parts) >= 5 and parts[2] in ('approved', 'discarded'):
                             self.takes.setdefault(parts[1], {}).setdefault(
@@ -201,10 +201,10 @@ class Log:
         state = self.state
         direction = self.data('01_direction/direction.json')
         board = self.data('03_shotboard/shotboard.json')
-        timing = self.data('07_audio/timing.json')
+        timing = self.data('07_clips/timing.json')
         shots = {shot['id']: shot for shot in board.get('shots', [])}
         plan = {shot: clip['clip'] for clip in board.get('clip_plan', []) for shot in clip['shots']}
-        clips = {clip: self.data(f'09_clips/{clip}/refs.json') for clip in sorted(set(plan.values()))}
+        clips = {clip: self.data(f'10_takes/{clip}/refs.json') for clip in sorted(set(plan.values()))}
         lengths = {shot['id']: shot['frames'] for shot in timing.get('shots', [])}
         data = {'state': state, 'approvals': self.rows, 'jobs': self.jobs, 'direction': direction,
                 'shotboard': board, 'timing': timing, 'clips': clips, 'approved_files': self.files}

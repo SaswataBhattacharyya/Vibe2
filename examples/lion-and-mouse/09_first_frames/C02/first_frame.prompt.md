@@ -5,7 +5,7 @@
 **Slot:** `first_frame.png` (empty)
 **Inputs to the image-edit model, in this order:**
 
-1. `first_frame_blender.png`: the Blender render of S03, local frame 0, color-coded version. It sets the composition, camera and every position.
+1. `08_blender/clips/C02_first_frame_blender.png`: the Blender render of S03, local frame 0, color-coded version. It sets the composition, camera and every position.
 2. The selected `CHR_lion` sheet.
 3. The selected `CHR_mouse` sheet.
 4. The selected `SET_forest_clearing` sheet.

@@ -305,18 +305,18 @@ Every write returns the new hash; the page keeps it as the next `base_hash`. On 
 
 | Step | Name | Writes to |
 | --- | --- | --- |
-| 07 | Clips and route | `07_clips/clip_plan.json`, `07_clips/<C>/route.json`, `refs.json` or `refs_direct.json` |
+| 07 | Clips and route | `07_clips/timing.json`, `clip_plan.json`, `sound_plan.md`, `route.json`; direct clips `07_clips/<C>/refs_direct.json` |
 | 08 | Blender guide (Blender-route clips) | `08_blender/` (`blender_brief.md`, `master.blend`, `animatic.mp4`, `cut_list.json`, `clips/<C>_guide.mp4`, `<C>_first_frame_blender.png`) |
 | 09 | First frames | `09_first_frames/<C>/source.png`, `first_frame.src.md`, `first_frame.prompt.md` + trace, `first_frame.png` |
-| 10 | H3 takes | `10_takes/<C>/h3.src.md`, `h3.prompt.txt` + trace, `review/`, `approved/`, `discarded/` |
+| 10 | H3 takes | `10_takes/<C>/refs.json` (Blender clips), `h3.src.md`, `h3.prompt.txt` + trace, `review/`, `approved/`, `discarded/` |
 | 11 | Stitch and lock | `11_edit/edit.json`, `locked_cut.mp4`, `cue_sheet.json` |
 | 12 | Audio post | `12_audio/{dialogue,sfx,ambience,music}/`, `audio_post.json`, `mix.wav`, `final.mp4` |
 
-- Route moves from the production root into `07_clips/<C>/route.json` plus `07_clips/clip_plan.json` (`default`). The Studio switch writes there through `route.py`.
-- Step 07 replaces the old "sound first / timing lock": dialogue fit is checked from the shot board's line lengths (`clips.py check-lines`), with no recorded audio.
+- Route moves from the production root to `07_clips/route.json` (same shape; `route.py` still reads a root `route.json` until migration). The Studio switch writes there through `route.py`.
+- Step 07 keeps the timing lock without recorded audio (`timing.py draft`: estimated line slots), writes the clip plan (`clips.py plan --write`) and the sound plan.
 - `cue_sheet.py export` reads the approved takes and edit and writes every line, effect and cut at its master frame from the shot board, corrected by the take offsets; owner review confirms against the locked cut.
 - `audio_post.py mix` lays `12_audio/` stems on the locked cut per `audio_post.json` (keep/replace H3 audio per clip and time range, BGM, SFX, dubs) and renders `final.mp4`.
-- No production has approved steps 07–12 yet, so no migration of approvals is needed; `migrate_rev6.py` moves `route.json` into `07_clips/` and `09_clips/<C>/` drafts into `07_clips/<C>/`.
+- No production has approved steps 07–12 yet, so no migration of approvals is needed; `migrate_rev6.py` moves `route.json` to `07_clips/route.json`, `09_clips/<C>/refs_direct.json` to `07_clips/<C>/`, and leaves other old `09_clips/` media where they are (the Studio still lists them). Built in package C: done on `claude/build-step-4`.
 
 ## 10. Acceptance (whole build)
 

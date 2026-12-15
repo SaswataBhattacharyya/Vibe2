@@ -2,10 +2,10 @@
 
 # Blender brief · The Lion and the Mouse
 
-**Builds against:** `07_audio/rev/001/timing.json` (approved timing) · `03_shotboard/rev/001/shotboard.json` · selected sheets in `04_bible/`
+**Builds against:** `07_clips/rev/001/timing.json` (approved timing, line lengths estimated from the shot board) · `03_shotboard/rev/001/shotboard.json` · selected sheets in `04_bible/`
 **Render:** 24 fps, 16:9, same resolution as the H3 output. Overlays, gizmos and text hidden.
 **Versions:** gray (all proxies neutral gray) and color-coded (lion ochre, mouse slate blue, set neutral).
-**Sound:** VSE tracks from `07_audio/`: dialogue, sfx, ambience, music, each on its own channel, starting at master frame 0.
+**Sound:** none. The guide is silent; timeline markers at each line and hard-cue frame from `timing.json`. H3 makes the dialogue and effects.
 
 This example covers S03 in full. The other shots follow the same pattern.
 

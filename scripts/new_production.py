@@ -22,8 +22,6 @@ def working_steps(path):
             '.png', '.jpg', '.jpeg', '.webp') else {'04'}
     if folder == '05_storyboard':
         return {'06'} if path.suffix == '.png' else {'05'}
-    if folder == '09_clips':
-        return {'10'} if path.name == 'first_frame.png' else {'09'}
     return {step for step, folders in STEPS.items() if folder in folders}
 
 
