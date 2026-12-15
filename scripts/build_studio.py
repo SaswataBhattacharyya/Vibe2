@@ -12,7 +12,7 @@ import sys
 
 import _changes as changes
 import _library as lib
-from _production import POSITIVE, STEPS, atomic, existing, latest, records, safe, working
+from _production import POSITIVE, STEPS, atomic, digest, existing, latest, records, safe, working
 from _schema import Refusal, parse_json
 from build_log import Log
 import feedback as feedbacks
@@ -24,9 +24,33 @@ TEMPLATE = Path(__file__).resolve().parent / 'studio_template.html'
 VIDEO = ('.mp4', '.webm', '.mov')
 
 
+def read_text_and_hash(path):
+    """Read bytes once and derive both UTF-8 text and sha256 hash from those exact bytes."""
+    raw = path.read_bytes()
+    return raw.decode('utf-8'), 'sha256:' + digest(raw)
+
+
+def read_json_and_hash(path):
+    """Read bytes once and derive both parsed JSON and sha256 hash from those exact bytes."""
+    text, h = read_text_and_hash(path)
+    return parse_json(text), h
+
+
 def beats(brief):
     return [{'id': ident, 'text': body.strip()} for ident, body in
             re.findall(r'^\|\s*(B[0-9]{2})\s*\|\s*(.+?)\s*\|\s*$', brief, re.MULTILINE)]
+
+
+def _safe_file(root, path):
+    """Validate any discovered file is inside root and not a symlink."""
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        rel = path.relative_to(root).as_posix()
+        checked = safe(root, rel)
+    except (Refusal, ValueError):
+        return None
+    return checked, rel
 
 
 def clip_media(root, clip):
@@ -37,7 +61,10 @@ def clip_media(root, clip):
         base = safe(root, folder)
         if base.is_dir():
             for path in sorted(base.rglob('*')):
-                relative = path.relative_to(root).as_posix()
+                ok = _safe_file(root, path)
+                if not ok:
+                    continue
+                _, relative = ok
                 if path.suffix.lower() in VIDEO + ('.png',) and '/rev/' not in relative:
                     state = ('approved' if '/approved/' in relative else
                              'discarded' if '/discarded/' in relative else kind)
@@ -45,21 +72,22 @@ def clip_media(root, clip):
     flat = safe(root, '09_clips')
     if flat.is_dir():
         for path in sorted(flat.glob(f'{clip}_*')):
-            if path.suffix.lower() in VIDEO:
-                found.append({'file': path.relative_to(root).as_posix(), 'state': 'take',
-                              'name': path.name})
+            ok = _safe_file(root, path)
+            if ok and path.suffix.lower() in VIDEO:
+                found.append({'file': ok[1], 'state': 'take', 'name': path.name})
     blender = safe(root, '08_blender/clips')
     if blender.is_dir():
         for path in sorted(blender.glob(f'{clip}_*')):
-            if path.suffix.lower() in VIDEO + ('.png',):
-                found.append({'file': path.relative_to(root).as_posix(),
+            ok = _safe_file(root, path)
+            if ok and path.suffix.lower() in VIDEO + ('.png',):
+                found.append({'file': ok[1],
                               'state': 'guide' if path.suffix != '.png' else 'still',
                               'name': path.name})
     return found
 
 
 def _read_json_if(path, default):
-    if path.is_file():
+    if path.is_file() and not path.is_symlink():
         try:
             return parse_json(path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
@@ -68,17 +96,30 @@ def _read_json_if(path, default):
 
 
 def _prompt_history(root, target, item):
-    folder = safe(root, f'prompts/history/{target}/{item}')
+    if not target or not item:
+        return []
+    try:
+        folder = safe(root, f'prompts/history/{target}/{item}')
+    except Refusal:
+        return []
     if not folder.is_dir():
         return []
     out = []
     for path in sorted(folder.glob('*.txt'), reverse=True):
-        rel = path.relative_to(root).as_posix()
+        ok = _safe_file(root, path)
+        if not ok:
+            continue
+        checked, rel = ok
+        try:
+            text, h = read_text_and_hash(checked)
+        except (OSError, UnicodeDecodeError):
+            continue
         tpath = safe(root, rel + '.trace.json')
         out.append({
-            'name': path.name,
+            'name': checked.name,
             'file': rel,
-            'text': path.read_text(encoding='utf-8'),
+            'text': text,
+            'hash': h,
             'trace': _read_json_if(tpath, None),
         })
     return out[:20]
@@ -94,11 +135,30 @@ def collect_prompts(root):
         if not prompt_rel or prompt_rel in seen:
             continue
         seen.add(prompt_rel)
-        pfile = safe(root, prompt_rel)
-        trel = entry.get('trace') or (prompt_rel + '.trace.json')
-        tfile = safe(root, trel)
-        text = pfile.read_text(encoding='utf-8') if pfile.is_file() else ''
-        trace = _read_json_if(tfile, None)
+        try:
+            pfile = safe(root, prompt_rel)
+            trel = entry.get('trace') or (prompt_rel + '.trace.json')
+            tfile = safe(root, trel)
+        except Refusal:
+            continue
+        text, h = ('', None)
+        if pfile.is_file() and not pfile.is_symlink():
+            text, h = read_text_and_hash(pfile)
+        raw_trace = _read_json_if(tfile, None)
+        current_hex = h.removeprefix('sha256:') if h else None
+        trace_sha = (raw_trace.get('sha256') or '').removeprefix('sha256:') if isinstance(raw_trace, dict) else None
+        has_valid_trace = (
+            isinstance(raw_trace, dict)
+            and not raw_trace.get('untraced')
+            and current_hex is not None
+            and trace_sha == current_hex
+        )
+        trace_stale = (
+            isinstance(raw_trace, dict)
+            and not raw_trace.get('untraced')
+            and current_hex is not None
+            and trace_sha != current_hex
+        )
         items.append({
             'target': entry.get('target') or '',
             'item': entry.get('item') or '',
@@ -106,9 +166,11 @@ def collect_prompts(root):
             'src': entry.get('src'),
             'trace_file': trel,
             'text': text,
-            'hash': changes.file_hash(pfile) if pfile.is_file() else None,
-            'trace': trace,
-            'untraced': True if trace is None else bool(trace.get('untraced')),
+            'hash': h,
+            # Never show stale citations on edited prompt text (Finding 5).
+            'trace': raw_trace if has_valid_trace else None,
+            'untraced': not has_valid_trace,
+            'trace_stale': trace_stale,
             'history': _prompt_history(root, entry.get('target') or '', entry.get('item') or ''),
         })
     return {'items': items}
@@ -128,23 +190,28 @@ def collect_learning(root):
     for row in raw_props:
         pid = row['id']
         diff_path = safe(root, f'feedback/proposals/{pid}/diff.md')
-        diff_text = diff_path.read_text(encoding='utf-8') if diff_path.is_file() else ''
+        diff_text = diff_path.read_text(encoding='utf-8') if diff_path.is_file() and not diff_path.is_symlink() else ''
         fixture_files = {'old': [], 'new': []}
         for side in ('old', 'new'):
             fdir = (row.get('fixture') or {}).get(side)
             if fdir:
-                folder = safe(root, fdir)
+                try:
+                    folder = safe(root, fdir)
+                except Refusal:
+                    continue
                 if folder.is_dir():
                     for fpath in sorted(folder.rglob('*')):
-                        if fpath.is_file():
-                            rel = fpath.relative_to(root).as_posix()
-                            preview = None
-                            if fpath.suffix.lower() in ('.md', '.txt', '.json'):
-                                try:
-                                    preview = fpath.read_text(encoding='utf-8')[:1200]
-                                except UnicodeDecodeError:
-                                    pass
-                            fixture_files[side].append({'file': rel, 'name': fpath.name, 'preview': preview})
+                        ok = _safe_file(root, fpath)
+                        if not ok:
+                            continue
+                        checked, rel = ok
+                        preview = None
+                        if checked.suffix.lower() in ('.md', '.txt', '.json'):
+                            try:
+                                preview = checked.read_text(encoding='utf-8')[:1200]
+                            except UnicodeDecodeError:
+                                pass
+                        fixture_files[side].append({'file': rel, 'name': checked.name, 'preview': preview})
         props.append({**row, 'diff': diff_text, 'fixture_files': fixture_files})
     count = sum(len(v) for v in pending.values()) + sum(
         1 for p in props if p.get('status') in ('draft', 'fixture_ready')
@@ -160,7 +227,7 @@ def _edited_steps(root, rows):
         for out in row.get('outputs', []):
             wrel = working(out['path'], row['kind'])
             wpath = safe(root, wrel)
-            if wpath.is_file():
+            if wpath.is_file() and not wpath.is_symlink():
                 cur = changes.file_hash(wpath).removeprefix('sha256:')
                 if cur != out['sha256']:
                     edited.add(step)
@@ -174,24 +241,21 @@ def _scenes_mix(root, project, board, library=None):
         return scenes
     available = [item['id'] for item in project.get('genres_available', [])]
     board_scenes = [s['id'] for s in (board or {}).get('scenes', [])] or list((project.get('scenes') or {}).keys()) or ['SC01']
-    # Count actual tagged beats per genre if shots/beats carry a genre field
+    beat_genres = (board or {}).get('beat_genres') or {}
+    beat_map = (board or {}).get('beat_map') or {}
     for sc in board_scenes:
         sc_entry = (project.get('scenes') or {}).get(sc, {})
         mix = sc_entry.get('genre_mix') or project.get('default_genre_mix') or {}
         tie_break = sc_entry.get('lead_tie_break')
-        n_beats = lib.count_beats(root, sc)
-        # Actual tagged beats from shotboard
-        actual = {}
-        seen_beats = set()
-        for shot in (board or {}).get('shots', []):
-            if shot.get('scene') != sc:
-                continue
-            g = shot.get('genre')
-            for b in shot.get('beats', []):
-                if b not in seen_beats:
-                    seen_beats.add(b)
-                    if g:
-                        actual[g] = actual.get(g, 0) + 1
+        # Determine scene beats from beat_map + scene shots (Finding 13).
+        scene_shots = {s['id'] for s in (board or {}).get('shots', []) if s.get('scene') == sc}
+        if beat_map:
+            scene_beats = [b for b, sids in beat_map.items() if any(sid in scene_shots for sid in sids)]
+        else:
+            scene_beats = list(dict.fromkeys(
+                b for s in (board or {}).get('shots', []) if s.get('scene') == sc for b in s.get('beats', [])
+            ))
+        n_beats = len(scene_beats) if scene_beats else lib.count_beats(root, sc)
         lead = None
         tie = False
         targets = {}
@@ -209,6 +273,13 @@ def _scenes_mix(root, project, board, library=None):
                     lead = ' / '.join(sorted(k for k, v in mix.items() if v == top))
             else:
                 conflicts = [str(err)]
+        # Actual beat counts per genre: beat_genres[b], falling back to scene's lead genre (Finding 13).
+        actual = {}
+        default_genre = lead if lead and not tie else (tie_break if tie and tie_break else None)
+        for b in scene_beats:
+            g = beat_genres.get(b) or default_genre
+            if g:
+                actual[g] = actual.get(g, 0) + 1
         scenes[sc] = {
             'mix': mix,
             'lead': lead,
@@ -249,55 +320,81 @@ def collect(root, *, library=None):
         frozen = log.files.get(name)
         return log.read(frozen) if frozen else ''
 
+    # Read once, hash once for every working file Studio may edit (Finding 3).
+    file_hashes = {}
+
     board = log.data('03_shotboard/shotboard.json')
-    # Also load working shotboard / screenplay if present so Studio edits appear immediately.
+    working_board = None
     working_board_path = safe(root, '03_shotboard/shotboard.json')
-    working_board = _read_json_if(working_board_path, None) or board
+    if working_board_path.is_file() and not working_board_path.is_symlink():
+        try:
+            working_board, h = read_json_and_hash(working_board_path)
+            file_hashes['03_shotboard/shotboard.json'] = h
+        except (OSError, ValueError):
+            working_board = None
+
+    working_script = approved_text('02_screenplay/screenplay.md')
     working_script_path = safe(root, '02_screenplay/screenplay.md')
-    working_script = (working_script_path.read_text(encoding='utf-8')
-                      if working_script_path.is_file() else approved_text('02_screenplay/screenplay.md'))
+    if working_script_path.is_file() and not working_script_path.is_symlink():
+        working_script, h = read_text_and_hash(working_script_path)
+        file_hashes['02_screenplay/screenplay.md'] = h
+
+    brief_text = approved_text('00_brief/brief.md')
     working_brief_path = safe(root, '00_brief/brief.md')
-    brief_text = approved_text('00_brief/brief.md') or (
-        working_brief_path.read_text(encoding='utf-8') if working_brief_path.is_file() else ''
-    )
+    if working_brief_path.is_file() and not working_brief_path.is_symlink():
+        wb_text, h = read_text_and_hash(working_brief_path)
+        file_hashes['00_brief/brief.md'] = h
+        if not brief_text:
+            brief_text = wb_text
 
     active_board = working_board or board or {}
     clips = [clip['clip'] for clip in active_board.get('clip_plan', [])]
+
+    def working_or_approved_prompt(rel):
+        wpath = safe(root, rel)
+        if wpath.is_file() and not wpath.is_symlink():
+            txt, h = read_text_and_hash(wpath)
+            file_hashes[rel] = h
+            return txt
+        return approved_text(rel)
+
     sheets = {}
     for name, frozen in log.files.items():
         if name.startswith('04_bible/') and name.endswith('/selected.json'):
             data = parse_json(log.read(frozen))
-            prompt = approved_text(str(PurePosixPath(name).parent / 'prompt.md'))
+            prel = str(PurePosixPath(name).parent / 'prompt.md')
             sheets[data['sheet']] = {'file': data['file'], 'kind': PurePosixPath(name).parts[1],
-                                     'prompt': prompt,
-                                     'prompt_path': str(PurePosixPath(name).parent / 'prompt.md')}
+                                     'prompt': working_or_approved_prompt(prel),
+                                     'prompt_path': prel}
     for name in log.files:
         match = re.fullmatch(r'04_bible/(character|prop|location)/([A-Za-z0-9_]+)/prompt\.md', name)
         if match and match[2] not in sheets:
-            sheets[match[2]] = {'file': None, 'kind': match[1], 'prompt': approved_text(name),
+            sheets[match[2]] = {'file': None, 'kind': match[1],
+                                'prompt': working_or_approved_prompt(name),
                                 'prompt_path': name}
     panels = {}
     for name, frozen in log.files.items():
         match = re.fullmatch(r'05_storyboard/(P[0-9]{3})\.(prompt\.md|png)', name)
         if match:
-            entry = panels.setdefault(match[1], {'image': None, 'prompt': '',
-                                                 'prompt_path': f'05_storyboard/{match[1]}.prompt.md'})
+            prel = f'05_storyboard/{match[1]}.prompt.md'
+            entry = panels.setdefault(match[1], {'image': None, 'prompt': '', 'prompt_path': prel})
             if match[2] == 'png':
                 entry['image'] = frozen
             else:
-                entry['prompt'] = log.read(frozen)
+                entry['prompt'] = working_or_approved_prompt(prel)
+
     route = routes.read(root)
     refs = {}
     for clip in clips:
         refs[clip] = {'blender': log.data(f'10_takes/{clip}/refs.json') or None,
                       'direct': log.data(f'07_clips/{clip}/refs_direct.json') or None}
         proposal = safe(root, f'07_clips/{clip}/refs_direct.json')
-        if refs[clip]['direct'] is None and proposal.is_file():
+        if refs[clip]['direct'] is None and proposal.is_file() and not proposal.is_symlink():
             refs[clip]['direct'] = dict(parse_json(proposal.read_text(encoding='utf-8')),
                                         proposal=True)
     route_log = []
     route_path = safe(root, 'log/route.jsonl')
-    if route_path.is_file():
+    if route_path.is_file() and not route_path.is_symlink():
         route_log = [parse_json(line) for line in route_path.read_text(encoding='utf-8').splitlines()
                      if line.strip()]
 
@@ -314,32 +411,14 @@ def collect(root, *, library=None):
         fb_signals = []
 
     prompts_data = collect_prompts(root)
+    for pitem in prompts_data['items']:
+        if pitem.get('hash'):
+            file_hashes[pitem['prompt']] = pitem['hash']
+
     learning_data = collect_learning(root)
     edited_steps = _edited_steps(root, rows)
     scenes_mix = _scenes_mix(root, project, active_board, library=library)
     update_dots = _update_dots(root, project, library=library)
-
-    # Current hashes of key editable working files for conflict-checked Studio writes.
-    file_hashes = {}
-    for rel in ('00_brief/brief.md', '02_screenplay/screenplay.md', '03_shotboard/shotboard.json'):
-        h = changes.current_hash(root, rel)
-        if h:
-            file_hashes[rel] = h
-    for pitem in prompts_data['items']:
-        if pitem.get('hash'):
-            file_hashes[pitem['prompt']] = pitem['hash']
-    for sdata in sheets.values():
-        rel = sdata.get('prompt_path')
-        if rel:
-            h = changes.current_hash(root, rel)
-            if h:
-                file_hashes[rel] = h
-    for pdata in panels.values():
-        rel = pdata.get('prompt_path')
-        if rel:
-            h = changes.current_hash(root, rel)
-            if h:
-                file_hashes[rel] = h
 
     return {
         'state': state,

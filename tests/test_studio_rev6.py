@@ -340,6 +340,98 @@ class StudioRev6Test(unittest.TestCase):
         self.assertEqual(received[0]['type'], 'changed')
         self.assertIn('02_screenplay/screenplay.md', received[0]['files'])
 
+    def test_finding3_read_once_hash_once(self):
+        # Verify GET /api/file and collect() derive content and hash from a single bytes read.
+        st, f = self.call('/api/file?path=02_screenplay/screenplay.md')
+        self.assertEqual(st, 200)
+        import hashlib
+        expected = 'sha256:' + hashlib.sha256(f['content'].encode('utf-8')).hexdigest()
+        self.assertEqual(f['hash'], expected)
+        st, state_body = self.call('/api/state')
+        self.assertEqual(st, 200)
+        self.assertEqual(
+            state_body['file_hashes']['02_screenplay/screenplay.md'],
+            'sha256:' + hashlib.sha256(state_body['screenplay'].encode('utf-8')).hexdigest(),
+        )
+
+    def test_finding5_traced_prompt_edit_records_signal_and_hides_stale_trace(self):
+        src = self.root / '10_takes/C02/h3.src.md'
+        src.parent.mkdir(parents=True, exist_ok=True)
+        src.write_text(
+            'Low camera on the forest floor. [[src: look.normal@1.0.0#palette.rule; S03.camera]]\n'
+            'Mouse runs right across leaves. [[src: genre.normal@1.0.0#audience_knowledge.rule]]\n',
+            encoding='utf-8',
+        )
+        tracing.build(self.root, '10_takes/C02/h3.src.md', '10_takes/C02/h3.prompt.txt', 'h3')
+        st, before = self.call('/api/prompts')
+        self.assertEqual(st, 200)
+        p_before = next(p for p in before['items'] if p['item'] == 'C02')
+        self.assertFalse(p_before['untraced'])
+        self.assertIsNotNone(p_before['trace'])
+
+        # Edit line 1 through POST /api/file -> must create edit feedback signal and hide stale trace
+        st, saved = self.call('/api/file', {
+            'path': '10_takes/C02/h3.prompt.txt',
+            'content': 'Tighter low camera on the forest floor.\nMouse runs right across leaves.\n',
+            'base_hash': p_before['hash'],
+            'reason': 'Studio prompt tweak',
+        })
+        self.assertEqual(st, 200, saved)
+
+        # Edit signal captured with line 1's traced sources
+        edits = [s for s in feedbacks.effective(self.root) if s['kind'] == 'edit']
+        self.assertTrue(edits, 'Expected an edit feedback signal when saving a traced prompt')
+        self.assertIn('look.normal@1.0.0#palette.rule', edits[-1]['trace'])
+
+        # Subsequent /api/prompts marks prompt untraced + trace_stale and does not return stale citations
+        st, after = self.call('/api/prompts')
+        self.assertEqual(st, 200)
+        p_after = next(p for p in after['items'] if p['item'] == 'C02')
+        self.assertTrue(p_after['untraced'])
+        self.assertTrue(p_after['trace_stale'])
+        self.assertIsNone(p_after['trace'])
+
+    def test_finding10_production_boundary_refuses_symlinks(self):
+        outside = self.env_dir / 'secret_outside.txt'
+        outside.write_text('top secret outside production\n', encoding='utf-8')
+        # Symlink inside prompt history and blender clips must be ignored by collectors
+        hist_dir = self.root / 'prompts/history/image/P004'
+        hist_dir.mkdir(parents=True, exist_ok=True)
+        (hist_dir / '2026-12-15-leak.txt').symlink_to(outside)
+        clips_dir = self.root / '08_blender/clips'
+        clips_dir.mkdir(parents=True, exist_ok=True)
+        (clips_dir / 'C02_leak.png').symlink_to(outside)
+
+        self.assertEqual(build_studio._prompt_history(self.root, 'image', 'P004'), [])
+        self.assertFalse(any('C02_leak.png' in m['file'] for m in build_studio.clip_media(self.root, 'C02')))
+
+        # Project duplication must refuse any symlink inside the production
+        st, dup_err = self.call('/api/projects/duplicate', {'to_slug': 'bad-dup'})
+        self.assertEqual(st, 400, dup_err)
+        self.assertIn('symlink', dup_err['error'])
+        self.assertFalse((self.root.parent / 'bad-dup').exists())
+
+    def test_finding13_beat_genres_and_beat_map_counts(self):
+        # Set SC01 mix to suspense 60 / comedy 40 (lead = suspense)
+        preset_settings.apply(
+            self.root, scene='SC01', mix={'suspense': 60, 'comedy': 40},
+            choice='from-now', owner_note='set mix', host='codex', model='test', library=self.lib_copy,
+        )
+        sb_path = self.root / '03_shotboard/shotboard.json'
+        board = json.loads(sb_path.read_text(encoding='utf-8'))
+        board['beat_map'] = {'B01': ['S01'], 'B02': ['S02'], 'B03': ['S03']}
+        board['beat_genres'] = {'B02': 'comedy'}
+        # Decoy per-shot genre must be ignored in favor of beat_genres + scene lead
+        for s in board['shots']:
+            s['genre'] = 'comedy'
+        sb_path.write_text(json.dumps(board, indent=2), encoding='utf-8')
+
+        st, state_body = self.call('/api/state')
+        self.assertEqual(st, 200, state_body)
+        sc01 = state_body['scenes_mix']['SC01']
+        self.assertEqual(sc01['lead'], 'suspense')
+        self.assertEqual(sc01['actual_beats'], {'suspense': 2, 'comedy': 1})
+
 
 if __name__ == '__main__':
     unittest.main()

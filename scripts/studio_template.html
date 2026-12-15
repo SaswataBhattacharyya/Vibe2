@@ -352,21 +352,50 @@ async function apiPost(path, payload) {
   const body = await res.json();
   return {ok: res.ok, status: res.status, body};
 }
-async function refreshState(fromSse = false) {
+function fmtWhen(ts) {
+  if (!ts) return 'just now';
+  const m = String(ts).match(/T(\d\d:\d\d:\d\d)/);
+  return m ? 'at ' + m[1] + ' UTC' : String(ts);
+}
+function conflictBarHtml(ckey, file) {
+  const conf = cardConflict[ckey];
+  if (!conf) return '';
+  return `<div class="conflict-bar">Changed by <b>${esc(conf.who || 'another editor')}</b> ${esc(conf.when || 'just now')}
+    <span style="margin-left:auto;display:flex;gap:6px">
+      <button class="btn primary" data-keep-mine="${esc(ckey)}" data-file="${esc(file)}">Keep mine</button>
+      <button class="btn" data-reload-card="${esc(ckey)}" data-file="${esc(file)}">Reload</button>
+    </span></div>`;
+}
+function hasMountedDirtyCard() {
+  return Object.keys(dirtyCards).some(ckey => !!$(`[data-dirty-card="${CSS.escape(ckey)}"]`, $('#main')));
+}
+async function refreshState(fromSse = false, changedFiles = null) {
   if (!LIVE) return;
   try {
     const next = await apiGet('/api/state');
-    // Never overwrite open, dirty cards: mark conflict if their underlying file changed.
+    // Finding 2: never overwrite open dirty cards; update only their conflict slot in-place.
     for (const [ckey, info] of Object.entries(dirtyCards)) {
       const nh = (next.file_hashes || {})[info.file];
       if (nh && info.base_hash && nh !== info.base_hash) {
         const last = (next.changes_tail || []).slice().reverse().find(c => c.file === info.file);
-        cardConflict[ckey] = {who: (last && last.who && last.who.host) || 'another editor', current_hash: nh};
+        cardConflict[ckey] = {
+          who: (last && last.who && last.who.host) || 'another editor',
+          when: fmtWhen(last && last.time),
+          current_hash: nh,
+        };
+        const slot = $(`[data-conflict-slot="${CSS.escape(ckey)}"]`);
+        if (slot) slot.innerHTML = conflictBarHtml(ckey, info.file);
       }
     }
     D = next;
     promptsData = D.prompts || {items: []};
     learningData = D.pending_learning || {pending: {}, pending_count: 0, proposals: []};
+    if (fromSse && hasMountedDirtyCard()) {
+      // Preserve dirty card DOM, draft value, focus and selection completely!
+      renderTopbar();
+      if (openDrawer && !Object.keys(dirtyCards).some(k => k.startsWith('drawer-'))) renderDrawer();
+      return;
+    }
     render();
     if (openDrawer) renderDrawer();
   } catch (err) {
@@ -444,21 +473,23 @@ function findPromptItem(itemId, fallbackPath, fallbackText) {
 function renderPromptPane(ckey, pitem) {
   const linesArr = (pitem.text || '').split('\n');
   const traceMap = {};
-  if (pitem.trace && Array.isArray(pitem.trace.lines)) {
+  if (!pitem.untraced && pitem.trace && Array.isArray(pitem.trace.lines)) {
     pitem.trace.lines.forEach(l => traceMap[l.n] = l.sources || []);
   }
-  const applied = (pitem.trace && pitem.trace.applied_rules) || [];
-  const conf = cardConflict[ckey];
-  const confHtml = conf ? `<div class="conflict-bar">Changed by <b>${esc(conf.who)}</b> just now: reload this card
-    <button class="btn" style="margin-left:auto" data-reload-card="${esc(ckey)}" data-file="${esc(pitem.prompt)}">Reload card</button></div>` : '';
-  const badge = pitem.untraced ? '<span class="chip untraced">untraced</span>' : `<span class="chip" style="color:var(--green)">traced · ${esc((pitem.trace || {}).target || '')}</span>`;
+  const applied = (!pitem.untraced && pitem.trace && pitem.trace.applied_rules) || [];
+  const confHtml = `<div data-conflict-slot="${esc(ckey)}">${conflictBarHtml(ckey, pitem.prompt)}</div>`;
+  const badge = pitem.untraced
+    ? `<span class="chip untraced">untraced</span>${pitem.trace_stale || pitem.src ? ' <span class="chip stale muted">Rebuild with trace.py</span>' : ''}`
+    : `<span class="chip" style="color:var(--green)">traced · ${esc((pitem.trace || {}).target || '')}</span>`;
   const renderedLines = pitem.text ? `<div class="prompt-lines">${linesArr.map((txt, i) => {
     const srcs = traceMap[i + 1] || [];
     const tip = srcs.length ? srcs.join(', ') : '';
-    return `<div class="pline" title="${esc(tip || 'no trace')}" data-trace-line="${esc(tip)}" data-ckey="${esc(ckey)}"><span class="ln">${i + 1}</span><span>${esc(txt)}</span>${tip ? `<span class="src-tip">${esc(tip)}</span>` : ''}</div>`;
+    return `<div class="pline" title="${esc(tip || 'untraced')}" data-trace-line="${esc(tip)}" data-ckey="${esc(ckey)}"><span class="ln">${i + 1}</span><span>${esc(txt)}</span>${tip ? `<span class="src-tip">${esc(tip)}</span>` : ''}</div>`;
   }).join('')}</div>` : '<div class="empty">No prompt file yet</div>';
-  const editor = canWrite && pitem.prompt ? `<div style="margin-top:10px">
-    <textarea rows="5" style="width:100%" data-prompt-edit="${esc(ckey)}" data-file="${esc(pitem.prompt)}" data-hash="${esc(pitem.hash || '')}">${esc(pitem.text)}</textarea>
+  const draftText = (dirtyCards[ckey] && dirtyCards[ckey].draft !== undefined) ? dirtyCards[ckey].draft : pitem.text;
+  const draftHash = (dirtyCards[ckey] && dirtyCards[ckey].base_hash) || pitem.hash || '';
+  const editor = canWrite && pitem.prompt ? `<div style="margin-top:10px" data-dirty-card="${esc(ckey)}">
+    <textarea rows="5" style="width:100%" data-prompt-edit="${esc(ckey)}" data-file="${esc(pitem.prompt)}" data-hash="${esc(draftHash)}">${esc(draftText)}</textarea>
     <div style="display:flex;gap:8px;margin-top:6px"><button class="btn primary" data-save-prompt="${esc(ckey)}" data-file="${esc(pitem.prompt)}">Save prompt</button></div></div>` : '';
   const hist = (pitem.history || []).length ? `<details style="margin-top:10px"><summary>History (${pitem.history.length})</summary>
     ${pitem.history.map(h => `<div style="margin:8px 0"><div class="note">${esc(h.name)}</div><pre>${esc(h.text)}</pre></div>`).join('')}</details>` : '';
@@ -688,14 +719,13 @@ function story() {
 function screenplay() {
   const {beatColor} = derived();
   const rel = '02_screenplay/screenplay.md';
-  const conf = cardConflict['screenplay'];
-  const confHtml = conf ? `<div class="conflict-bar">Changed by <b>${esc(conf.who)}</b> just now: reload this card
-    <button class="btn" style="margin-left:auto" data-reload-card="screenplay" data-file="${rel}">Reload</button></div>` : '';
+  const confHtml = `<div data-conflict-slot="screenplay">${conflictBarHtml('screenplay', rel)}</div>`;
   const bar = canWrite ? `<div class="deckbar"><h2 style="margin:0">Screenplay</h2><span class="sp"></span>
     <button class="btn" data-toggle-script-edit>${editScriptMode ? 'View formatted' : 'Edit screenplay'}</button></div>` : '';
   if (editScriptMode && canWrite) {
-    return `${bar}${confHtml}<div class="card">
-      <textarea rows="20" style="width:100%;font-family:ui-monospace,monospace" id="script-editor">${esc(scriptDraft || D.screenplay || '')}</textarea>
+    const val = (dirtyCards['screenplay'] && dirtyCards['screenplay'].draft !== undefined) ? dirtyCards['screenplay'].draft : (scriptDraft || D.screenplay || '');
+    return `${bar}${confHtml}<div class="card" data-dirty-card="screenplay">
+      <textarea rows="20" style="width:100%;font-family:ui-monospace,monospace" id="script-editor">${esc(val)}</textarea>
       <div style="margin-top:10px;display:flex;gap:8px"><button class="btn primary" data-save-script>Save screenplay</button></div></div>`;
   }
   return `${bar}${confHtml}` + (D.screenplay ? `<div class="script">${markdown(D.screenplay, beatColor)}</div>` : '<div class="empty" style="height:200px">No screenplay yet</div>');
@@ -714,9 +744,7 @@ function shotSlide(id) {
   const growth = cam.growth_pct ? (cam.growth_pct > 0 ? '+' : '') + cam.growth_pct + '%' : '0%';
   const ckey = 'shot:' + id;
   const ct = cardTab[ckey] || 'content';
-  const conf = cardConflict[ckey];
-  const confHtml = conf ? `<div class="conflict-bar" style="margin:12px 22px 0">Changed by <b>${esc(conf.who)}</b> just now: reload this card
-    <button class="btn" style="margin-left:auto" data-reload-card="${esc(ckey)}" data-file="03_shotboard/shotboard.json">Reload this card</button></div>` : '';
+  const confHtml = `<div style="margin:0 22px" data-conflict-slot="${esc(ckey)}">${conflictBarHtml(ckey, '03_shotboard/shotboard.json')}</div>`;
   let bodyHtml = '';
   if (ct === 'prompt') {
     const pitem = findPromptItem(pick || id, p.prompt_path || '', p.prompt || '');
@@ -728,8 +756,9 @@ function shotSlide(id) {
     const legend = board.sound_cues || {};
     const hard = (s.cues || []).filter(q => legend[q] && legend[q].kind === 'hard' && legend[q].shot === id)
       .map(q => `<div class="ql" title="${q} · ${esc(legend[q].description)}" style="left:${legend[q].frame / frames * 100}%"></div>`).join('');
-    const frameEditor = canWrite ? `<span style="display:inline-flex;align-items:center;gap:4px">
-      <input type="number" min="12" max="345" value="${frames}" style="width:76px;padding:3px 7px" data-shot-frames="${esc(id)}" data-shot-idx="${idx}">
+    const frameDraft = (dirtyCards[ckey] && dirtyCards[ckey].draft !== undefined) ? dirtyCards[ckey].draft : frames;
+    const frameEditor = canWrite ? `<span style="display:inline-flex;align-items:center;gap:4px" data-dirty-card="${esc(ckey)}">
+      <input type="number" min="12" max="345" value="${esc(frameDraft)}" style="width:76px;padding:3px 7px" data-shot-frames="${esc(id)}" data-shot-idx="${idx}">
       <button class="btn" style="padding:3px 9px;font-size:12px" data-save-frames="${esc(id)}" data-shot-idx="${idx}">Save fr</button></span>` : `<span class="chip">${frames} fr · ${secs(frames, fps)}</span>`;
     const moveVal = cam.move || 'locked';
     const moveChoices = ['locked', 'slow push', 'push', 'fast push', 'slow pull', 'pull', 'track'];
@@ -1146,10 +1175,42 @@ document.addEventListener('input', e => {
   const fbn = e.target.closest('[data-fb-note]');
   if (fbn) { (fbDraft[fbn.dataset.fbNote] = fbDraft[fbn.dataset.fbNote] || {}).note = fbn.value; return; }
   const pe = e.target.closest('[data-prompt-edit]');
-  if (pe) { dirtyCards[pe.dataset.promptEdit] = {file: pe.dataset.file, base_hash: pe.dataset.hash}; return; }
+  if (pe) {
+    const k = pe.dataset.promptEdit;
+    const prev = dirtyCards[k];
+    dirtyCards[k] = {
+      file: pe.dataset.file,
+      base_hash: (prev && prev.base_hash) || pe.dataset.hash || (D.file_hashes || {})[pe.dataset.file] || null,
+      draft: pe.value,
+      kind: 'file',
+    };
+    return;
+  }
   const sf = e.target.closest('[data-shot-frames]');
-  if (sf) { dirtyCards['shot:' + sf.dataset.shotFrames] = {file: '03_shotboard/shotboard.json', base_hash: (D.file_hashes || {})['03_shotboard/shotboard.json']}; return; }
-  if (e.target.id === 'script-editor') { scriptDraft = e.target.value; dirtyCards['screenplay'] = {file: '02_screenplay/screenplay.md', base_hash: (D.file_hashes || {})['02_screenplay/screenplay.md']}; }
+  if (sf) {
+    const id = sf.dataset.shotFrames, idx = +sf.dataset.shotIdx;
+    const k = 'shot:' + id;
+    const prev = dirtyCards[k];
+    dirtyCards[k] = {
+      file: '03_shotboard/shotboard.json',
+      base_hash: (prev && prev.base_hash) || (D.file_hashes || {})['03_shotboard/shotboard.json'] || null,
+      draft: sf.value,
+      kind: 'json',
+      pointer: `/shots/${idx}/intended_frames`,
+      shotId: id,
+    };
+    return;
+  }
+  if (e.target.id === 'script-editor') {
+    scriptDraft = e.target.value;
+    const prev = dirtyCards['screenplay'];
+    dirtyCards['screenplay'] = {
+      file: '02_screenplay/screenplay.md',
+      base_hash: (prev && prev.base_hash) || (D.file_hashes || {})['02_screenplay/screenplay.md'] || null,
+      draft: e.target.value,
+      kind: 'file',
+    };
+  }
 });
 
 document.addEventListener('change', async e => {
@@ -1234,8 +1295,11 @@ document.addEventListener('click', async e => {
     const base_hash = (dirtyCards['shot:' + id] && dirtyCards['shot:' + id].base_hash) || (D.file_hashes || {})[rel];
     const res = await apiPost('/api/json', {path: rel, pointer: `/shots/${idx}/intended_frames`, value: val, base_hash, reason: `Studio edit ${id} frames`});
     if (res.status === 409) {
-      cardConflict['shot:' + id] = {who: (res.body.who && res.body.who.host) || 'another editor', current_hash: res.body.current_hash};
-      render(); return;
+      cardConflict['shot:' + id] = {who: (res.body.who && res.body.who.host) || 'another editor', when: fmtWhen(res.body.when), current_hash: res.body.current_hash};
+      const slot = $(`[data-conflict-slot="${CSS.escape('shot:' + id)}"]`);
+      if (slot) slot.innerHTML = conflictBarHtml('shot:' + id, rel);
+      else render();
+      return;
     }
     if (!res.ok) { toast('Not saved: ' + (res.body.error || res.status)); return; }
     delete dirtyCards['shot:' + id]; delete cardConflict['shot:' + id];
@@ -1249,10 +1313,14 @@ document.addEventListener('click', async e => {
   if (sp && canWrite) {
     const ckey = sp.dataset.savePrompt, rel = sp.dataset.file;
     const ta = $(`[data-prompt-edit="${ckey}"]`);
-    const res = await apiPost('/api/file', {path: rel, content: ta.value, base_hash: ta.dataset.hash || null, reason: 'Studio prompt edit'});
+    const base_hash = (dirtyCards[ckey] && dirtyCards[ckey].base_hash) || ta.dataset.hash || null;
+    const res = await apiPost('/api/file', {path: rel, content: ta.value, base_hash, reason: 'Studio prompt edit'});
     if (res.status === 409) {
-      cardConflict[ckey] = {who: (res.body.who && res.body.who.host) || 'another editor', current_hash: res.body.current_hash};
-      render(); if (openDrawer) renderDrawer(); return;
+      cardConflict[ckey] = {who: (res.body.who && res.body.who.host) || 'another editor', when: fmtWhen(res.body.when), current_hash: res.body.current_hash};
+      const slot = $(`[data-conflict-slot="${CSS.escape(ckey)}"]`);
+      if (slot) slot.innerHTML = conflictBarHtml(ckey, rel);
+      else { render(); if (openDrawer) renderDrawer(); }
+      return;
     }
     if (!res.ok) { toast('Not saved: ' + (res.body.error || res.status)); return; }
     delete dirtyCards[ckey]; delete cardConflict[ckey];
@@ -1269,12 +1337,46 @@ document.addEventListener('click', async e => {
     const base_hash = (dirtyCards['screenplay'] && dirtyCards['screenplay'].base_hash) || (D.file_hashes || {})[rel] || null;
     const res = await apiPost('/api/file', {path: rel, content: $('#script-editor').value, base_hash, reason: 'Studio screenplay edit'});
     if (res.status === 409) {
-      cardConflict['screenplay'] = {who: (res.body.who && res.body.who.host) || 'another editor', current_hash: res.body.current_hash};
-      render(); return;
+      cardConflict['screenplay'] = {who: (res.body.who && res.body.who.host) || 'another editor', when: fmtWhen(res.body.when), current_hash: res.body.current_hash};
+      const slot = $('[data-conflict-slot="screenplay"]');
+      if (slot) slot.innerHTML = conflictBarHtml('screenplay', rel);
+      else render();
+      return;
     }
     if (!res.ok) { toast('Not saved: ' + (res.body.error || res.status)); return; }
     delete dirtyCards['screenplay']; delete cardConflict['screenplay']; editScriptMode = false;
     toast('Saved screenplay'); await refreshState(); return;
+  }
+
+  const km = e.target.closest('[data-keep-mine]');
+  if (km && canWrite) {
+    const ckey = km.dataset.keepMine, rel = km.dataset.file;
+    const info = dirtyCards[ckey] || {};
+    const conf = cardConflict[ckey] || {};
+    const newBase = conf.current_hash || (D.file_hashes || {})[rel];
+    let res;
+    if (info.kind === 'json' && info.pointer) {
+      const inp = info.shotId ? $(`[data-shot-frames="${info.shotId}"]`) : null;
+      const val = parseInt(inp ? inp.value : info.draft, 10);
+      res = await apiPost('/api/json', {path: rel, pointer: info.pointer, value: val, base_hash: newBase, reason: `Studio keep-mine edit ${info.shotId || ''}`.trim()});
+    } else {
+      const ta = ckey === 'screenplay' ? $('#script-editor') : $(`[data-prompt-edit="${ckey}"]`);
+      const text = ta ? ta.value : (info.draft || '');
+      res = await apiPost('/api/file', {path: rel, content: text, base_hash: newBase, reason: 'Studio keep-mine edit'});
+    }
+    if (res.status === 409) {
+      cardConflict[ckey] = {who: (res.body.who && res.body.who.host) || 'another editor', when: fmtWhen(res.body.when), current_hash: res.body.current_hash};
+      const slot = $(`[data-conflict-slot="${CSS.escape(ckey)}"]`);
+      if (slot) slot.innerHTML = conflictBarHtml(ckey, rel);
+      return;
+    }
+    if (!res.ok) { toast('Keep mine failed: ' + (res.body.error || res.status)); return; }
+    delete dirtyCards[ckey]; delete cardConflict[ckey];
+    if (ckey === 'screenplay') editScriptMode = false;
+    D.file_hashes[rel] = res.body.hash;
+    toast('Saved your version');
+    await refreshState();
+    return;
   }
 
   const rc = e.target.closest('[data-reload-card]');
@@ -1398,7 +1500,11 @@ if (LIVE) {
     render();
     try {
       const es = new EventSource('/api/events');
-      es.onmessage = () => refreshState(true);
+      es.onmessage = ev => {
+        let files = null;
+        try { files = (JSON.parse(ev.data) || {}).files || null; } catch (_) {}
+        refreshState(true, files);
+      };
     } catch (_) {}
   }).catch(() => {});
 }

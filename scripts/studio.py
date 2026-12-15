@@ -8,9 +8,11 @@ through _changes), and streams server-sent events for live reload. It never star
 any generation and never turns Teach on by itself.
 """
 import argparse
+import difflib
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -21,7 +23,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import _changes as changes
 import _library as lib
-from _production import atomic, json_bytes, records, safe
+from _production import atomic, digest, json_bytes, records, safe
 from _schema import Refusal, SCHEMAS, parse_json, require
 import approve as approvals
 import build_studio
@@ -30,6 +32,7 @@ import learn as learning
 import new_production
 import route as routes
 import settings as preset_settings
+import trace as tracing
 
 MAX_BODY = 2 * 1024 * 1024
 STUDIO_WHO = {'host': 'studio'}
@@ -101,34 +104,58 @@ def save_recent(current, recent_path=None):
     return valid
 
 
-def _last_who_for(root, rel):
+def _last_change_for(root, rel):
     try:
         for row in reversed(changes.rows(root)):
             if row.get('file') == rel:
-                return row.get('who')
+                return row.get('who'), row.get('time')
     except (OSError, Refusal, ValueError):
         pass
-    return None
+    return None, None
+
+
+def _changed_line_path(before_text, after_text):
+    """Compute #L<start>-L<end> range of lines changed in before_text -> after_text."""
+    old_lines = before_text.splitlines()
+    new_lines = after_text.splitlines()
+    sm = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
+    changed = []
+    for tag, i1, i2, _j1, _j2 in sm.get_opcodes():
+        if tag != 'equal':
+            start = i1 + 1
+            end = max(start, i2)
+            changed.append((start, end))
+    if not changed:
+        return ''
+    lo = min(s for s, _ in changed)
+    hi = max(e for _, e in changed)
+    return f'#L{lo}' if lo == hi else f'#L{lo}-L{hi}'
 
 
 def _snapshot_mtimes(root):
     snap = {}
-    root = Path(root)
+    root = Path(root).resolve()
     if not root.is_dir():
         return snap
-    for path in root.rglob('*'):
-        if not path.is_file():
-            continue
-        if path.name in LOCK_NAMES or path.name in ('studio.html', 'movie_log.html'):
-            continue
-        rel = path.relative_to(root).as_posix()
-        if rel.startswith('log/cursors/'):
-            continue
-        try:
-            st = path.stat()
-            snap[rel] = (st.st_mtime_ns, st.st_size)
-        except OSError:
-            continue
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dp = Path(dirpath)
+        # Never descend into symlinks
+        dirnames[:] = [d for d in dirnames if not (dp / d).is_symlink()]
+        for fname in filenames:
+            if fname in LOCK_NAMES or fname in ('studio.html', 'movie_log.html'):
+                continue
+            path = dp / fname
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                rel = path.relative_to(root).as_posix()
+                if rel.startswith('log/cursors/'):
+                    continue
+                checked = safe(root, rel)
+                st = checked.stat()
+                snap[rel] = (st.st_mtime_ns, st.st_size)
+            except (OSError, Refusal, ValueError):
+                continue
     return snap
 
 
@@ -162,14 +189,26 @@ def _library_payload(root, library=None):
 def _duplicate_production(root, to_slug, name=None):
     require(isinstance(to_slug, str) and re.fullmatch(new_production.SLUG, to_slug),
             'to_slug must be lowercase words joined by hyphens')
+    root = Path(root).resolve()
     dest = (root.parent / to_slug).resolve()
     require(not dest.exists(), f'destination already exists: {dest}')
+
+    # Finding 10: refuse symlinks and any escaping path before copying.
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dp = Path(dirpath)
+        for entry_name in dirnames + filenames:
+            if entry_name in LOCK_NAMES:
+                continue
+            full = dp / entry_name
+            require(not full.is_symlink(), f'refusing symlink in production: {entry_name}')
+            rel = full.relative_to(root).as_posix()
+            safe(root, rel)
 
     def ignore(_dir, names):
         return [n for n in names if n in LOCK_NAMES]
 
-    shutil.copytree(root, dest, symlinks=False, ignore=ignore)
-    pfile = dest / 'project.json'
+    shutil.copytree(root, dest, symlinks=True, ignore=ignore)
+    pfile = safe(dest, 'project.json')
     if pfile.is_file():
         doc = parse_json(pfile.read_text(encoding='utf-8'))
         doc['slug'] = to_slug
@@ -326,10 +365,12 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                     target = changes.working_file(root, rel)
                     if not target.is_file():
                         return self.send_json(HTTPStatus.NOT_FOUND, {'error': f'file not found: {rel}'})
+                    # Finding 3: read bytes once, derive content and hash from those exact bytes.
+                    text, h = build_studio.read_text_and_hash(target)
                     return self.send_json(HTTPStatus.OK, {
                         'path': rel,
-                        'content': target.read_text(encoding='utf-8'),
-                        'hash': changes.file_hash(target),
+                        'content': text,
+                        'hash': h,
                     })
                 if path == '/api/library':
                     return self.send_json(HTTPStatus.OK, _library_payload(root, library=ctx['library']))
@@ -422,12 +463,28 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                     content = body.get('content')
                     require(isinstance(rel, str) and rel.strip(), 'path is required')
                     require(isinstance(content, str), 'content must be a string')
-                    row = changes.write_file(
-                        root, rel, content,
-                        base_hash=body.get('base_hash'),
-                        who=STUDIO_WHO,
-                        reason=body.get('reason') or 'owner edit in Studio',
-                    )
+                    reason = body.get('reason') or 'owner edit in Studio'
+                    base_hash = body.get('base_hash')
+                    # Finding 5: if editing a traced prompt, route through Sol's trace edit helper
+                    # (when available) or compute changed line range so feedback.capture_edit records it.
+                    trace_file = safe(root, rel + '.trace.json')
+                    edit_fn = getattr(tracing, 'edit', None) or getattr(tracing, 'edit_prompt', None)
+                    if trace_file.is_file() and callable(edit_fn):
+                        row = edit_fn(root, rel, content, base_hash=base_hash, who=STUDIO_WHO, reason=reason)
+                    else:
+                        loc = ''
+                        if trace_file.is_file():
+                            target = changes.working_file(root, rel)
+                            if target.is_file():
+                                old_text, _ = build_studio.read_text_and_hash(target)
+                                loc = _changed_line_path(old_text, content)
+                        row = changes.write_file(
+                            root, rel, content,
+                            base_hash=base_hash,
+                            who=STUDIO_WHO,
+                            reason=reason,
+                            path=loc,
+                        )
                     return self.send_json(HTTPStatus.OK, {'change': row, 'hash': row['after']})
 
                 if path == '/api/json':
@@ -566,11 +623,13 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
 
             except changes.Conflict as error:
                 rel = body.get('path', '')
+                who, when = _last_change_for(root, rel)
                 return self.send_json(HTTPStatus.CONFLICT, {
                     'error': str(error),
                     'current_hash': error.current_hash,
                     'base_hash': error.base_hash,
-                    'who': _last_who_for(root, rel),
+                    'who': who,
+                    'when': when,
                 })
             except (Refusal, ValueError, KeyError, UnicodeError) as error:
                 return self.send_json(HTTPStatus.BAD_REQUEST, {'error': str(error)})
