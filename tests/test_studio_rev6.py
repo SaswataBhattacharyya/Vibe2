@@ -1,0 +1,345 @@
+"""Comprehensive tests for Vibe2 Rev 6 Studio server API (§8.1), SSE, and UI payload."""
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+import test_step_one as step_one
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+import _changes as changes  # noqa: E402
+import _library as lib  # noqa: E402
+import build_studio  # noqa: E402
+import feedback as feedbacks  # noqa: E402
+import learn as learning  # noqa: E402
+import migrate_rev6  # noqa: E402
+import settings as preset_settings  # noqa: E402
+import studio  # noqa: E402
+import trace as tracing  # noqa: E402
+
+
+class StudioRev6Test(unittest.TestCase):
+    setUp_step1 = step_one.ProductionTest.setUp
+    cli = step_one.ProductionTest.cli
+    approve = step_one.ProductionTest.approve
+    replay = step_one.ProductionTest.replay
+
+    def setUp(self):
+        self.setUp_step1()
+        self.replay()
+        self.temp_env = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_env.cleanup)
+        self.env_dir = Path(self.temp_env.name)
+        # Isolated library copy so fork / learn tests never touch repo library/
+        self.lib_copy = self.env_dir / 'library'
+        shutil.copytree(ROOT / 'library', self.lib_copy)
+        self.recent_file = self.env_dir / 'recent.json'
+
+        # Migrate to rev6 + upgrade to library-1 so all §8 features are active
+        migrate_rev6.migrate(self.root)
+        preset_settings.apply(
+            self.root, upgrade=True, choice='from-now',
+            owner_note='test upgrade', host='codex', model='test', library=self.lib_copy,
+        )
+
+        self.server = studio.serve(
+            self.root, 0, recent_path=self.recent_file, library=self.lib_copy, poll_interval=0.05,
+        )
+        self.port = self.server.server_address[1]
+        self.server.RequestHandlerClass = studio.handler_for(
+            self.root, self.port, recent_path=self.recent_file, library=self.lib_copy,
+            poll_interval=0.05, stop_event=self.server._vibe2_stop,
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.base = f'http://127.0.0.1:{self.port}'
+
+    def call(self, path, body=None, headers=None):
+        hdrs = dict(headers or {})
+        data = None
+        if body is not None:
+            if isinstance(body, (dict, list)):
+                data = json.dumps(body).encode('utf-8')
+                hdrs.setdefault('Content-Type', 'application/json')
+            else:
+                data = body
+        req = urllib.request.Request(self.base + path, data=data, headers=hdrs,
+                                     method='POST' if body is not None else 'GET')
+        try:
+            with urllib.request.urlopen(req) as resp:
+                raw = resp.read()
+                try:
+                    return resp.status, json.loads(raw)
+                except ValueError:
+                    return resp.status, raw
+        except urllib.error.HTTPError as err:
+            raw = err.read()
+            try:
+                return err.code, json.loads(raw)
+            except ValueError:
+                return err.code, raw
+
+    def test_security_host_origin_content_type_and_unknown_post(self):
+        self.assertEqual(self.call('/api/state', headers={'Origin': 'http://evil.example'})[0], 403)
+        self.assertEqual(self.call('/api/file', b'plain', {'Content-Type': 'text/plain'})[0], 415)
+        self.assertEqual(self.call('/api/nope', {'x': 1})[0], 403)
+
+    def test_file_and_json_writes_hash_checked_and_409_conflict(self):
+        # GET /api/file
+        status, info = self.call('/api/file?path=03_shotboard/shotboard.json')
+        self.assertEqual(status, 200)
+        base_hash = info['hash']
+        self.assertTrue(base_hash.startswith('sha256:'))
+
+        # Refusal on forbidden paths
+        self.assertEqual(self.call('/api/file?path=state.json')[0], 400)
+        self.assertEqual(self.call('/api/file?path=log/approvals.jsonl')[0], 400)
+        self.assertEqual(self.call('/api/file?path=03_shotboard/rev/001/shotboard.json')[0], 400)
+        self.assertEqual(self.call('/api/file?path=03_shotboard/missing.json')[0], 404)
+
+        # POST /api/json edits S03 intended_frames (S03 is index 2)
+        status, res = self.call('/api/json', {
+            'path': '03_shotboard/shotboard.json',
+            'pointer': '/shots/2/intended_frames',
+            'value': 96,
+            'base_hash': base_hash,
+            'reason': 'Studio edit S03 frames',
+        })
+        self.assertEqual(status, 200, res)
+        new_hash = res['hash']
+        self.assertNotEqual(new_hash, base_hash)
+        self.assertEqual(res['change']['who'], {'host': 'studio'})
+
+        # Agent sees the change via changes.since
+        seen = changes.since(self.root, 'claude-code')
+        self.assertTrue(any('96' in row['summary'] for row in seen))
+
+        # Second tab with stale base_hash gets 409 Conflict with current_hash
+        status, conflict = self.call('/api/json', {
+            'path': '03_shotboard/shotboard.json',
+            'pointer': '/shots/2/intended_frames',
+            'value': 84,
+            'base_hash': base_hash,
+            'reason': 'stale second tab',
+        })
+        self.assertEqual(status, 409, conflict)
+        self.assertEqual(conflict['current_hash'], new_hash)
+
+        # POST /api/file write + 409 conflict
+        st, f_info = self.call('/api/file?path=02_screenplay/screenplay.md')
+        self.assertEqual(st, 200)
+        st, wres = self.call('/api/file', {
+            'path': '02_screenplay/screenplay.md',
+            'content': f_info['content'] + '\n',
+            'base_hash': f_info['hash'],
+            'reason': 'add trailing newline',
+        })
+        self.assertEqual(st, 200, wres)
+        st, wconf = self.call('/api/file', {
+            'path': '02_screenplay/screenplay.md',
+            'content': 'stale overwrite',
+            'base_hash': f_info['hash'],
+            'reason': 'stale',
+        })
+        self.assertEqual(st, 409, wconf)
+        self.assertEqual(wconf['current_hash'], wres['hash'])
+
+        # State reports step 03 as edited since approval
+        st, state_body = self.call('/api/state')
+        self.assertEqual(st, 200)
+        self.assertIn('03', state_body['edited_steps'])
+
+    def test_projects_list_new_duplicate_and_open(self):
+        st, listing = self.call('/api/projects')
+        self.assertEqual(st, 200)
+        self.assertEqual(listing['current'], str(self.root))
+
+        # Duplicate current production
+        st, dup = self.call('/api/projects/duplicate', {'to_slug': 'lm-copy', 'name': 'LM Copy'})
+        self.assertEqual(st, 200, dup)
+        dup_path = Path(dup['current'])
+        self.assertTrue((dup_path / 'project.json').is_file())
+        # Duplicate again to same slug fails
+        self.assertEqual(self.call('/api/projects/duplicate', {'to_slug': 'lm-copy'})[0], 400)
+
+        # Create new production
+        parent = self.env_dir / 'prods'
+        parent.mkdir()
+        st, created = self.call('/api/projects/new', {
+            'parent_dir': str(parent), 'slug': 'fresh-film', 'name': 'Fresh Film',
+        })
+        self.assertEqual(st, 200, created)
+        self.assertTrue((parent / 'fresh-film' / 'project.json').is_file())
+
+        # Open original back
+        st, reopened = self.call('/api/projects/open', {'path': str(self.root)})
+        self.assertEqual(st, 200, reopened)
+        self.assertEqual(reopened['current'], str(self.root))
+
+        # Open non-production fails
+        not_prod = self.env_dir / 'empty-dir'
+        not_prod.mkdir()
+        self.assertEqual(self.call('/api/projects/open', {'path': str(not_prod)})[0], 400)
+
+    def test_library_fork_settings_impact_apply_and_stale_dismiss(self):
+        st, lib_body = self.call('/api/library')
+        self.assertEqual(st, 200)
+        self.assertTrue(any(p['id'] == 'suspense' for p in lib_body['presets']))
+
+        # Fork style normal -> riki-classic
+        st, forked = self.call('/api/library/fork', {
+            'kind': 'style', 'from': 'normal@1.0.0', 'name': 'Riki Classic', 'intent': 'Tighter cuts',
+        })
+        self.assertEqual(st, 200, forked)
+        self.assertEqual(forked['preset']['id'], 'riki-classic')
+
+        # Forking as Normal is refused
+        self.assertEqual(self.call('/api/library/fork', {
+            'kind': 'style', 'from': 'normal@1.0.0', 'name': 'Normal', 'intent': 'bad',
+        })[0], 400)
+
+        # Give riki-classic a different shot_length_frames.typical in isolated library so impact fires
+        pfile = self.lib_copy / 'styles/riki-classic/1.0.0/preset.json'
+        pdoc = json.loads(pfile.read_text())
+        pdoc['fields'] = {'shot_length_frames': {'typical': [24, 72]}}
+        pfile.write_text(json.dumps(pdoc, indent=2))
+
+        st, imp = self.call('/api/settings/impact', {'kind': 'style', 'to': 'riki-classic@1.0.0'})
+        self.assertEqual(st, 200, imp)
+        self.assertTrue(imp['requires_choice'])
+        self.assertTrue(any(item['step'] == '03' for item in imp['stale']))
+
+        # Apply with from-now
+        st, applied = self.call('/api/settings/apply', {
+            'kind': 'style', 'to': 'riki-classic@1.0.0', 'choice': 'from-now',
+        })
+        self.assertEqual(st, 200, applied)
+
+        # Dismiss a stale item
+        st, dismissed = self.call('/api/stale/dismiss', {'step': '03', 'item': None})
+        self.assertEqual(st, 200, dismissed)
+        self.assertFalse(any(i['step'] == '03' for i in dismissed['items']))
+
+        # Scene mix: 50/50 tie without tie-break refused; 60/40 succeeds
+        self.assertEqual(self.call('/api/settings/impact', {
+            'scene': 'SC01', 'mix': {'suspense': 50, 'comedy': 50},
+        })[0], 400)
+        st, mix_imp = self.call('/api/settings/impact', {
+            'scene': 'SC01', 'mix': {'suspense': 60, 'comedy': 40},
+        })
+        self.assertEqual(st, 200, mix_imp)
+        self.assertEqual(mix_imp['info']['lead'], 'suspense')
+
+    def test_prompts_feedback_teach_learning_and_approve(self):
+        # Build a traced prompt and verify /api/prompts returns it
+        src = self.root / '10_takes/C02/h3.src.md'
+        src.parent.mkdir(parents=True, exist_ok=True)
+        src.write_text(
+            'Low camera on the forest floor. [[src: look.normal@1.0.0#palette.rule; S03.camera]]\n',
+            encoding='utf-8',
+        )
+        tracing.build(self.root, '10_takes/C02/h3.src.md', '10_takes/C02/h3.prompt.txt', 'h3')
+        st, prompts = self.call('/api/prompts')
+        self.assertEqual(st, 200, prompts)
+        self.assertTrue(any(p['item'] == 'C02' and not p['untraced'] for p in prompts['items']))
+
+        # Feedback defaults Teach off; missing what is refused
+        self.assertEqual(self.call('/api/feedback', {
+            'item': {'type': 'shot', 'id': 'S03', 'step': '03'},
+            'verdict': 'needs_change', 'what': [], 'note': 'missing category',
+        })[0], 400)
+
+        st, sig = self.call('/api/feedback', {
+            'item': {'type': 'shot', 'id': 'S03', 'step': '03'},
+            'verdict': 'needs_change', 'what': ['timing'], 'note': 'Hold longer after contact',
+        })
+        self.assertEqual(st, 200, sig)
+        self.assertFalse(sig['teach']['on'])
+
+        # Owner explicitly turns Teach on for genre:suspense
+        st, t_row = self.call('/api/feedback/teach', {'signal': sig['id'], 'target': 'genre:suspense'})
+        self.assertEqual(st, 200, t_row)
+        self.assertTrue(t_row['teach']['on'])
+
+        # Unknown signal refused
+        self.assertEqual(self.call('/api/feedback/teach', {'signal': 'F9999', 'target': 'genre:suspense'})[0], 400)
+
+        # Learning pending shows signal
+        st, lrn = self.call('/api/learning')
+        self.assertEqual(st, 200, lrn)
+        self.assertEqual(lrn['pending_count'], 1)
+        self.assertIn('genre:suspense', lrn['pending'])
+
+        # Draft proposal + decide reject/approve refusal when not fixture_ready
+        prop = learning.draft(
+            self.root, {'kind': 'genre', 'id': 'suspense'}, [sig['id']], 'minor',
+            [{'op': 'add', 'path': '/fields/cut_motivation_rules/-', 'value': 'Hold 12 frames after contact.'}],
+            who={'host': 'codex', 'model': 'test'}, library=self.lib_copy,
+        )
+        # Approving before fixture_ready is refused
+        self.assertEqual(self.call('/api/learning/decide', {
+            'proposal': prop['id'], 'decision': 'approve',
+        })[0], 400)
+
+        # Attach fixtures then approve via Studio API
+        old_fix = self.root / 'feedback/proposals/PRP-001/old_out'
+        new_fix = self.root / 'feedback/proposals/PRP-001/new_out'
+        old_fix.mkdir(parents=True)
+        new_fix.mkdir(parents=True)
+        (old_fix / 'shot.txt').write_text('old timing\n')
+        (new_fix / 'shot.txt').write_text('new timing\n')
+        learning.fixture(self.root / 'feedback/proposals/PRP-001/proposal.json', old_fix, new_fix, notes='ok')
+
+        st, decided = self.call('/api/learning/decide', {'proposal': prop['id'], 'decision': 'approve'})
+        self.assertEqual(st, 200, decided)
+        self.assertEqual(decided['status'], 'approved')
+        self.assertTrue((self.lib_copy / 'genres/suspense/1.1.0/preset.json').is_file())
+
+        # Approve endpoint with optional feedback_line creates approve_note (Teach off)
+        sfile = self.root / '02_screenplay/screenplay.md'
+        sfile.write_text(sfile.read_text() + '\n<!-- studio tweak -->\n')
+        st, ap = self.call('/api/approve', {
+            'step': '02', 'files': ['02_screenplay/screenplay.md'],
+            'owner_note': 'Approved in Studio test',
+            'feedback_line': 'Keep dialogue tighter next time',
+        })
+        self.assertEqual(st, 200, ap)
+        self.assertEqual(ap['approval']['revision'], '002')
+        self.assertEqual(ap['feedback']['kind'], 'approve_note')
+        self.assertFalse(ap['feedback']['teach']['on'])
+
+    def test_sse_events_stream_reports_file_change(self):
+        received = []
+
+        def reader():
+            req = urllib.request.Request(self.base + '/api/events')
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.headers.get('Content-Type'), 'text/event-stream')
+                for raw in resp:
+                    line = raw.decode('utf-8').strip()
+                    if line.startswith('data: '):
+                        received.append(json.loads(line[6:]))
+                        break
+
+        t = threading.Thread(target=reader, daemon=True)
+        t.start()
+        time.sleep(0.15)
+        (self.root / '02_screenplay/screenplay.md').write_text('# Changed externally\n')
+        t.join(timeout=3)
+        self.assertTrue(received, 'SSE stream did not emit a changed event')
+        self.assertEqual(received[0]['type'], 'changed')
+        self.assertIn('02_screenplay/screenplay.md', received[0]['files'])
+
+
+if __name__ == '__main__':
+    unittest.main()

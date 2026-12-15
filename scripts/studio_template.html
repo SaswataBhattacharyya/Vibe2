@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__ · Vibe2 Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236aa8ff'/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#0d1020;--bg2:#12162b;--card:#181d36;--card2:#1f2544;--line:#2c3459;--ink:#eef0fb;
@@ -17,46 +18,106 @@ body{background:radial-gradient(1200px 700px at 85% -10%,#2a2160 0%,transparent 
   radial-gradient(900px 600px at -10% 110%,#0f3b4a 0%,transparent 55%),var(--bg);
   color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}
 a{color:var(--blue)}
-button{font:inherit;color:inherit}
-.app{display:grid;grid-template-columns:270px 1fr;min-height:100vh}
-aside{position:sticky;top:0;height:100vh;overflow:auto;padding:22px 18px;border-right:1px solid var(--line);
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+input:focus,select:focus,textarea:focus{outline:1px solid var(--blue);border-color:var(--blue)}
+.shell{display:flex;flex-direction:column;min-height:100vh}
+/* Top bar */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px 18px;border-bottom:1px solid var(--line);
+  background:rgba(13,16,32,.94);backdrop-filter:blur(8px)}
+.proj-wrap{position:relative}
+.proj-btn{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:11px;
+  border:1px solid var(--line);background:var(--card2);cursor:pointer;font-weight:700}
+.proj-btn:hover{border-color:var(--blue)}
+.proj-menu{position:absolute;left:0;top:calc(100% + 6px);min-width:290px;background:var(--card);
+  border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:var(--shadow);display:none;z-index:30}
+.proj-menu.open{display:block}
+.proj-menu button{display:block;width:100%;text-align:left;padding:7px 10px;border-radius:8px;
+  border:0;background:transparent;cursor:pointer}
+.proj-menu button:hover{background:var(--card2)}
+.proj-menu .sec{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--faint);margin:8px 6px 4px}
+.top-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.set-chip{position:relative;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;
+  font-size:12.5px;font-weight:600;background:var(--card2);border:1px solid var(--line);cursor:pointer}
+.set-chip:hover{border-color:var(--blue)}
+.set-chip .k{color:var(--muted);font-weight:500}.set-chip .v{color:var(--faint);font-size:11.5px}
+.set-chip .udot{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber)}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tbtn{position:relative;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;
+  border:1px solid var(--line);background:var(--card2);cursor:pointer;font-size:13px;font-weight:600}
+.tbtn:hover{border-color:var(--blue)}
+.tbtn.primary{background:linear-gradient(90deg,#2e58c8,#6aa8ff);border-color:transparent;color:#fff}
+.badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;
+  border-radius:999px;font-size:11px;font-weight:800;background:var(--rose);color:#0d1020}
+.badge.amber{background:var(--amber)}.badge.green{background:var(--green)}.badge.muted{background:var(--card2);color:var(--muted);border:1px solid var(--line)}
+.app{display:grid;grid-template-columns:255px 1fr;flex:1;min-height:0}
+aside{position:sticky;top:56px;height:calc(100vh - 56px);overflow:auto;padding:20px 16px;border-right:1px solid var(--line);
   background:linear-gradient(180deg,rgba(18,22,43,.92),rgba(13,16,32,.92));backdrop-filter:blur(6px)}
-.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
-.logo{width:36px;height:36px;border-radius:11px;background:conic-gradient(from 200deg,var(--rose),var(--amber),var(--teal),var(--violet),var(--rose));
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.logo{width:34px;height:34px;border-radius:11px;background:conic-gradient(from 200deg,var(--rose),var(--amber),var(--teal),var(--violet),var(--rose));
   box-shadow:0 0 24px -4px rgba(169,139,255,.7)}
-.brand b{font-size:17px;letter-spacing:.2px}.brand small{display:block;color:var(--muted);font-size:12px}
-.prod{font-size:20px;font-weight:700;margin:4px 0 8px;line-height:1.2}
+.brand b{font-size:16px;letter-spacing:.2px}.brand small{display:block;color:var(--muted);font-size:11.5px}
+.prod{font-size:18px;font-weight:700;margin:4px 0 8px;line-height:1.2}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;
   background:var(--card2);border:1px solid var(--line);color:var(--ink);white-space:nowrap}
 .chip.soft{background:transparent;color:var(--muted)}
-nav.tabs{margin:20px 0;display:flex;flex-direction:column;gap:4px}
-nav.tabs button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;
+.chip.stale{border-color:rgba(255,122,154,.6);color:var(--rose);background:rgba(255,122,154,.12)}
+.chip.stale.muted{opacity:.65;color:var(--amber);border-color:rgba(255,190,85,.45)}
+.chip.untraced{border-color:rgba(255,190,85,.55);color:var(--amber);background:rgba(255,190,85,.12)}
+nav.tabs{margin:16px 0;display:flex;flex-direction:column;gap:4px}
+nav.tabs button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 12px;border-radius:12px;
   border:1px solid transparent;background:transparent;cursor:pointer;color:var(--muted);font-weight:600}
 nav.tabs button .k{margin-left:auto;font-size:11px;color:var(--faint);border:1px solid var(--line);border-radius:6px;padding:0 6px}
 nav.tabs button:hover{background:var(--card)}
 nav.tabs button.on{background:linear-gradient(90deg,rgba(106,168,255,.18),rgba(169,139,255,.08));color:var(--ink);border-color:rgba(106,168,255,.35)}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
-.side-h{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--faint);margin:18px 0 8px}
-main{padding:28px 36px 60px;min-width:0}
-h1{font-size:34px;margin:0 0 6px;letter-spacing:-.5px}
-h2{font-size:24px;margin:0 0 14px;letter-spacing:-.3px}
-h3{font-size:16px;margin:18px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
-.lead{color:var(--muted);max-width:70ch;margin:0 0 22px}
+.side-h{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--faint);margin:16px 0 8px}
+main{padding:24px 32px 72px;min-width:0}
+h1{font-size:32px;margin:0 0 6px;letter-spacing:-.5px}
+h2{font-size:22px;margin:0 0 12px;letter-spacing:-.3px}
+h3{font-size:14.5px;margin:16px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.lead{color:var(--muted);max-width:74ch;margin:0 0 18px}
 .grid{display:grid;gap:16px}
 .card{background:linear-gradient(180deg,var(--card),#151a31);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
-.stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.stat b{display:block;font-size:30px;line-height:1.1}.stat span{color:var(--muted);font-size:13px}
+.stats{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+.stat b{display:block;font-size:28px;line-height:1.1}.stat span{color:var(--muted);font-size:13px}
 .track{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;margin:10px 0 4px}
-.step{border-radius:12px;padding:10px 8px;text-align:center;background:var(--card2);border:1px solid var(--line);font-size:12px;min-height:76px}
-.step b{display:block;font-size:18px}.step i{display:block;font-style:normal;color:var(--muted);font-size:11px;line-height:1.25}
+.step{position:relative;border-radius:12px;padding:10px 6px;text-align:center;background:var(--card2);border:1px solid var(--line);font-size:11.5px;min-height:82px}
+.step b{display:block;font-size:17px}.step i{display:block;font-style:normal;color:var(--muted);font-size:10.5px;line-height:1.25;margin-top:3px}
 .step.approved{background:linear-gradient(180deg,rgba(95,214,138,.25),rgba(95,214,138,.06));border-color:rgba(95,214,138,.5)}
+.step.edited{background:linear-gradient(180deg,rgba(106,168,255,.26),rgba(106,168,255,.07));border-color:rgba(106,168,255,.6)}
 .step.open{background:linear-gradient(180deg,rgba(255,190,85,.25),rgba(255,190,85,.06));border-color:rgba(255,190,85,.55)}
 .step.stale{background:linear-gradient(180deg,rgba(255,122,154,.25),rgba(255,122,154,.06));border-color:rgba(255,122,154,.55)}
 .step.skipped{opacity:.45;border-style:dashed}
 .step.next{outline:2px solid var(--amber);outline-offset:2px}
 .callout{border-left:4px solid var(--c,var(--blue));background:rgba(255,255,255,.03);border-radius:10px;padding:10px 14px;margin:8px 0}
 .callout small{display:block;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--c,var(--blue));margin-bottom:2px}
+.conflict-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;
+  background:rgba(255,122,154,.16);border:1px solid rgba(255,122,154,.55);color:var(--ink);margin:10px 0}
+/* Card sub-tabs (Content / Prompt / Feedback) */
+.ctabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap}
+.ctabs button{border:1px solid var(--line);background:var(--bg2);padding:4px 11px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--muted)}
+.ctabs button.on{background:rgba(106,168,255,.2);border-color:var(--blue);color:var(--ink)}
+.prompt-lines{font:13px/1.55 ui-monospace,monospace;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:300px;overflow:auto}
+.pline{display:flex;gap:10px;padding:2px 6px;border-radius:6px;cursor:default;position:relative}
+.pline:hover{background:rgba(106,168,255,.14)}
+.pline .ln{color:var(--faint);min-width:26px;text-align:right;user-select:none}
+.pline .src-tip{margin-left:auto;font-size:11px;color:var(--teal);opacity:.85;white-space:nowrap}
+/* Feedback panel */
+.fb-box{display:flex;flex-direction:column;gap:10px}
+.verdicts,.whats{display:flex;flex-wrap:wrap;gap:6px}
+.vbtn,.wchip{border:1px solid var(--line);background:var(--bg2);padding:5px 11px;border-radius:999px;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--muted)}
+.vbtn.on.good{background:rgba(95,214,138,.22);border-color:var(--green);color:var(--green)}
+.vbtn.on.needs_change{background:rgba(255,190,85,.22);border-color:var(--amber);color:var(--amber)}
+.vbtn.on.wrong{background:rgba(255,122,154,.22);border-color:var(--rose);color:var(--rose)}
+.wchip.on{background:rgba(106,168,255,.22);border-color:var(--blue);color:var(--ink)}
+.teach-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-radius:10px;background:var(--bg2);border:1px solid var(--line)}
+/* Genre sliders */
+.mix-card{margin-bottom:16px}
+.mix-row{display:grid;grid-template-columns:110px 1fr 48px;gap:10px;align-items:center;margin:6px 0}
+.mix-row input[type=range]{width:100%;padding:0;accent-color:var(--violet)}
 /* Story */
 .beats{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .beat{position:relative;padding:16px 16px 14px 18px;border-radius:16px;background:var(--card);border:1px solid var(--line);overflow:hidden}
@@ -67,7 +128,7 @@ h3{font-size:16px;margin:18px 0 8px;color:var(--muted);text-transform:uppercase;
 .code{display:inline-block;padding:0 7px;border-radius:6px;font:600 12px ui-monospace,monospace;background:#2a3157;color:#cfd6ff}
 .code.q{background:rgba(255,190,85,.18);color:var(--amber)}.code.l{background:rgba(63,214,198,.16);color:var(--teal)}
 /* Screenplay */
-.script{max-width:860px;margin:0 auto;background:#f6f1e6;color:#1d1b16;border-radius:14px;padding:46px 60px;box-shadow:var(--shadow);
+.script{max-width:860px;margin:0 auto;background:#f6f1e6;color:#1d1b16;border-radius:14px;padding:42px 54px;box-shadow:var(--shadow);
   font:17px/1.7 Georgia,"Iowan Old Style","Palatino Linotype",serif}
 .script h1{font-size:30px;text-align:center;color:#1d1b16;margin-bottom:4px}
 .script h2{font:700 15px/1.4 ui-monospace,"Courier New",monospace;text-transform:uppercase;background:#1d1b16;color:#f6f1e6;padding:8px 12px;border-radius:6px;margin:30px 0 12px}
@@ -80,21 +141,23 @@ h3{font-size:16px;margin:18px 0 8px;color:var(--muted);text-transform:uppercase;
 /* Slides */
 .deckbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
 .deckbar .sp{flex:1}
-.btn{border:1px solid var(--line);background:var(--card2);padding:7px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+.btn{border:1px solid var(--line);background:var(--card2);padding:6px 13px;border-radius:10px;cursor:pointer;font-weight:600}
 .btn:hover{border-color:var(--blue)}.btn:disabled{opacity:.4;cursor:default}
+.btn.primary{background:linear-gradient(90deg,#2e58c8,#6aa8ff);border-color:transparent;color:#fff}
+.btn.danger{background:rgba(255,122,154,.18);border-color:rgba(255,122,154,.55);color:var(--rose)}
 .thumbs{display:flex;gap:6px;overflow:auto;padding-bottom:6px;margin-bottom:12px}
 .thumbs button{flex:none;border:2px solid transparent;border-radius:10px;padding:4px 8px;background:var(--card);cursor:pointer;font-weight:700;font-size:12px}
 .thumbs button.on{border-color:var(--c,var(--blue));background:var(--card2)}
 .slide{border-radius:22px;overflow:hidden;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow)}
-.slide-head{display:flex;align-items:center;gap:12px;padding:16px 22px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 38%,transparent),transparent 70%)}
+.slide-head{display:flex;align-items:center;gap:12px;padding:16px 22px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 38%,transparent),transparent 70%);flex-wrap:wrap}
 .slide-head .sid{font-size:30px;font-weight:900;letter-spacing:-1px}
 .slide-head .title{font-size:21px;font-weight:700}
-.slide-head .meta{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.slide-head .meta{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
 .slide-body{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;padding:20px 22px 22px}
 .panel-main{position:relative;border-radius:14px;overflow:hidden;background:#0a0c18;aspect-ratio:16/9;border:1px solid var(--line)}
 .panel-main img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
 .panel-main .cap{position:absolute;left:10px;bottom:10px;background:rgba(10,12,24,.75);padding:3px 10px;border-radius:8px;font-size:12px;font-weight:700}
-.empty{display:flex;align-items:center;justify-content:center;height:100%;color:var(--faint);font-size:13px;border:2px dashed var(--line);border-radius:14px}
+.empty{display:flex;align-items:center;justify-content:center;height:100%;color:var(--faint);font-size:13px;border:2px dashed var(--line);border-radius:14px;padding:14px;text-align:center}
 .panel-row{display:flex;gap:8px;margin-top:8px}
 .panel-row img{width:110px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;border:2px solid transparent;cursor:pointer;opacity:.75}
 .panel-row img.on{border-color:var(--c);opacity:1}
@@ -111,27 +174,24 @@ h3{font-size:16px;margin:18px 0 8px;color:var(--muted);text-transform:uppercase;
 .actor{font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.6px}
 .line{background:rgba(63,214,198,.08);border:1px solid rgba(63,214,198,.3);border-radius:12px;padding:10px 14px;margin:8px 0}
 .line b{color:var(--teal)}
-/* Board */
+/* Board & Sheets & Clips */
 .board{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
-.pcard{border-radius:16px;overflow:hidden;background:var(--card);border:1px solid var(--line);cursor:pointer;transition:transform .15s}
-.pcard:hover{transform:translateY(-3px);border-color:var(--c)}
-.pcard .img{aspect-ratio:16/9;background:#0a0c18}
+.pcard{border-radius:16px;overflow:hidden;background:var(--card);border:1px solid var(--line);transition:transform .15s}
+.pcard:hover{border-color:var(--c)}
+.pcard .img{aspect-ratio:16/9;background:#0a0c18;cursor:pointer}
 .pcard img{width:100%;height:100%;object-fit:cover;display:block}
 .pcard .txt{padding:10px 12px;font-size:13px;border-top:4px solid var(--c)}
-.pcard .txt b{font-size:14px}
-/* Sheets */
 .sheets{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))}
 .sheet img{width:100%;border-radius:12px;display:block;cursor:zoom-in;margin:8px 0}
 details summary{cursor:pointer;color:var(--blue);font-weight:600;font-size:13px}
-details pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;color:var(--muted);background:var(--bg2);padding:12px;border-radius:10px;max-height:340px;overflow:auto}
-/* Clips */
+details pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;color:var(--muted);background:var(--bg2);padding:12px;border-radius:10px;max-height:320px;overflow:auto}
 .clip{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px}
 .switch{display:inline-flex;border-radius:12px;background:var(--bg2);border:1px solid var(--line);padding:3px}
-.switch button{border:0;background:transparent;padding:7px 14px;border-radius:9px;cursor:pointer;font-weight:700;color:var(--muted)}
+.switch button{border:0;background:transparent;padding:7px 14px;border-radius:9px;cursor:pointer;font-weight:700;color:var(--muted);white-space:nowrap}
 .switch button.on.blender{background:linear-gradient(90deg,#3a5bd9,#6aa8ff);color:#fff}
 .switch button.on.direct_h3{background:linear-gradient(90deg,#d24d84,#ff9a5a);color:#fff}
 .switch button:disabled{cursor:not-allowed}
-.switch button{white-space:nowrap}aside .switch button{padding:6px 9px;font-size:13px}
+aside .switch button{padding:6px 9px;font-size:13px}
 .switch.big button{padding:10px 20px;font-size:15px}
 .note{font-size:12.5px;color:var(--faint)}
 .vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
@@ -142,54 +202,100 @@ details pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;color:var(
 .ref img{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
 table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:1px}
-.toast{position:fixed;right:22px;bottom:22px;background:var(--card2);border:1px solid var(--line);padding:12px 16px;border-radius:12px;box-shadow:var(--shadow);display:none;max-width:380px}
-.lightbox{position:fixed;inset:0;background:rgba(5,6,14,.92);display:none;align-items:center;justify-content:center;z-index:9;cursor:zoom-out;padding:3vh 3vw}
+/* Drawers & Modals */
+.drawer-bg{position:fixed;inset:0;background:rgba(5,6,14,.62);z-index:40;display:none;justify-content:flex-end}
+.drawer-bg.open{display:flex}
+.drawer{width:min(680px,95vw);height:100%;background:var(--bg2);border-left:1px solid var(--line);
+  padding:20px 24px;overflow:auto;box-shadow:var(--shadow)}
+.drawer-head{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}
+.drawer-head h2{margin:0;flex:1}
+.modal-bg{position:fixed;inset:0;background:rgba(5,6,14,.74);z-index:50;display:none;align-items:center;justify-content:center;padding:20px}
+.modal-bg.open{display:flex}
+.modal{width:min(640px,96vw);max-height:88vh;overflow:auto;background:var(--card);border:1px solid var(--line);
+  border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+.modal h2{margin-top:0}
+.modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.side-by-side{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.diff-box{font:12.5px/1.45 ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre-wrap;max-height:240px;overflow:auto}
+.tag-inh{color:var(--faint);font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.tag-chg{color:var(--amber);font-size:11px;border:1px solid rgba(255,190,85,.5);border-radius:6px;padding:1px 6px;background:rgba(255,190,85,.12)}
+.footer{position:fixed;bottom:0;left:0;right:0;padding:6px 18px;background:rgba(13,16,32,.9);border-top:1px solid var(--line);
+  display:flex;align-items:center;gap:14px;font-size:12px;color:var(--muted);z-index:15}
+.toast{position:fixed;right:22px;bottom:42px;background:var(--card2);border:1px solid var(--blue);padding:11px 16px;border-radius:12px;box-shadow:var(--shadow);display:none;max-width:420px;z-index:60}
+.lightbox{position:fixed;inset:0;background:rgba(5,6,14,.92);display:none;align-items:center;justify-content:center;z-index:70;cursor:zoom-out;padding:3vh 3vw}
 .lightbox img{max-width:100%;max-height:100%;border-radius:12px}
-.present aside{display:none}.present .app{grid-template-columns:1fr}.present main{padding:16px 26px}
+.present aside,.present .topbar,.present .footer{display:none}.present .app{grid-template-columns:1fr}.present main{padding:16px 26px}
 .present .slide-body{min-height:calc(100vh - 220px)}
-@media (max-width:1100px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.slide-body,.clip{grid-template-columns:1fr}.track{grid-template-columns:repeat(6,1fr)}.cam{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1100px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.slide-body,.clip,.side-by-side{grid-template-columns:1fr}.track{grid-template-columns:repeat(6,1fr)}.cam{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
-<div class="app">
-  <aside>
-    <div class="brand"><div class="logo"></div><div><b>Vibe2 Studio</b><small>production reader</small></div></div>
-    <div class="prod" id="prod"></div>
-    <div class="chips" id="profile"></div>
-    <nav class="tabs" id="tabs"></nav>
-    <div class="side-h">How clips are made</div>
-    <div id="side-route"></div>
-    <div class="side-h">Keys</div>
-    <div class="note">1–8 switch tabs · ← → move between slides · P presentation mode · Esc closes</div>
-  </aside>
-  <main id="main"></main>
+<div class="shell">
+  <header class="topbar" id="topbar"></header>
+  <div class="app">
+    <aside>
+      <div class="brand"><div class="logo"></div><div><b>Vibe2 Studio</b><small id="mode-lbl">production reader</small></div></div>
+      <div class="prod" id="prod"></div>
+      <div class="chips" id="profile"></div>
+      <nav class="tabs" id="tabs"></nav>
+      <div class="side-h">How clips are made</div>
+      <div id="side-route"></div>
+      <div class="side-h">Keys</div>
+      <div class="note">1–8 switch tabs · ← → move between slides · P presentation mode · Esc closes</div>
+    </aside>
+    <main id="main"></main>
+  </div>
+  <footer class="footer" id="footer"></footer>
 </div>
+<div class="drawer-bg" id="drawer-bg"><div class="drawer" id="drawer"></div></div>
+<div class="modal-bg" id="modal-bg"><div class="modal" id="modal"></div></div>
 <div class="lightbox" id="lightbox"><img alt=""></div>
 <div class="toast" id="toast"></div>
 <script type="application/json" id="vibe2-data">__DATA__</script>
 <script>
 (() => {
 'use strict';
-const D = JSON.parse(document.getElementById('vibe2-data').textContent);
-const board = D.shotboard || {};
-const shots = Object.fromEntries((board.shots || []).map(s => [s.id, s]));
-const order = board.order || [];
-const clipPlan = board.clip_plan || [];
-const shotClip = {}; clipPlan.forEach(c => c.shots.forEach(s => shotClip[s] = c.clip));
-const fps = board.fps || 24;
-const scope = (D.direction && D.direction.scope_beats) || null;
+let D = JSON.parse(document.getElementById('vibe2-data').textContent);
 const LIVE = location.protocol.startsWith('http');
 let canWrite = false;
+let recentProjects = {current: '', recent: [], items: []};
+let libraryData = null;
+let learningData = D.pending_learning || {pending: {}, pending_count: 0, proposals: []};
+let promptsData = D.prompts || {items: []};
+let openDrawer = null; // 'prompts' | 'library' | 'learning' | 'log' | null
+let libFocus = null;   // {kind, id}
+let logSub = 'changes';
+let cardTab = {};      // key -> 'content' | 'prompt' | 'feedback'
+let dirtyCards = {};   // key -> {file, base_hash}
+let cardConflict = {}; // key -> {who, current_hash}
+let fbDraft = {};      // key -> {verdict, what:[], note:'', teachOn:false, target:''}
+let sliderDraft = {};  // sceneId -> {genre: pct}
+let editScriptMode = false;
+let scriptDraft = '';
+let slideIndex = 0, panelPick = {};
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const url = p => p ? encodeURI(p) : '';
-const secs = f => (f / fps).toFixed(1) + ' s';
 const $ = (sel, el = document) => el.querySelector(sel);
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3600); };
 
-// One colour per beat, spaced round the wheel so neighbours never look alike.
-const beatIds = (D.beats.length ? D.beats.map(b => b.id) : [...new Set((board.shots||[]).flatMap(s => s.beats || []))]);
-const beatColor = {}; beatIds.forEach((id, i) => beatColor[id] = `hsl(${(i * 137.5 + 200) % 360} 78% 64%)`);
-const sceneIds = (board.scenes || []).map(s => s.id);
+function derived() {
+  const board = D.shotboard || {};
+  const shots = Object.fromEntries((board.shots || []).map(s => [s.id, s]));
+  const order = board.order || [];
+  const clipPlan = board.clip_plan || [];
+  const shotClip = {}; clipPlan.forEach(c => c.shots.forEach(s => shotClip[s] = c.clip));
+  const fps = board.fps || 24;
+  const scope = (D.direction && D.direction.scope_beats) || null;
+  const beatIds = ((D.beats || []).length ? D.beats.map(b => b.id) : [...new Set((board.shots || []).flatMap(s => s.beats || []))]);
+  const beatColor = {}; beatIds.forEach((id, i) => beatColor[id] = `hsl(${(i * 137.5 + 200) % 360} 78% 64%)`);
+  const lines = {};
+  (D.screenplay || '').replace(/>\s*\*\*(.+?)\*\*.*?`(L\d{3})`\s*(\*\(.+?\)\*)?\s*\n>\s*(.+)/g, (m, who, id, how, text) => {
+    lines[id] = {who: who.trim(), how: (how || '').replace(/[*()]/g, ''), text: text.trim()}; return m;
+  });
+  return {board, shots, order, clipPlan, shotClip, fps, scope, beatColor, lines};
+}
+const secs = (f, fps = 24) => (f / fps).toFixed(1) + ' s';
 const actorColor = name => {
   const known = {lion: 'var(--ochre)', mouse: 'var(--cyan)'};
   const key = String(name).toLowerCase();
@@ -197,51 +303,309 @@ const actorColor = name => {
   let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return `hsl(${h} 70% 62%)`;
 };
-const shotColor = s => beatColor[(shots[s] && shots[s].beats || [])[0]] || 'var(--blue)';
-const btag = id => `<span class="btag" style="--c:${beatColor[id] || 'var(--blue)'}">${esc(id)}</span>`;
 
-// Dialogue text from the screenplay: a speaker line with `Lnnn`, then the quoted line.
-const lines = {};
-(D.screenplay || '').replace(/>\s*\*\*(.+?)\*\*.*?`(L\d{3})`\s*(\*\(.+?\)\*)?\s*\n>\s*(.+)/g, (m, who, id, how, text) => {
-  lines[id] = {who: who.trim(), how: (how || '').replace(/[*()]/g, ''), text: text.trim()}; return m;
-});
-
-function inline(text) {
+function btag(id, beatColor) { return `<span class="btag" style="--c:${beatColor[id] || 'var(--blue)'}">${esc(id)}</span>`; }
+function inline(text, beatColor) {
   return esc(text)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/`(Q\d{3})`/g, '<span class="code q">$1</span>')
     .replace(/`(L\d{3})`/g, '<span class="code l">$1</span>')
     .replace(/`(.+?)`/g, '<span class="code">$1</span>')
-    .replace(/\[(B\d{2})\]/g, (m, id) => btag(id));
+    .replace(/\[(B\d{2})\]/g, (m, id) => btag(id, beatColor));
 }
-function markdown(md) {
+function markdown(md, beatColor) {
   const out = []; let para = [], quote = [];
   const flush = () => {
-    if (para.length) out.push('<p>' + inline(para.join(' ')) + '</p>');
-    if (quote.length) out.push('<blockquote>' + quote.map(inline).join('<br>') + '</blockquote>');
+    if (para.length) out.push('<p>' + inline(para.join(' '), beatColor) + '</p>');
+    if (quote.length) out.push('<blockquote>' + quote.map(q => inline(q, beatColor)).join('<br>') + '</blockquote>');
     para = []; quote = [];
   };
-  for (const raw of md.split('\n')) {
-    const line = raw.trimEnd();
-    let m;
+  for (const raw of (md || '').split('\n')) {
+    const line = raw.trimEnd(); let m;
     if (!line.trim()) { flush(); continue; }
-    if ((m = line.match(/^(#{1,4})\s+(.*)/))) { flush(); const n = Math.min(m[1].length, 3); out.push(`<h${n}>${inline(m[2])}</h${n}>`); continue; }
+    if ((m = line.match(/^(#{1,4})\s+(.*)/))) { flush(); const n = Math.min(m[1].length, 3); out.push(`<h${n}>${inline(m[2], beatColor)}</h${n}>`); continue; }
     if (/^---+$/.test(line)) { flush(); out.push('<hr>'); continue; }
-    if (line.startsWith('>')) { if (para.length) { out.push('<p>' + inline(para.join(' ')) + '</p>'); para = []; } quote.push(line.replace(/^>\s?/, '')); continue; }
+    if (line.startsWith('>')) { if (para.length) { out.push('<p>' + inline(para.join(' '), beatColor) + '</p>'); para = []; } quote.push(line.replace(/^>\s?/, '')); continue; }
     if (quote.length) flush();
-    if ((m = line.match(/^\s*[-*]\s+(.*)/))) { flush(); out.push('<p>• ' + inline(m[1]) + '</p>'); continue; }
+    if ((m = line.match(/^\s*[-*]\s+(.*)/))) { flush(); out.push('<p>• ' + inline(m[1], beatColor) + '</p>'); continue; }
     para.push(line.trim());
   }
-  flush();
-  return out.join('');
+  flush(); return out.join('');
 }
-
 function img(path, alt, cls = '') {
   return path ? `<img class="${cls}" src="${url(path)}" alt="${esc(alt)}" loading="lazy" data-zoom>` : `<div class="empty">Empty slot · ${esc(alt)}</div>`;
 }
 
-/* ---------- route ---------- */
+/* ---------- API helpers ---------- */
+async function apiGet(path) {
+  const res = await fetch(path, {cache: 'no-store'});
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || res.status);
+  return body;
+}
+async function apiPost(path, payload) {
+  const res = await fetch(path, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json();
+  return {ok: res.ok, status: res.status, body};
+}
+async function refreshState(fromSse = false) {
+  if (!LIVE) return;
+  try {
+    const next = await apiGet('/api/state');
+    // Never overwrite open, dirty cards: mark conflict if their underlying file changed.
+    for (const [ckey, info] of Object.entries(dirtyCards)) {
+      const nh = (next.file_hashes || {})[info.file];
+      if (nh && info.base_hash && nh !== info.base_hash) {
+        const last = (next.changes_tail || []).slice().reverse().find(c => c.file === info.file);
+        cardConflict[ckey] = {who: (last && last.who && last.who.host) || 'another editor', current_hash: nh};
+      }
+    }
+    D = next;
+    promptsData = D.prompts || {items: []};
+    learningData = D.pending_learning || {pending: {}, pending_count: 0, proposals: []};
+    render();
+    if (openDrawer) renderDrawer();
+  } catch (err) {
+    if (!fromSse) toast('Refresh failed: ' + err.message);
+  }
+}
+
+/* ---------- Stale badges ---------- */
+function staleFor(step, item = null) {
+  const items = (D.stale && D.stale.items) || [];
+  return items.filter(s => s.step === step && (item === null || s.item === item || s.item === null));
+}
+function staleBadgeHtml(entries) {
+  if (!entries || !entries.length) return '';
+  return entries.map(e => {
+    const muted = e.choice === 'keep' ? 'muted' : '';
+    const dis = canWrite ? ` <button class="btn" style="padding:1px 6px;font-size:11px;margin-left:4px" data-dismiss-stale="${esc(e.step)}" data-dismiss-item="${esc(e.item || '')}">×</button>` : '';
+    return `<span class="chip stale ${muted}" title="${esc(e.reason)}">stale · ${esc(e.reason)}${dis}</span>`;
+  }).join(' ');
+}
+
+/* ---------- Top bar ---------- */
+function renderTopbar() {
+  const proj = D.project || {};
+  const pinned = proj.pinned || {};
+  const dir = D.direction || {};
+  const dots = D.update_dots || {};
+  const chipKinds = ['type', 'genre', 'style', 'look'];
+  const chipsHtml = chipKinds.map(k => {
+    const p = pinned[k] || dir[k] || null;
+    if (!p) return '';
+    const dot = dots[k] ? `<span class="udot" title="Update available: ${esc(dots[k])}"></span>` : '';
+    return `<button class="set-chip" data-open-lib="${k}:${esc(p.id)}"><span class="k">${k[0].toUpperCase() + k.slice(1)}</span> ${esc(p.id)} <span class="v">${esc(p.version)}</span>${dot}</button>`;
+  }).join('');
+  const learnCount = (learningData && learningData.pending_count) || 0;
+  const recentItems = (recentProjects.items || []).map(it =>
+    `<button data-open-proj="${esc(it.path)}"><b>${esc(it.name)}</b><div class="note">${esc(it.path)}</div></button>`
+  ).join('') || '<div class="note" style="padding:6px">No recent projects</div>';
+  $('#topbar').innerHTML = `
+    <div class="proj-wrap">
+      <button class="proj-btn" id="proj-btn">${esc(proj.name || D.state.production)} ▾</button>
+      <div class="proj-menu" id="proj-menu">
+        ${canWrite ? `<button data-proj-action="new">+ New project…</button>
+        <button data-proj-action="open">Open folder…</button>
+        <button data-proj-action="duplicate">Duplicate current…</button>` : '<div class="note" style="padding:6px">Read-only (file://)</div>'}
+        <div class="sec">Recent</div>
+        ${recentItems}
+      </div>
+    </div>
+    <div class="top-chips">${chipsHtml}</div>
+    <div class="top-actions">
+      <button class="tbtn" data-drawer="prompts">Prompts</button>
+      <button class="tbtn" data-drawer="library">Library</button>
+      <button class="tbtn" data-drawer="learning">Learning ${learnCount ? `<span class="badge">${learnCount}</span>` : ''}</button>
+      <button class="tbtn" data-drawer="log">Log</button>
+      ${canWrite ? '<button class="tbtn primary" data-open-approve>Approve…</button>' : ''}
+    </div>`;
+  $('#footer').innerHTML = `<span>${canWrite ? 'Live Studio · 127.0.0.1' : 'Read-only · file://'}</span>
+    <span>${(D.changes_tail || []).length} changes logged</span>
+    <a href="#" data-drawer="log" style="margin-left:auto">Open Log drawer</a>`;
+}
+
+/* ---------- Prompt & Feedback card sub-tabs ---------- */
+function findPromptItem(itemId, fallbackPath, fallbackText) {
+  const all = (promptsData && promptsData.items) || [];
+  let hit = all.find(p => p.item === itemId || (fallbackPath && p.prompt === fallbackPath));
+  if (hit) return hit;
+  return {
+    target: '', item: itemId, prompt: fallbackPath || '', text: fallbackText || '',
+    hash: fallbackPath ? (D.file_hashes || {})[fallbackPath] || null : null,
+    trace: null, untraced: true, history: [],
+  };
+}
+
+function renderPromptPane(ckey, pitem) {
+  const linesArr = (pitem.text || '').split('\n');
+  const traceMap = {};
+  if (pitem.trace && Array.isArray(pitem.trace.lines)) {
+    pitem.trace.lines.forEach(l => traceMap[l.n] = l.sources || []);
+  }
+  const applied = (pitem.trace && pitem.trace.applied_rules) || [];
+  const conf = cardConflict[ckey];
+  const confHtml = conf ? `<div class="conflict-bar">Changed by <b>${esc(conf.who)}</b> just now: reload this card
+    <button class="btn" style="margin-left:auto" data-reload-card="${esc(ckey)}" data-file="${esc(pitem.prompt)}">Reload card</button></div>` : '';
+  const badge = pitem.untraced ? '<span class="chip untraced">untraced</span>' : `<span class="chip" style="color:var(--green)">traced · ${esc((pitem.trace || {}).target || '')}</span>`;
+  const renderedLines = pitem.text ? `<div class="prompt-lines">${linesArr.map((txt, i) => {
+    const srcs = traceMap[i + 1] || [];
+    const tip = srcs.length ? srcs.join(', ') : '';
+    return `<div class="pline" title="${esc(tip || 'no trace')}" data-trace-line="${esc(tip)}" data-ckey="${esc(ckey)}"><span class="ln">${i + 1}</span><span>${esc(txt)}</span>${tip ? `<span class="src-tip">${esc(tip)}</span>` : ''}</div>`;
+  }).join('')}</div>` : '<div class="empty">No prompt file yet</div>';
+  const editor = canWrite && pitem.prompt ? `<div style="margin-top:10px">
+    <textarea rows="5" style="width:100%" data-prompt-edit="${esc(ckey)}" data-file="${esc(pitem.prompt)}" data-hash="${esc(pitem.hash || '')}">${esc(pitem.text)}</textarea>
+    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn primary" data-save-prompt="${esc(ckey)}" data-file="${esc(pitem.prompt)}">Save prompt</button></div></div>` : '';
+  const hist = (pitem.history || []).length ? `<details style="margin-top:10px"><summary>History (${pitem.history.length})</summary>
+    ${pitem.history.map(h => `<div style="margin:8px 0"><div class="note">${esc(h.name)}</div><pre>${esc(h.text)}</pre></div>`).join('')}</details>` : '';
+  return `${confHtml}<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+    ${badge}${pitem.prompt ? `<span class="code">${esc(pitem.prompt)}</span>` : ''}
+    ${applied.length ? `<span class="note">Applied rules: ${applied.map(esc).join(', ')}</span>` : ''}
+  </div>${renderedLines}${editor}${hist}`;
+}
+
+function targetOptions() {
+  const opts = [];
+  const proj = D.project || {};
+  const pinned = proj.pinned || {};
+  for (const k of ['type', 'genre', 'style', 'look']) {
+    const p = pinned[k];
+    if (p && p.id) opts.push(`${k}:${p.id}`);
+  }
+  (proj.genres_available || []).forEach(g => { const v = `genre:${g.id}`; if (!opts.includes(v)) opts.push(v); });
+  ['h3', 'image', 'first-frame', 'blender', 'bgm'].forEach(m => opts.push(`model:${m}`));
+  return opts;
+}
+
+function renderFeedbackPane(ckey, itemType, itemId, step, defaultTarget = '') {
+  const draft = fbDraft[ckey] || (fbDraft[ckey] = {verdict: 'needs_change', what: [], note: '', teachOn: false, target: defaultTarget || targetOptions()[0] || 'genre:suspense'});
+  const existing = (D.feedback || []).filter(s => s.item && s.item.id === itemId);
+  const whatList = D.feedback_what || ['story', 'coverage', 'camera', 'timing', 'performance', 'light', 'sound', 'continuity', 'look', 'model_behavior'];
+  const opts = targetOptions();
+  if (draft.target && !opts.includes(draft.target)) opts.unshift(draft.target);
+  const form = canWrite ? `<div class="fb-box">
+    <div class="verdicts">
+      ${[['good', 'Good'], ['needs_change', 'Needs change'], ['wrong', 'Wrong']].map(([v, lbl]) =>
+        `<button class="vbtn ${v} ${draft.verdict === v ? 'on' : ''}" data-fb-verdict="${v}" data-ckey="${esc(ckey)}">${lbl}</button>`).join('')}
+    </div>
+    <div class="whats">
+      ${whatList.map(w => `<button class="wchip ${draft.what.includes(w) ? 'on' : ''}" data-fb-what="${w}" data-ckey="${esc(ckey)}">${esc(w)}</button>`).join('')}
+    </div>
+    <textarea rows="2" placeholder="Note for the director…" data-fb-note="${esc(ckey)}">${esc(draft.note)}</textarea>
+    <div class="teach-row">
+      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700">
+        <input type="checkbox" data-fb-teach="${esc(ckey)}" ${draft.teachOn ? 'checked' : ''}> Teach
+      </label>
+      <select data-fb-target="${esc(ckey)}" ${draft.teachOn ? '' : 'disabled'}>
+        ${opts.map(o => `<option value="${esc(o)}" ${draft.target === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+      </select>
+      <span class="note">Only you turn Teach on.</span>
+      <button class="btn primary" style="margin-left:auto" data-fb-submit="${esc(ckey)}" data-itype="${esc(itemType)}" data-iid="${esc(itemId)}" data-istep="${esc(step)}">Save feedback</button>
+    </div>
+  </div>` : '<div class="note">Read-only mode — open through scripts/studio.py to leave feedback.</div>';
+  const list = existing.length ? `<div style="margin-top:12px">${existing.map(s => {
+    const isOn = s.teach && s.teach.on;
+    const tgt = isOn && s.teach.target ? `${s.teach.target.kind}:${s.teach.target.id}` : '';
+    return `<div class="callout" style="--c:${isOn ? 'var(--amber)' : 'var(--blue)'}">
+      <small>${esc(s.id)} · ${esc(s.kind)} ${s.verdict ? '· ' + esc(s.verdict) : ''} ${(s.what || []).join(', ')}</small>
+      <div>${esc(s.note || '')}</div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
+        <span class="chip ${isOn ? '' : 'soft'}">${isOn ? 'Teach → ' + esc(tgt) : 'Project feedback only'}</span>
+        ${canWrite ? `<button class="btn" style="padding:2px 9px;font-size:12px" data-toggle-teach="${esc(s.id)}" data-teach-on="${isOn ? '1' : '0'}" data-teach-default="${esc(tgt || draft.target)}">${isOn ? 'Turn Teach off' : 'Turn Teach on'}</button>` : ''}
+      </div>
+    </div>`;
+  }).join('')}</div>` : '<div class="note" style="margin-top:8px">No feedback recorded for this item yet.</div>';
+  return form + list;
+}
+
+function cardSubtabsHtml(ckey, active, staleList = []) {
+  return `<div class="ctabs">
+    <button class="${active === 'content' ? 'on' : ''}" data-ctab="${esc(ckey)}" data-cval="content">Content</button>
+    <button class="${active === 'prompt' ? 'on' : ''}" data-ctab="${esc(ckey)}" data-cval="prompt">Prompt</button>
+    <button class="${active === 'feedback' ? 'on' : ''}" data-ctab="${esc(ckey)}" data-cval="feedback">Feedback</button>
+    ${staleBadgeHtml(staleList)}
+  </div>`;
+}
+
+/* ---------- Per-scene genre sliders ---------- */
+function rescaleMix(mix, changedGenre, newVal) {
+  const val = Math.max(0, Math.min(100, Math.round(newVal)));
+  const keys = Object.keys(mix);
+  const others = keys.filter(k => k !== changedGenre);
+  const next = {[changedGenre]: val};
+  const rem = 100 - val;
+  if (!others.length) { next[changedGenre] = 100; return next; }
+  const oldSum = others.reduce((a, k) => a + (mix[k] || 0), 0);
+  let assigned = 0;
+  others.forEach((k, idx) => {
+    if (idx === others.length - 1) {
+      next[k] = Math.max(0, rem - assigned);
+    } else {
+      const share = oldSum > 0 ? Math.round(rem * (mix[k] || 0) / oldSum) : Math.floor(rem / others.length);
+      next[k] = Math.max(0, Math.min(rem - assigned, share));
+      assigned += next[k];
+    }
+  });
+  return next;
+}
+
+function renderSceneMixCards() {
+  const sm = D.scenes_mix || {};
+  const sceneKeys = Object.keys(sm);
+  if (!sceneKeys.length) return '';
+  return sceneKeys.map(sc => {
+    const info = sm[sc];
+    const baseMix = Object.fromEntries((info.available_genres || Object.keys(info.mix || {})).map(g => [g, (info.mix || {})[g] || 0]));
+    const cur = sliderDraft[sc] || baseMix;
+    const keys = Object.keys(cur);
+    const sum = keys.reduce((a, k) => a + cur[k], 0);
+    const top = Math.max(...keys.map(k => cur[k]));
+    const leaders = keys.filter(k => cur[k] === top);
+    const isTie = leaders.length > 1;
+    const ckey = 'scene:' + sc;
+    const ct = cardTab[ckey] || 'content';
+    let body = '';
+    if (ct === 'prompt') {
+      body = renderPromptPane(ckey, findPromptItem(sc, '', ''));
+    } else if (ct === 'feedback') {
+      body = renderFeedbackPane(ckey, 'scene', sc, '03');
+    } else {
+      const sliders = keys.map(g => `<div class="mix-row">
+        <b>${esc(g)}</b>
+        <input type="range" min="0" max="100" value="${cur[g]}" data-mix-scene="${esc(sc)}" data-mix-genre="${esc(g)}" ${canWrite ? '' : 'disabled'}>
+        <span class="code">${cur[g]}%</span>
+      </div>`).join('');
+      const targetChips = Object.entries(info.beat_targets || {}).map(([g, n]) => {
+        const act = (info.actual_beats || {})[g] || 0;
+        return `<span class="chip">${esc(g)}: target ${n} · actual ${act}</span>`;
+      }).join('');
+      const conflicts = (info.conflicts || []).map(c => `<div class="callout" style="--c:var(--rose)"><small>Blend conflict</small>${esc(typeof c === 'string' ? c : JSON.stringify(c))}</div>`).join('');
+      const tiePicker = isTie && canWrite ? `<select data-tie-scene="${esc(sc)}">${leaders.map(g => `<option value="${esc(g)}">Tie-break lead: ${esc(g)}</option>`).join('')}</select>` : '';
+      body = `${sliders}
+        <div class="chips" style="margin-top:8px">
+          <span class="chip" style="border-color:var(--violet)">Sum: ${sum}%</span>
+          <span class="chip" style="border-color:var(--teal)">Lead: ${esc(isTie ? leaders.join(' / ') + ' (tie)' : leaders[0] || info.lead || '—')}</span>
+          ${targetChips}
+        </div>
+        ${conflicts}
+        ${canWrite ? `<div style="display:flex;gap:8px;align-items:center;margin-top:10px">${tiePicker}<button class="btn primary" data-apply-mix="${esc(sc)}">Apply scene mix</button></div>` : ''}`;
+    }
+    return `<div class="card mix-card">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+        <b style="font-size:18px">${esc(sc)} · Genre mix</b>
+        <span class="note">${info.total_beats || 0} beats in scene</span>
+      </div>
+      ${cardSubtabsHtml(ckey, ct, staleFor('03', sc))}
+      ${body}
+    </div>`;
+  }).join('');
+}
+
+/* ---------- Route ---------- */
 const ROUTE_NAME = {blender: 'Blender guide', direct_h3: 'Direct H3'};
 function switchHtml(clip, mode, big) {
   const dis = canWrite ? '' : 'disabled';
@@ -250,61 +614,58 @@ function switchHtml(clip, mode, big) {
 }
 function routeNote() {
   return canWrite ? '<div class="note">Changes are saved to route.json and logged with the time.</div>'
-    : `<div class="note">Read-only here. To switch, run <span class="code">python3 vibe2/scripts/studio.py &lt;production&gt;</span> and open the address it prints.</div>`;
+    : `<div class="note">Read-only here. Run <span class="code">python3 vibe2/scripts/studio.py &lt;production&gt;</span> to edit.</div>`;
 }
 async function setRoute(clip, mode) {
-  const res = await fetch('/api/route', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({clip: clip || null, mode})});
-  const body = await res.json();
-  if (!res.ok) { toast('Not saved: ' + (body.error || res.status)); return; }
+  const {ok, body} = await apiPost('/api/route', {clip: clip || null, mode});
+  if (!ok) { toast('Not saved: ' + (body.error || 'error')); return; }
   D.route = body; toast(`${clip || 'All clips'} → ${ROUTE_NAME[mode]}`); render();
 }
-document.addEventListener('click', e => {
-  const b = e.target.closest('.switch button');
-  if (b && !b.disabled) { setRoute(b.parentElement.dataset.clip, b.dataset.mode); return; }
-  const z = e.target.closest('[data-zoom]');
-  if (z) { const lb = $('#lightbox'); $('img', lb).src = z.src; lb.style.display = 'flex'; return; }
-  if (e.target.closest('#lightbox')) $('#lightbox').style.display = 'none';
-});
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3200); }
 
-/* ---------- views ---------- */
-const stepNames = {'01':'Brief','02':'Screenplay','03':'Shot board','04':'Sheets','05':'Storyboard','06':'Fill slots',
+/* ---------- Views ---------- */
+const stepNames = {'01':'Brief','02':'Screenplay','03':'Shot board','04':'Cast and world','05':'Storyboard','06':'Fill slots',
   '07':'Clips and route','08':'Blender','09':'First frames','10':'H3 takes','11':'Stitch and lock','12':'Audio post'};
-function allDirect() { return clipPlan.length && clipPlan.every(c => D.route.per_clip[c.clip] === 'direct_h3'); }
 
 function overview() {
+  const {shots, order, clipPlan, fps, scope} = derived();
   const st = D.state, steps = st.steps;
   const dir = D.direction || {};
-  const total = order.reduce((a, s) => a + (shots[s].intended_frames || 0), 0);
-  const panelsFilled = Object.values(D.panels).filter(p => p.image).length;
-  const sheetsSel = Object.values(D.sheets).filter(s => s.file).length;
+  const total = order.reduce((a, s) => a + ((shots[s] && shots[s].intended_frames) || 0), 0);
+  const panelsFilled = Object.values(D.panels || {}).filter(p => p.image).length;
+  const sheetsSel = Object.values(D.sheets || {}).filter(s => s.file).length;
+  const allDirect = clipPlan.length && clipPlan.every(c => (D.route.per_clip || {})[c.clip] === 'direct_h3');
+  const editedSet = new Set(D.edited_steps || []);
   const track = D.steps.map(n => {
     const e = steps[n] || {status: 'not_started'};
+    const stItems = staleFor(n);
     let cls = e.status, label = e.status === 'approved' ? 'approved rev ' + e.revision : e.status.replace('_', ' ');
-    if (n === '08' && allDirect() && e.status !== 'approved') { cls = 'skipped'; label = 'skipped · direct H3'; }
-    return `<div class="step ${cls} ${st.next_step === n ? 'next' : ''}"><b>${n}</b>${esc(stepNames[n])}<i>${esc(label)}</i></div>`;
+    if (stItems.some(x => x.choice !== 'keep')) { cls = 'stale'; label = 'stale'; }
+    else if (editedSet.has(n) && e.status === 'approved') { cls = 'edited'; label = 'edited since rev ' + e.revision; }
+    if (n === '08' && allDirect && e.status !== 'approved') { cls = 'skipped'; label = 'skipped · direct H3'; }
+    return `<div class="step ${cls} ${st.next_step === n ? 'next' : ''}" data-step-tile="${n}"><b>${n}</b>${esc(stepNames[n])}<i>${esc(label)}</i></div>`;
   }).join('');
-  const beatsIn = scope ? scope.length : D.beats.length;
-  return `<h1>${esc(st.production)}</h1>
-  <p class="lead">${esc((dir.type||{}).id || '')} · ${esc((dir.style||{}).id || '')} · ${esc((dir.look||{}).id || '')} — ${esc(dir.aspect_ratio || '')} at ${fps} fps.
-  ${scope ? `Directing beats ${esc(scope[0])}–${esc(scope[scope.length-1])} of ${D.beats.length} for now.` : ''}</p>
+  const beatsIn = scope ? scope.length : (D.beats || []).length;
+  const staleAll = (D.stale && D.stale.items) || [];
+  return `<h1>${esc((D.project && D.project.name) || st.production)}</h1>
+  <p class="lead">${esc((dir.type || {}).id || '')} · ${esc((dir.style || {}).id || '')} · ${esc((dir.look || {}).id || '')} — ${esc((dir.format || {}).aspect_ratio || dir.aspect_ratio || '')} at ${fps} fps.
+  ${scope ? `Directing beats ${esc(scope[0])}–${esc(scope[scope.length - 1])} of ${(D.beats || []).length}.` : ''}</p>
   <div class="grid stats">
     <div class="card stat"><b>${beatsIn}</b><span>story beats in scope</span></div>
-    <div class="card stat"><b>${order.length}</b><span>shots · ${secs(total)}</span></div>
+    <div class="card stat"><b>${order.length}</b><span>shots · ${secs(total, fps)}</span></div>
     <div class="card stat"><b>${clipPlan.length}</b><span>clips for H3</span></div>
-    <div class="card stat"><b>${sheetsSel}/${Object.keys(D.sheets).length}</b><span>sheets selected</span></div>
-    <div class="card stat"><b>${panelsFilled}/${Object.keys(D.panels).length}</b><span>storyboard panels</span></div>
+    <div class="card stat"><b>${sheetsSel}/${Object.keys(D.sheets || {}).length}</b><span>sheets selected</span></div>
+    <div class="card stat"><b>${panelsFilled}/${Object.keys(D.panels || {}).length}</b><span>storyboard panels</span></div>
   </div>
   <h3>Pipeline</h3><div class="track">${track}</div>
-  <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:18px">
+  ${staleAll.length ? `<div class="card" style="margin-top:14px"><b>Stale items (${staleAll.length})</b><div class="chips" style="margin-top:8px">${staleBadgeHtml(staleAll)}</div></div>` : ''}
+  <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:16px">
     <div class="card"><h2 style="font-size:18px">Next</h2>
       <div class="callout" style="--c:var(--amber)"><small>Step ${esc(st.next_step || '—')}</small>${esc(stepNames[st.next_step] || 'All steps approved')}</div>
       ${st.open_question ? `<div class="callout" style="--c:var(--rose)"><small>Open question</small>${esc(st.open_question)}</div>` : ''}
       ${(st.pending_jobs || []).map(j => `<div class="callout" style="--c:var(--violet)"><small>Pending job</small>${esc(j.provider)} · ${esc(j.item)} · ${esc(j.status)}</div>`).join('')}
     </div>
     <div class="card"><h2 style="font-size:18px">How clips are made</h2>
-      <p class="note" style="margin-top:0">After the storyboard, each clip goes either through a Blender guide (gray-box animation → first frame → H3) or straight to H3 with the pictures the director proposes and you confirm.</p>
+      <p class="note" style="margin-top:0">After the storyboard, each clip goes either through a Blender guide or straight to H3 with the pictures you confirm.</p>
       ${switchHtml(null, D.route.default, true)}
       <div style="margin-top:10px" class="chips">${clipPlan.map(c => `<span class="chip">${c.clip} · ${ROUTE_NAME[D.route.per_clip[c.clip]]}</span>`).join('')}</div>
       ${routeNote()}
@@ -313,41 +674,70 @@ function overview() {
 }
 
 function story() {
+  const {board, scope, beatColor} = derived();
   const map = board.beat_map || {};
-  return `<h2>Story beats</h2><p class="lead">Every beat the brief promises, in order. Coloured beats are being directed now; each colour follows the beat through the screenplay and the shots.</p>
-  <div class="grid beats">${D.beats.map(b => {
+  return `<h2>Story beats</h2><p class="lead">Every beat the brief promises, in order. Scene genre sliders control the mix per scene.</p>
+  ${renderSceneMixCards()}
+  <div class="grid beats">${(D.beats || []).map(b => {
     const out = scope && !scope.includes(b.id);
-    return `<div class="beat ${out ? 'out' : ''}" style="--c:${beatColor[b.id]}"><div class="id">${b.id}${out ? ' · later' : ''}</div>${inline(b.text)}
+    return `<div class="beat ${out ? 'out' : ''}" style="--c:${beatColor[b.id]}"><div class="id">${b.id}${out ? ' · later' : ''}</div>${inline(b.text, beatColor)}
       <div class="shots">${(map[b.id] || []).map(s => `<span class="chip" style="cursor:pointer" data-goto="${s}">${s}</span>`).join('')}</div></div>`;
   }).join('')}</div>`;
 }
 
 function screenplay() {
-  return D.screenplay ? `<div class="script">${markdown(D.screenplay)}</div>` : '<div class="empty" style="height:200px">No approved screenplay yet</div>';
+  const {beatColor} = derived();
+  const rel = '02_screenplay/screenplay.md';
+  const conf = cardConflict['screenplay'];
+  const confHtml = conf ? `<div class="conflict-bar">Changed by <b>${esc(conf.who)}</b> just now: reload this card
+    <button class="btn" style="margin-left:auto" data-reload-card="screenplay" data-file="${rel}">Reload</button></div>` : '';
+  const bar = canWrite ? `<div class="deckbar"><h2 style="margin:0">Screenplay</h2><span class="sp"></span>
+    <button class="btn" data-toggle-script-edit>${editScriptMode ? 'View formatted' : 'Edit screenplay'}</button></div>` : '';
+  if (editScriptMode && canWrite) {
+    return `${bar}${confHtml}<div class="card">
+      <textarea rows="20" style="width:100%;font-family:ui-monospace,monospace" id="script-editor">${esc(scriptDraft || D.screenplay || '')}</textarea>
+      <div style="margin-top:10px;display:flex;gap:8px"><button class="btn primary" data-save-script>Save screenplay</button></div></div>`;
+  }
+  return `${bar}${confHtml}` + (D.screenplay ? `<div class="script">${markdown(D.screenplay, beatColor)}</div>` : '<div class="empty" style="height:200px">No screenplay yet</div>');
 }
 
-let slideIndex = 0, panelPick = {};
 function shotSlide(id) {
-  const s = shots[id]; const c = shotColor(id);
+  const {board, shots, shotClip, fps, beatColor, lines} = derived();
+  const s = shots[id];
+  const idx = (board.shots || []).findIndex(x => x.id === id);
+  const c = beatColor[(s.beats || [])[0]] || 'var(--blue)';
   const panels = s.panels || [];
   const pick = panelPick[id] || panels[0];
-  const p = D.panels[pick] || {};
+  const p = (D.panels || {})[pick] || {};
   const fr = s.framing || {}, cam = s.camera || {};
   const frames = s.intended_frames || 1;
   const growth = cam.growth_pct ? (cam.growth_pct > 0 ? '+' : '') + cam.growth_pct + '%' : '0%';
-  const marks = (s.blocking || []).map((b, i) => `<div class="mk" title="f${b.frame} · ${esc(b.actor)}: ${esc(b.action)}" style="left:${Math.min(98, Math.max(2, b.frame / frames * 100))}%;background:${actorColor(b.actor)}">${i + 1}</div>`).join('');
-  const legend = board.sound_cues || {};
-  const hard = (s.cues || []).filter(q => legend[q] && legend[q].kind === 'hard' && legend[q].shot === id)
-    .map(q => `<div class="ql" title="${q} · ${esc(legend[q].description)}" style="left:${legend[q].frame / frames * 100}%"></div>`).join('');
-  return `<div class="slide" style="--c:${c}">
-    <div class="slide-head"><div class="sid">${id}</div><div><div class="title">${esc(s.title || '')}</div>
-      <div class="note">${esc(s.scene)} · clip ${esc(shotClip[id] || '—')} · setup ${esc(fr.setup || '—')} · ${s.transition_in ? esc(s.transition_in) + ' in' : ''}</div></div>
-      <div class="meta">${(s.beats || []).map(btag).join('')}<span class="chip">${frames} fr · ${secs(frames)}</span></div></div>
-    <div class="slide-body">
+  const ckey = 'shot:' + id;
+  const ct = cardTab[ckey] || 'content';
+  const conf = cardConflict[ckey];
+  const confHtml = conf ? `<div class="conflict-bar" style="margin:12px 22px 0">Changed by <b>${esc(conf.who)}</b> just now: reload this card
+    <button class="btn" style="margin-left:auto" data-reload-card="${esc(ckey)}" data-file="03_shotboard/shotboard.json">Reload this card</button></div>` : '';
+  let bodyHtml = '';
+  if (ct === 'prompt') {
+    const pitem = findPromptItem(pick || id, p.prompt_path || '', p.prompt || '');
+    bodyHtml = `<div style="padding:18px 22px">${renderPromptPane(ckey, pitem)}</div>`;
+  } else if (ct === 'feedback') {
+    bodyHtml = `<div style="padding:18px 22px">${renderFeedbackPane(ckey, 'shot', id, '03')}</div>`;
+  } else {
+    const marks = (s.blocking || []).map((b, i) => `<div class="mk" title="f${b.frame} · ${esc(b.actor)}: ${esc(b.action)}" style="left:${Math.min(98, Math.max(2, b.frame / frames * 100))}%;background:${actorColor(b.actor)}">${i + 1}</div>`).join('');
+    const legend = board.sound_cues || {};
+    const hard = (s.cues || []).filter(q => legend[q] && legend[q].kind === 'hard' && legend[q].shot === id)
+      .map(q => `<div class="ql" title="${q} · ${esc(legend[q].description)}" style="left:${legend[q].frame / frames * 100}%"></div>`).join('');
+    const frameEditor = canWrite ? `<span style="display:inline-flex;align-items:center;gap:4px">
+      <input type="number" min="12" max="345" value="${frames}" style="width:76px;padding:3px 7px" data-shot-frames="${esc(id)}" data-shot-idx="${idx}">
+      <button class="btn" style="padding:3px 9px;font-size:12px" data-save-frames="${esc(id)}" data-shot-idx="${idx}">Save fr</button></span>` : `<span class="chip">${frames} fr · ${secs(frames, fps)}</span>`;
+    const moveVal = cam.move || 'locked';
+    const moveChoices = ['locked', 'slow push', 'push', 'fast push', 'slow pull', 'pull', 'track'];
+    const moveCtrl = canWrite ? `<select style="padding:2px 6px;width:100%" data-shot-move="${esc(id)}" data-shot-idx="${idx}">${moveChoices.map(m => `<option value="${m}" ${m === moveVal ? 'selected' : ''}>${m}</option>`).join('')}</select>` : `<b>${esc(moveVal)}</b>`;
+    bodyHtml = `<div class="slide-body">
       <div>
         <div class="panel-main">${p.image ? img(p.image, pick) + `<div class="cap">${esc(pick)}</div>` : `<div class="empty">Panel ${esc(pick || '—')} not filled</div>`}</div>
         ${panels.length > 1 ? `<div class="panel-row">${panels.map(q => D.panels[q] && D.panels[q].image ? `<img class="${q === pick ? 'on' : ''}" src="${url(D.panels[q].image)}" alt="${q}" data-panel="${q}" data-shot="${id}">` : '').join('')}</div>` : ''}
-        ${p.prompt ? `<details style="margin-top:8px"><summary>Panel prompt</summary><pre>${esc(p.prompt)}</pre></details>` : ''}
         <h3>Timing and blocking</h3>
         <div class="timebar">${hard}${marks}<span class="fr" style="left:0">0</span><span class="fr" style="right:0">${frames - 1}</span></div>
         <div class="blk">${(s.blocking || []).map((b, i) => `<div class="f">${i + 1} · f${b.frame}</div><div class="actor" style="color:${actorColor(b.actor)}">${esc(b.actor)}</div><div>${esc(b.action)}</div>`).join('')}</div>
@@ -358,82 +748,137 @@ function shotSlide(id) {
         <div class="callout" style="--c:var(--rose)"><small>Why it ends</small>${esc(s.why_it_ends)}</div>
         <div class="cam">
           <div><small>Size</small><b>${esc(fr.size)}</b></div><div><small>Lens</small><b>${esc(fr.lens_mm)} mm</b></div>
-          <div><small>Move</small><b>${esc(cam.move)}</b></div><div><small>Growth</small><b>${growth}</b></div>
+          <div><small>Move</small>${moveCtrl}</div><div><small>Growth</small><b>${growth}</b></div>
         </div>
         <div class="callout" style="--c:var(--violet)"><small>Angle and composition</small>${esc(fr.angle)}. ${esc(fr.composition)}</div>
         ${s.light ? `<div class="callout" style="--c:var(--ochre)"><small>Light</small>${esc(s.light)}</div>` : ''}
         ${(s.dialogue || []).map(l => { const x = lines[l] || {}; return `<div class="line"><span class="code l">${l}</span> <b>${esc(x.who || '')}</b> <span class="note">${esc(x.how || '')}</span><br>${esc(x.text || '')}</div>`; }).join('')}
         ${(s.cues || []).length ? `<div style="margin:8px 0">${s.cues.map(q => `<div class="note" style="margin:3px 0"><span class="code q">${q}</span> ${esc((legend[q] || {}).description || '')}</div>`).join('')}</div>` : ''}
         ${s.cut_test ? `<div class="callout" style="--c:var(--green)"><small>Cut test</small><b>Gain:</b> ${esc(s.cut_test.gain)}<br><b>Staying would lose:</b> ${esc(s.cut_test.loss)}</div>` : ''}
-        ${s.continuity ? `<div class="note" style="margin-top:8px"><b>Continuity:</b> ${esc(s.continuity)}</div>` : ''}
         ${s.review_question ? `<div class="callout" style="--c:var(--teal)"><small>Ask yourself</small>${esc(s.review_question)}</div>` : ''}
       </div>
-    </div></div>`;
+    </div>`;
+    return `<div class="slide" style="--c:${c}">
+      <div class="slide-head"><div class="sid">${id}</div><div><div class="title">${esc(s.title || '')}</div>
+        <div class="note">${esc(s.scene)} · clip ${esc(shotClip[id] || '—')} · setup ${esc(fr.setup || '—')} · ${s.transition_in ? esc(s.transition_in) + ' in' : ''}</div></div>
+        <div class="meta">${(s.beats || []).map(b => btag(b, beatColor)).join('')}${frameEditor}</div></div>
+      <div style="padding:12px 22px 0">${cardSubtabsHtml(ckey, ct, staleFor('03', id))}</div>
+      ${confHtml}${bodyHtml}</div>`;
+  }
+  return `<div class="slide" style="--c:${c}">
+    <div class="slide-head"><div class="sid">${id}</div><div><div class="title">${esc(s.title || '')}</div>
+      <div class="note">${esc(s.scene)} · clip ${esc(shotClip[id] || '—')} · setup ${esc(fr.setup || '—')}</div></div>
+      <div class="meta">${(s.beats || []).map(b => btag(b, beatColor)).join('')}<span class="chip">${frames} fr · ${secs(frames, fps)}</span></div></div>
+    <div style="padding:12px 22px 0">${cardSubtabsHtml(ckey, ct, staleFor('03', id))}</div>
+    ${confHtml}${bodyHtml}</div>`;
 }
+
 function shotsView() {
-  if (!order.length) return '<div class="empty" style="height:200px">No approved shot board yet</div>';
+  const {shots, order, beatColor} = derived();
+  if (!order.length) return '<div class="empty" style="height:200px">No shot board yet</div>';
   slideIndex = Math.max(0, Math.min(slideIndex, order.length - 1));
   const id = order[slideIndex];
+  const sc = shots[id] && shots[id].scene;
+  const scMix = sc && (D.scenes_mix || {})[sc] ? renderSceneMixCards() : '';
   return `<div class="deckbar"><h2 style="margin:0">Shots</h2><span class="sp"></span>
     <button class="btn" data-nav="-1" ${slideIndex ? '' : 'disabled'}>← Previous</button>
     <span class="chip">${slideIndex + 1} / ${order.length}</span>
     <button class="btn" data-nav="1" ${slideIndex < order.length - 1 ? '' : 'disabled'}>Next →</button>
     <button class="btn" data-present>Present (P)</button></div>
-    <div class="thumbs">${order.map((s, i) => `<button class="${i === slideIndex ? 'on' : ''}" style="--c:${shotColor(s)}" data-goto="${s}"><span class="dot" style="display:inline-block;background:${shotColor(s)};margin-right:5px"></span>${s}</button>`).join('')}</div>
-    ${shotSlide(id)}`;
+    <div class="thumbs">${order.map((s, i) => {
+      const col = beatColor[(shots[s].beats || [])[0]] || 'var(--blue)';
+      return `<button class="${i === slideIndex ? 'on' : ''}" style="--c:${col}" data-goto="${s}"><span class="dot" style="display:inline-block;background:${col};margin-right:5px"></span>${s}</button>`;
+    }).join('')}</div>
+    ${shotSlide(id)}
+    <div style="margin-top:16px">${scMix}</div>`;
 }
 
 function storyboard() {
+  const {shots, order, shotClip, beatColor} = derived();
   const items = [];
   order.forEach(s => (shots[s].panels || []).forEach(p => items.push([p, s])));
-  return `<h2>Storyboard</h2><p class="lead">The comic-book read of the film, in edit order. Click a panel to open its shot.</p>
+  return `<h2>Storyboard</h2><p class="lead">The comic-book read of the film, in edit order.</p>
   <div class="grid board">${items.map(([p, s]) => {
-    const d = D.panels[p] || {};
-    const head = (d.prompt.match(/^#\s*(.+)$/m) || [, p])[1];
-    return `<div class="pcard" style="--c:${shotColor(s)}" data-goto="${s}" data-pick="${p}"><div class="img">${d.image ? `<img src="${url(d.image)}" alt="${p}" loading="lazy">` : '<div class="empty">Empty slot</div>'}</div>
-      <div class="txt"><b>${esc(head)}</b><div class="note">${(shots[s].beats || []).map(btag).join('')} clip ${esc(shotClip[s] || '')}</div></div></div>`;
+    const d = (D.panels || {})[p] || {};
+    const ckey = 'panel:' + p;
+    const ct = cardTab[ckey] || 'content';
+    const col = beatColor[(shots[s].beats || [])[0]] || 'var(--blue)';
+    const head = ((d.prompt || '').match(/^#\s*(.+)$/m) || [, p])[1];
+    let inner = '';
+    if (ct === 'prompt') inner = `<div style="padding:10px">${renderPromptPane(ckey, findPromptItem(p, d.prompt_path, d.prompt))}</div>`;
+    else if (ct === 'feedback') inner = `<div style="padding:10px">${renderFeedbackPane(ckey, 'panel', p, '05')}</div>`;
+    else inner = `<div class="img" data-goto="${s}" data-pick="${p}">${d.image ? `<img src="${url(d.image)}" alt="${p}" loading="lazy">` : '<div class="empty">Empty slot</div>'}</div>
+      <div class="txt"><b>${esc(head)}</b><div class="note">${(shots[s].beats || []).map(b => btag(b, beatColor)).join('')} clip ${esc(shotClip[s] || '')}</div></div>`;
+    return `<div class="pcard" style="--c:${col}"><div style="padding:8px 10px 0">${cardSubtabsHtml(ckey, ct, staleFor('05', p))}</div>${inner}</div>`;
   }).join('')}</div>`;
 }
 
 function sheets() {
-  const items = Object.entries(D.sheets).sort();
-  return `<h2>Cast and world</h2><p class="lead">The selected sheet for each character and place. These are the pictures H3 and the first frames refer to.</p>
-  <div class="grid sheets">${items.map(([id, s]) => `<div class="card sheet"><div style="display:flex;align-items:center;gap:8px">
-    <b style="font-size:18px">${esc(id)}</b><span class="chip soft">${esc(s.kind)}</span>${s.file ? '<span class="chip" style="color:var(--green)">selected</span>' : '<span class="chip" style="color:var(--amber)">not selected</span>'}</div>
-    ${s.file ? img(s.file, id) : '<div class="empty" style="height:180px;margin:8px 0">No selection yet</div>'}
-    ${s.prompt ? `<details><summary>Sheet prompt</summary><pre>${esc(s.prompt)}</pre></details>` : ''}</div>`).join('')}</div>`;
+  const items = Object.entries(D.sheets || {}).sort();
+  return `<h2>Cast and world</h2><p class="lead">The selected sheet for each character and place.</p>
+  <div class="grid sheets">${items.map(([id, s]) => {
+    const ckey = 'sheet:' + id;
+    const ct = cardTab[ckey] || 'content';
+    let inner = '';
+    if (ct === 'prompt') inner = renderPromptPane(ckey, findPromptItem(id, s.prompt_path, s.prompt));
+    else if (ct === 'feedback') inner = renderFeedbackPane(ckey, 'sheet', id, '04');
+    else inner = `${s.file ? img(s.file, id) : '<div class="empty" style="height:180px;margin:8px 0">No selection yet</div>'}`;
+    return `<div class="card sheet"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <b style="font-size:18px">${esc(id)}</b><span class="chip soft">${esc(s.kind)}</span>${s.file ? '<span class="chip" style="color:var(--green)">selected</span>' : '<span class="chip" style="color:var(--amber)">not selected</span>'}</div>
+      ${cardSubtabsHtml(ckey, ct, staleFor('04', id))}${inner}</div>`;
+  }).join('')}</div>`;
 }
 
 function refList(refs) {
   if (!refs) return '';
-  return refs.references.map(r => {
+  return (refs.references || []).map(r => {
     const isImg = r.file && /\.(png|jpe?g|webp)$/i.test(r.file);
     return `<div class="ref">${isImg ? img(r.file, r.label) : `<div class="empty" style="height:68px">${esc((r.file || '').split('/').pop())}</div>`}
       <div><b>${esc(r.label)}</b> <span class="chip soft">${esc(r.kind || r.retention || '')}</span> <span class="note">${esc(r.source || '')}</span><br>${esc(r.role)}${r.why ? `<div class="note">${esc(r.why)}</div>` : ''}</div></div>`;
   }).join('');
 }
+
 function clips() {
-  return `<h2>Clips</h2><p class="lead">Each clip is one H3 generation. Pick how it is made; the director then prepares what that route needs and asks you before anything is generated.</p>
+  const {shots, clipPlan, fps, beatColor} = derived();
+  const stColor = {approved: 'var(--green)', discarded: 'var(--rose)', take: 'var(--amber)', guide: 'var(--blue)', clip: 'var(--violet)', still: 'var(--faint)', 'first frame': 'var(--teal)'};
+  return `<h2>Clips</h2><p class="lead">Each clip is one H3 generation. Studio never starts generation.</p>
   <div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><b>All clips</b>${switchHtml(null, D.route.default, true)}${routeNote()}</div>
   <div class="grid">${clipPlan.map(c => {
     const mode = D.route.per_clip[c.clip];
-    const frames = c.shots.reduce((a, s) => a + (shots[s].intended_frames || 0), 0);
-    const r = D.refs[c.clip] || {};
+    const frames = c.shots.reduce((a, s) => a + ((shots[s] && shots[s].intended_frames) || 0), 0);
+    const r = (D.refs || {})[c.clip] || {};
     const refs = mode === 'direct_h3' ? r.direct : r.blender;
-    const media = D.media[c.clip] || [];
-    const stColor = {approved: 'var(--green)', discarded: 'var(--rose)', take: 'var(--amber)', guide: 'var(--blue)', clip: 'var(--violet)', still: 'var(--faint)'};
-    return `<div class="card"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
-      <b style="font-size:22px">${c.clip}</b>${c.shots.map(s => `<span class="chip" style="cursor:pointer;border-color:${shotColor(s)}" data-goto="${s}">${s}</span>`).join('')}
-      <span class="chip soft">${frames} fr · ${secs(frames)}</span><span style="margin-left:auto">${switchHtml(c.clip, mode, false)}</span></div>
-      <div class="clip"><div>
+    const media = (D.media || {})[c.clip] || [];
+    const ckey = 'clip:' + c.clip;
+    const ct = cardTab[ckey] || 'content';
+    let inner = '';
+    if (ct === 'prompt') {
+      inner = renderPromptPane(ckey, findPromptItem(c.clip, `10_takes/${c.clip}/h3.prompt.txt`, ''));
+    } else if (ct === 'feedback') {
+      inner = renderFeedbackPane(ckey, 'clip', c.clip, '07');
+    } else {
+      inner = `<div class="clip"><div>
         <div class="note" style="margin-bottom:6px">${esc(c.note || '')}</div>
         <h3 style="margin-top:6px">${mode === 'direct_h3' ? 'Pictures for H3' : 'Guide references'}</h3>
-        ${refs ? (refs.proposal ? '<div class="callout" style="--c:var(--amber)"><small>Proposal</small>Waiting for your confirmation in chat (step 09).</div>' : '') + refList(refs)
-          : `<div class="note">${mode === 'direct_h3' ? 'The director has not proposed pictures for this clip yet.' : 'Prepared at step 09 from the Blender cut list.'}</div>`}
-      </div><div><h3 style="margin-top:6px">Media</h3>
-        ${media.length ? `<div class="vids">${media.map(m => `<div class="vid"><div class="st" style="color:${stColor[m.state] || 'var(--muted)'}">${esc(m.state)}</div>
-          ${/\.png$/i.test(m.file) ? img(m.file, m.name) : `<video src="${url(m.file)}" controls preload="metadata"></video>`}<div class="note">${esc(m.name)}</div></div>`).join('')}</div>` : '<div class="note">Nothing rendered yet.</div>'}
-      </div></div></div>`;
+        ${refs ? (refs.proposal ? '<div class="callout" style="--c:var(--amber)"><small>Proposal</small>Waiting for confirmation in chat.</div>' : '') + refList(refs)
+          : `<div class="note">Prepared at step 07/10.</div>`}
+      </div><div><h3 style="margin-top:6px">Media (first frames &amp; takes)</h3>
+        ${media.length ? `<div class="vids">${media.map(m => {
+          const mtype = m.state === 'first frame' ? 'first_frame' : 'take';
+          const mkey = `${mtype}:${c.clip}/${m.name}`;
+          const mct = cardTab[mkey] || 'content';
+          let mbody = '';
+          if (mct === 'prompt') mbody = renderPromptPane(mkey, findPromptItem(`${c.clip}/${m.name}`, mtype === 'first_frame' ? `09_first_frames/${c.clip}/first_frame.prompt.md` : `10_takes/${c.clip}/h3.prompt.txt`, ''));
+          else if (mct === 'feedback') mbody = renderFeedbackPane(mkey, mtype, `${c.clip}/${m.name}`, mtype === 'first_frame' ? '09' : '10');
+          else mbody = `${/\.png$/i.test(m.file) ? img(m.file, m.name) : `<video src="${url(m.file)}" controls preload="metadata"></video>`}<div class="note">${esc(m.name)}</div>`;
+          return `<div class="vid"><div class="st" style="color:${stColor[m.state] || 'var(--muted)'}">${esc(m.state)}</div>${cardSubtabsHtml(mkey, mct)}${mbody}</div>`;
+        }).join('')}</div>` : '<div class="note">Nothing rendered yet.</div>'}
+      </div></div>`;
+    }
+    return `<div class="card"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">
+      <b style="font-size:22px">${c.clip}</b>${c.shots.map(s => `<span class="chip" style="cursor:pointer;border-color:${beatColor[(shots[s].beats || [])[0]] || 'var(--blue)'}" data-goto="${s}">${s}</span>`).join('')}
+      <span class="chip soft">${frames} fr · ${secs(frames, fps)}</span><span style="margin-left:auto">${switchHtml(c.clip, mode, false)}</span></div>
+      ${cardSubtabsHtml(ckey, ct, staleFor('07', c.clip))}${inner}</div>`;
   }).join('')}</div>`;
 }
 
@@ -446,38 +891,498 @@ function decisions() {
   ${rlog.length ? `<h3>Route changes</h3><div class="card"><table><tbody>${rlog.map(r => `<tr><td>${esc(r.time.slice(0, 16).replace('T', ' '))}</td><td>${esc(r.clip || 'all clips')}</td><td>${esc(ROUTE_NAME[r.from])} → ${esc(ROUTE_NAME[r.to])}</td><td>${esc(r.host)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
 }
 
+/* ---------- Drawers ---------- */
+async function openDrawerPanel(name, focus = null) {
+  openDrawer = name;
+  if (focus) libFocus = focus;
+  $('#drawer-bg').classList.add('open');
+  if (LIVE) {
+    try {
+      if (name === 'library') libraryData = await apiGet('/api/library');
+      if (name === 'prompts') promptsData = await apiGet('/api/prompts');
+      if (name === 'learning') learningData = await apiGet('/api/learning');
+    } catch (err) { toast('Load failed: ' + err.message); }
+  }
+  renderDrawer();
+}
+function closeDrawer() { openDrawer = null; $('#drawer-bg').classList.remove('open'); }
+
+function renderDrawer() {
+  const el = $('#drawer');
+  if (!openDrawer) return;
+  const head = title => `<div class="drawer-head"><h2>${esc(title)}</h2><button class="btn" data-close-drawer>Close</button></div>`;
+  if (openDrawer === 'prompts') {
+    const items = (promptsData && promptsData.items) || [];
+    el.innerHTML = head('Prompts') + (items.length ? items.map(p =>
+      `<div class="card" style="margin-bottom:12px"><b>${esc(p.target)} · ${esc(p.item)}</b>${renderPromptPane('drawer-p:' + p.prompt, p)}</div>`
+    ).join('') : '<div class="empty">No traced prompts in prompts/index.json yet.</div>');
+    return;
+  }
+  if (openDrawer === 'library') {
+    const presets = (libraryData && libraryData.presets) || [];
+    const proj = D.project || {};
+    const upgradeBanner = proj.preset_format === 'profiles-0' && canWrite
+      ? `<div class="callout" style="--c:var(--amber)"><small>Legacy production (profiles-0)</small>Upgrade to library-1 to switch or fork presets.
+        <div style="margin-top:6px"><button class="btn primary" data-upgrade-lib>Upgrade to library-1…</button></div></div>` : '';
+    const groups = ['type', 'genre', 'style', 'look', 'model'].map(kind => {
+      const list = presets.filter(p => p.kind === kind);
+      if (!list.length) return '';
+      return `<h3>${kind}</h3>` + list.map(p => {
+        const isFocus = libFocus && libFocus.kind === kind && libFocus.id === p.id;
+        const fieldsRows = Object.entries(p.fields || {}).map(([fpath, meta]) =>
+          `<tr><td><span class="code">${esc(fpath)}</span></td><td><span class="${meta.change === 'changed' ? 'tag-chg' : 'tag-inh'}">${esc(meta.change)}</span></td><td class="note">${esc(Array.isArray(meta.source) ? meta.source.join(', ') : meta.source)}</td></tr>`
+        ).join('');
+        const useBtn = canWrite && kind !== 'model' && proj.preset_format === 'library-1'
+          ? `<button class="btn primary" data-use-preset="${kind}" data-to="${esc(p.id)}@${esc(p.versions[0])}">Use ${esc(p.versions[0])}</button>` : '';
+        const forkBtn = canWrite && kind !== 'model'
+          ? `<button class="btn" data-fork-open="${kind}" data-fork-from="${esc(p.id)}@${esc(p.versions[0])}">Fork…</button>` : '';
+        return `<div class="card" style="margin-bottom:10px;${isFocus ? 'border-color:var(--blue)' : ''}">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <b>${esc(p.name)}</b> <span class="code">${esc(p.id)}</span>
+            <span class="chip soft">${p.versions.map(esc).join(', ')}</span>
+            ${p.pinned.length ? `<span class="chip" style="color:var(--green)">pinned ${esc(p.pinned.join(','))}</span>` : ''}
+            ${p.update_available ? '<span class="badge amber">update</span>' : ''}
+            <span style="margin-left:auto;display:flex;gap:6px">${useBtn}${forkBtn}</span>
+          </div>
+          <div class="note" style="margin:6px 0">${esc(p.intent)}</div>
+          ${p.parents && p.parents.length ? `<div class="note">Parents: ${p.parents.map(esc).join(' → ')}</div>` : ''}
+          <details ${isFocus ? 'open' : ''}><summary>Fields (inherited / changed)</summary>
+            ${fieldsRows ? `<table><thead><tr><th>Field</th><th>Origin</th><th>Source</th></tr></thead><tbody>${fieldsRows}</tbody></table>` : '<div class="note">No fields</div>'}
+          </details>
+          ${p.changelog ? `<details><summary>Changelog</summary><pre>${esc(p.changelog)}</pre></details>` : ''}
+        </div>`;
+      }).join('');
+    }).join('');
+    el.innerHTML = head('Settings Library') + upgradeBanner + (groups || '<div class="empty">Open via scripts/studio.py to browse the library.</div>');
+    return;
+  }
+  if (openDrawer === 'learning') {
+    const pending = (learningData && learningData.pending) || {};
+    const props = (learningData && learningData.proposals) || [];
+    const pendHtml = Object.keys(pending).length ? Object.entries(pending).map(([tgt, sigs]) =>
+      `<div class="card" style="margin-bottom:10px"><b>${esc(tgt)}</b> <span class="badge amber">${sigs.length}</span>
+        ${sigs.map(s => `<div class="callout" style="--c:var(--amber)"><small>${esc(s.id)} · ${esc(s.item.id)} · ${(s.what || []).join(', ')}</small>${esc(s.note)}</div>`).join('')}
+      </div>`
+    ).join('') : '<div class="note">No pending Teach-on signals.</div>';
+    const propHtml = props.length ? props.map(pr => {
+      const ff = pr.fixture_files || {old: [], new: []};
+      const decidable = canWrite && (pr.status === 'draft' || pr.status === 'fixture_ready');
+      return `<div class="card" style="margin-bottom:12px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <b>${esc(pr.id)}</b> <span class="code">${esc(pr.target.kind)}:${esc(pr.target.id)} ${esc(pr.target.from_version)} → ${esc(pr.target.to_version)}</span>
+          <span class="chip">${esc(pr.status)}</span>
+        </div>
+        <div class="note" style="margin:4px 0">Evidence: ${(pr.evidence || []).map(esc).join(', ')}</div>
+        ${pr.diff ? `<h3>Rule diff</h3><div class="diff-box">${esc(pr.diff)}</div>` : ''}
+        <h3>Fixture comparison</h3>
+        <div class="side-by-side">
+          <div class="card" style="padding:10px"><small class="note">OLD (${esc((pr.fixture || {}).old || '—')})</small>
+            ${ff.old.map(f => `<div class="note">${esc(f.name)}</div>${f.preview ? `<pre class="diff-box">${esc(f.preview)}</pre>` : ''}`).join('') || '<div class="note">No old fixture</div>'}</div>
+          <div class="card" style="padding:10px"><small class="note">NEW (${esc((pr.fixture || {}).new || '—')})</small>
+            ${ff.new.map(f => `<div class="note">${esc(f.name)}</div>${f.preview ? `<pre class="diff-box">${esc(f.preview)}</pre>` : ''}`).join('') || '<div class="note">No new fixture</div>'}</div>
+        </div>
+        ${decidable ? `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn primary" data-decide-prop="${esc(pr.id)}" data-decision="approve" ${pr.status === 'fixture_ready' ? '' : 'disabled title="Requires fixture_ready"'}>Approve</button>
+          <button class="btn" data-edit-in-chat="${esc(pr.id)}">Edit in chat</button>
+          <button class="btn" data-decide-prop="${esc(pr.id)}" data-decision="project-only">Project only</button>
+          <button class="btn danger" data-decide-prop="${esc(pr.id)}" data-decision="reject">Reject</button>
+        </div>` : ''}
+      </div>`;
+    }).join('') : '<div class="note">No learning proposals yet.</div>';
+    el.innerHTML = head('Learning') + '<h3>Pending Teach signals</h3>' + pendHtml + '<h3>Proposals</h3>' + propHtml;
+    return;
+  }
+  if (openDrawer === 'log') {
+    const ch = [...(D.changes_tail || [])].reverse();
+    const ap = [...(D.approvals || [])].reverse();
+    const jb = [...(D.jobs || [])].reverse();
+    let body = '';
+    if (logSub === 'changes') {
+      body = `<table><thead><tr><th>#</th><th>When</th><th>Who</th><th>File</th><th>Summary</th></tr></thead><tbody>
+        ${ch.map(c => `<tr><td>${c.seq}</td><td>${esc((c.time || '').slice(11, 19))}</td><td>${esc((c.who || {}).host || '')}</td><td><span class="code">${esc(c.file)}</span></td><td>${esc(c.summary)}</td></tr>`).join('')}</tbody></table>`;
+    } else if (logSub === 'approvals') {
+      body = `<table><thead><tr><th>When</th><th>Step</th><th>Kind</th><th>Rev</th><th>Note</th></tr></thead><tbody>
+        ${ap.map(r => `<tr><td>${esc((r.time || '').slice(0, 16))}</td><td>${esc(r.step)}</td><td>${esc(r.kind)}</td><td>${esc(r.revision || '')}</td><td>${esc(r.owner_note || r.question || '')}</td></tr>`).join('')}</tbody></table>`;
+    } else {
+      body = `<table><thead><tr><th>When</th><th>Item</th><th>Provider</th><th>Job</th><th>Status</th></tr></thead><tbody>
+        ${jb.map(j => `<tr><td>${esc((j.time || '').slice(0, 16))}</td><td>${esc(j.item)}</td><td>${esc(j.provider)}</td><td>${esc(j.job_id)}</td><td>${esc(j.status)}</td></tr>`).join('')}</tbody></table>`;
+    }
+    el.innerHTML = head('Log') + `<div class="ctabs">
+      <button class="${logSub === 'changes' ? 'on' : ''}" data-log-sub="changes">Changes (${ch.length})</button>
+      <button class="${logSub === 'approvals' ? 'on' : ''}" data-log-sub="approvals">Approvals (${ap.length})</button>
+      <button class="${logSub === 'jobs' ? 'on' : ''}" data-log-sub="jobs">Jobs (${jb.length})</button>
+    </div>` + body;
+  }
+}
+
+/* ---------- Modals (Setting-change popup, Fork, Approve, Project picker) ---------- */
+function openModal(html) { $('#modal').innerHTML = html; $('#modal-bg').classList.add('open'); }
+function closeModal() { $('#modal-bg').classList.remove('open'); }
+
+async function runSettingImpact(payload) {
+  const {ok, body} = await apiPost('/api/settings/impact', payload);
+  if (!ok) { toast('Impact check failed: ' + (body.error || 'error')); return; }
+  if (!body.requires_choice) {
+    const res = await apiPost('/api/settings/apply', payload);
+    if (!res.ok) { toast('Apply failed: ' + (res.body.error || 'error')); return; }
+    toast('Scene mix applied');
+    delete sliderDraft[payload.scene];
+    await refreshState();
+    return;
+  }
+  const byStep = {};
+  (body.stale || []).forEach(s => { (byStep[s.step] = byStep[s.step] || []).push(s); });
+  const staleHtml = Object.keys(byStep).length ? Object.entries(byStep).map(([st, list]) =>
+    `<div class="callout" style="--c:var(--rose)"><small>Step ${esc(st)} · ${esc(stepNames[st] || '')}</small>${list.map(x => `${esc(x.item || 'step')} — ${esc(x.reason)}`).join('<br>')}</div>`
+  ).join('') : '<div class="note">No approved steps become stale.</div>';
+  const diffHtml = body.rule_diff ? `<h3>Rule diff</h3><div class="diff-box">${esc(body.rule_diff)}</div>` : '';
+  const stepN = body.earliest_step;
+  const payloadJson = esc(JSON.stringify(payload));
+  openModal(`<h2>Change setting</h2>
+    <p class="note">Changed fields: ${(body.changed_fields || []).map(f => `<span class="code">${esc(f)}</span>`).join(' ') || 'none'}</p>
+    <h3>Stale items by step</h3>${staleHtml}${diffHtml}
+    <div class="actions">
+      <button class="btn" data-close-modal>Cancel</button>
+      <button class="btn" data-apply-setting='${payloadJson}' data-choice="from-now">Use only from now on</button>
+      ${stepN ? `<button class="btn primary" data-apply-setting='${payloadJson}' data-choice="redo-from-${esc(stepN)}">Redo from step ${esc(stepN)}</button>` : ''}
+    </div>`);
+}
+
+function openForkModal(kind, fromSpec) {
+  openModal(`<h2>Fork ${esc(kind)} preset</h2>
+    <div class="note" style="margin-bottom:10px">Parent: <span class="code">${esc(fromSpec)}</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <label>New name <input id="fork-name" style="width:100%" placeholder="e.g. Riki Classic"></label>
+      <label>Intent <textarea id="fork-intent" rows="2" style="width:100%" placeholder="What makes this preset different?"></textarea></label>
+    </div>
+    <div class="actions">
+      <button class="btn" data-close-modal>Cancel</button>
+      <button class="btn primary" data-fork-submit="${esc(kind)}" data-fork-from="${esc(fromSpec)}">Create fork</button>
+    </div>`);
+}
+
+function openApproveModal() {
+  const next = D.state.next_step || '03';
+  const defaultFiles = {
+    '01': '00_brief/brief.md, 01_direction/direction.json',
+    '02': '02_screenplay/screenplay.md',
+    '03': '03_shotboard/shotboard.json, 03_shotboard/shotboard.md',
+  }[next] || '';
+  openModal(`<h2>Approve step</h2>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <label>Step <select id="ap-step">${D.steps.map(s => `<option value="${s}" ${s === next ? 'selected' : ''}>${s} · ${esc(stepNames[s])}</option>`).join('')}</select></label>
+      <label>Item (optional, e.g. C01) <input id="ap-item" style="width:100%" placeholder=""></label>
+      <label>Files (comma-separated relative paths) <input id="ap-files" style="width:100%" value="${esc(defaultFiles)}"></label>
+      <label>Owner note <input id="ap-note" style="width:100%" value="Approved in Vibe2 Studio"></label>
+      <label>What should the director do differently next time? <span class="note">(optional)</span>
+        <textarea id="ap-feedback" rows="2" style="width:100%" placeholder="Saved as an approve_note signal (Teach stays off)"></textarea></label>
+    </div>
+    <div class="actions">
+      <button class="btn" data-close-modal>Cancel</button>
+      <button class="btn primary" data-approve-submit>Approve</button>
+    </div>`);
+}
+
+function openProjectModal(action) {
+  if (action === 'open') {
+    openModal(`<h2>Open production</h2>
+      <label>Production folder path <input id="pm-path" style="width:100%" placeholder="/path/to/production"></label>
+      <div class="actions"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" data-pm-submit="open">Open</button></div>`);
+  } else if (action === 'new') {
+    const parentGuess = recentProjects.current ? recentProjects.current.replace(/\/[^/]+$/, '') : '';
+    openModal(`<h2>New production</h2>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <label>Parent folder <input id="pm-parent" style="width:100%" value="${esc(parentGuess)}"></label>
+        <label>Slug <input id="pm-slug" style="width:100%" placeholder="my-film"></label>
+        <label>Name <input id="pm-name" style="width:100%" placeholder="My Film"></label>
+      </div>
+      <div class="actions"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" data-pm-submit="new">Create</button></div>`);
+  } else if (action === 'duplicate') {
+    openModal(`<h2>Duplicate current production</h2>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <label>New slug <input id="pm-slug" style="width:100%" placeholder="${esc(D.state.production)}-copy"></label>
+        <label>New name <input id="pm-name" style="width:100%" placeholder="${esc((D.project && D.project.name) || D.state.production)} (copy)"></label>
+      </div>
+      <div class="actions"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" data-pm-submit="duplicate">Duplicate</button></div>`);
+  }
+}
+
+/* ---------- Main render & events ---------- */
 const TABS = [['overview', 'Overview', overview, 'var(--violet)'], ['story', 'Story beats', story, 'var(--rose)'],
   ['screenplay', 'Screenplay', screenplay, 'var(--amber)'], ['shots', 'Shots', shotsView, 'var(--blue)'],
   ['board', 'Storyboard', storyboard, 'var(--teal)'], ['sheets', 'Cast and world', sheets, 'var(--ochre)'],
   ['clips', 'Clips', clips, 'var(--green)'], ['history', 'Decisions', decisions, 'var(--faint)']];
 let tab = (location.hash.slice(1).split('/')[0]) || 'overview';
 if (!TABS.some(t => t[0] === tab)) tab = 'overview';
-{ const s = location.hash.split('/')[1]; if (s && order.includes(s)) slideIndex = order.indexOf(s); }
+{ const {order} = derived(); const s = location.hash.split('/')[1]; if (s && order.includes(s)) slideIndex = order.indexOf(s); }
 
 function render() {
-  $('#prod').textContent = D.state.production;
+  const {order, clipPlan} = derived();
+  $('#mode-lbl').textContent = canWrite ? 'live editor' : 'read-only reader';
+  $('#prod').textContent = (D.project && D.project.name) || D.state.production;
   const dir = D.direction || {};
   $('#profile').innerHTML = ['type', 'style', 'look'].filter(k => dir[k]).map(k => `<span class="chip">${esc(dir[k].id)} <span class="note">${esc(dir[k].version)}</span></span>`).join('')
     + (D.state.example ? '<span class="chip" style="color:var(--amber)">example data</span>' : '');
   $('#tabs').innerHTML = TABS.map(([id, name, , col], i) => `<button class="${tab === id ? 'on' : ''}" data-tab="${id}"><span class="dot" style="background:${col}"></span>${name}<span class="k">${i + 1}</span></button>`).join('');
   $('#side-route').innerHTML = switchHtml(null, D.route.default, false) +
     `<div class="chips" style="margin-top:8px">${clipPlan.map(c => `<span class="chip" title="${ROUTE_NAME[D.route.per_clip[c.clip]]}"><span class="dot" style="background:${D.route.per_clip[c.clip] === 'direct_h3' ? 'var(--rose)' : 'var(--blue)'}"></span>${c.clip}</span>`).join('')}</div>`;
+  renderTopbar();
   const view = TABS.find(t => t[0] === tab);
   $('#main').innerHTML = view[2]();
   const hash = '#' + tab + (tab === 'shots' && order.length ? '/' + order[slideIndex] : '');
   if (location.hash !== hash) window.history.replaceState(null, '', hash);
 }
-document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; render(); scrollTo(0, 0); return; }
-  const g = e.target.closest('[data-goto]');
-  if (g && !e.target.closest('.switch')) { slideIndex = order.indexOf(g.dataset.goto); if (g.dataset.pick) panelPick[g.dataset.goto] = g.dataset.pick; tab = 'shots'; render(); scrollTo(0, 0); return; }
-  const n = e.target.closest('[data-nav]'); if (n) { slideIndex += +n.dataset.nav; render(); return; }
-  const p = e.target.closest('[data-panel]'); if (p) { panelPick[p.dataset.shot] = p.dataset.panel; render(); return; }
-  if (e.target.closest('[data-present]')) document.body.classList.toggle('present');
+
+document.addEventListener('input', e => {
+  const rng = e.target.closest('[data-mix-scene]');
+  if (rng) {
+    const sc = rng.dataset.mixScene, g = rng.dataset.mixGenre;
+    const info = (D.scenes_mix || {})[sc] || {};
+    const base = sliderDraft[sc] || Object.fromEntries((info.available_genres || Object.keys(info.mix || {})).map(k => [k, (info.mix || {})[k] || 0]));
+    sliderDraft[sc] = rescaleMix(base, g, +rng.value);
+    render();
+    return;
+  }
+  const fbn = e.target.closest('[data-fb-note]');
+  if (fbn) { (fbDraft[fbn.dataset.fbNote] = fbDraft[fbn.dataset.fbNote] || {}).note = fbn.value; return; }
+  const pe = e.target.closest('[data-prompt-edit]');
+  if (pe) { dirtyCards[pe.dataset.promptEdit] = {file: pe.dataset.file, base_hash: pe.dataset.hash}; return; }
+  const sf = e.target.closest('[data-shot-frames]');
+  if (sf) { dirtyCards['shot:' + sf.dataset.shotFrames] = {file: '03_shotboard/shotboard.json', base_hash: (D.file_hashes || {})['03_shotboard/shotboard.json']}; return; }
+  if (e.target.id === 'script-editor') { scriptDraft = e.target.value; dirtyCards['screenplay'] = {file: '02_screenplay/screenplay.md', base_hash: (D.file_hashes || {})['02_screenplay/screenplay.md']}; }
 });
+
+document.addEventListener('change', async e => {
+  const fbt = e.target.closest('[data-fb-teach]');
+  if (fbt) { const d = fbDraft[fbt.dataset.fbTeach]; if (d) { d.teachOn = fbt.checked; render(); } return; }
+  const fbs = e.target.closest('[data-fb-target]');
+  if (fbs) { const d = fbDraft[fbs.dataset.fbTarget]; if (d) d.target = fbs.value; return; }
+  const sm = e.target.closest('[data-shot-move]');
+  if (sm && canWrite) {
+    const id = sm.dataset.shotMove, idx = +sm.dataset.shotIdx;
+    const rel = '03_shotboard/shotboard.json';
+    const res = await apiPost('/api/json', {path: rel, pointer: `/shots/${idx}/camera/move`, value: sm.value, base_hash: (D.file_hashes || {})[rel], reason: `Studio edit ${id} camera move`});
+    if (res.status === 409) { cardConflict['shot:' + id] = {who: (res.body.who && res.body.who.host) || 'another editor', current_hash: res.body.current_hash}; render(); return; }
+    if (!res.ok) { toast('Not saved: ' + (res.body.error || res.status)); return; }
+    D.file_hashes[rel] = res.body.hash;
+    toast(`${id} move → ${sm.value}`);
+    await refreshState();
+  }
+});
+
+document.addEventListener('click', async e => {
+  if (e.target.closest('#proj-btn')) { $('#proj-menu').classList.toggle('open'); return; }
+  if (!e.target.closest('.proj-wrap')) { const pm = $('#proj-menu'); if (pm) pm.classList.remove('open'); }
+  const b = e.target.closest('.switch button');
+  if (b && !b.disabled) { setRoute(b.parentElement.dataset.clip, b.dataset.mode); return; }
+  const z = e.target.closest('[data-zoom]');
+  if (z) { const lb = $('#lightbox'); $('img', lb).src = z.src; lb.style.display = 'flex'; return; }
+  if (e.target.closest('#lightbox')) { $('#lightbox').style.display = 'none'; return; }
+  if (e.target.closest('[data-close-drawer]') || e.target === $('#drawer-bg')) { closeDrawer(); return; }
+  if (e.target.closest('[data-close-modal]') || e.target === $('#modal-bg')) { closeModal(); return; }
+
+  const dr = e.target.closest('[data-drawer]');
+  if (dr) { e.preventDefault(); openDrawerPanel(dr.dataset.drawer); return; }
+  const ol = e.target.closest('[data-open-lib]');
+  if (ol) { const [kind, id] = ol.dataset.openLib.split(':'); openDrawerPanel('library', {kind, id}); return; }
+  const ls = e.target.closest('[data-log-sub]');
+  if (ls) { logSub = ls.dataset.logSub; renderDrawer(); return; }
+  if (e.target.closest('[data-open-approve]')) { openApproveModal(); return; }
+
+  const pa = e.target.closest('[data-proj-action]');
+  if (pa) { openProjectModal(pa.dataset.projAction); return; }
+  const op = e.target.closest('[data-open-proj]');
+  if (op && canWrite) {
+    const res = await apiPost('/api/projects/open', {path: op.dataset.openProj});
+    if (!res.ok) { toast('Open failed: ' + (res.body.error || res.status)); return; }
+    D = res.body.state; recentProjects = await apiGet('/api/projects'); toast('Opened ' + D.state.production); render(); return;
+  }
+  const pms = e.target.closest('[data-pm-submit]');
+  if (pms) {
+    const act = pms.dataset.pmSubmit;
+    let payload = {};
+    if (act === 'open') payload = {path: $('#pm-path').value.trim()};
+    if (act === 'new') payload = {parent_dir: $('#pm-parent').value.trim(), slug: $('#pm-slug').value.trim(), name: $('#pm-name').value.trim()};
+    if (act === 'duplicate') payload = {to_slug: $('#pm-slug').value.trim(), name: $('#pm-name').value.trim()};
+    const res = await apiPost('/api/projects/' + act, payload);
+    if (!res.ok) { toast('Failed: ' + (res.body.error || res.status)); return; }
+    closeModal(); D = res.body.state; recentProjects = await apiGet('/api/projects'); toast('Switched to ' + D.state.production); render(); return;
+  }
+
+  const ct = e.target.closest('[data-ctab]');
+  if (ct) { cardTab[ct.dataset.ctab] = ct.dataset.cval; render(); return; }
+  const t = e.target.closest('[data-tab]');
+  if (t) { tab = t.dataset.tab; render(); scrollTo(0, 0); return; }
+  const g = e.target.closest('[data-goto]');
+  if (g && !e.target.closest('.switch') && !e.target.closest('.ctabs')) {
+    const {order} = derived(); slideIndex = Math.max(0, order.indexOf(g.dataset.goto));
+    if (g.dataset.pick) panelPick[g.dataset.goto] = g.dataset.pick;
+    tab = 'shots'; render(); scrollTo(0, 0); return;
+  }
+  const n = e.target.closest('[data-nav]');
+  if (n) { slideIndex += +n.dataset.nav; render(); return; }
+  const p = e.target.closest('[data-panel]');
+  if (p) { panelPick[p.dataset.shot] = p.dataset.panel; render(); return; }
+  if (e.target.closest('[data-present]')) { document.body.classList.toggle('present'); return; }
+
+  const sf = e.target.closest('[data-save-frames]');
+  if (sf && canWrite) {
+    const id = sf.dataset.saveFrames, idx = +sf.dataset.shotIdx;
+    const inp = $(`[data-shot-frames="${id}"]`);
+    const val = parseInt(inp.value, 10);
+    const rel = '03_shotboard/shotboard.json';
+    const base_hash = (dirtyCards['shot:' + id] && dirtyCards['shot:' + id].base_hash) || (D.file_hashes || {})[rel];
+    const res = await apiPost('/api/json', {path: rel, pointer: `/shots/${idx}/intended_frames`, value: val, base_hash, reason: `Studio edit ${id} frames`});
+    if (res.status === 409) {
+      cardConflict['shot:' + id] = {who: (res.body.who && res.body.who.host) || 'another editor', current_hash: res.body.current_hash};
+      render(); return;
+    }
+    if (!res.ok) { toast('Not saved: ' + (res.body.error || res.status)); return; }
+    delete dirtyCards['shot:' + id]; delete cardConflict['shot:' + id];
+    D.file_hashes[rel] = res.body.hash;
+    toast(res.body.change.summary || `${id} frames → ${val}`);
+    await refreshState();
+    return;
+  }
+
+  const sp = e.target.closest('[data-save-prompt]');
+  if (sp && canWrite) {
+    const ckey = sp.dataset.savePrompt, rel = sp.dataset.file;
+    const ta = $(`[data-prompt-edit="${ckey}"]`);
+    const res = await apiPost('/api/file', {path: rel, content: ta.value, base_hash: ta.dataset.hash || null, reason: 'Studio prompt edit'});
+    if (res.status === 409) {
+      cardConflict[ckey] = {who: (res.body.who && res.body.who.host) || 'another editor', current_hash: res.body.current_hash};
+      render(); if (openDrawer) renderDrawer(); return;
+    }
+    if (!res.ok) { toast('Not saved: ' + (res.body.error || res.status)); return; }
+    delete dirtyCards[ckey]; delete cardConflict[ckey];
+    toast('Saved ' + rel);
+    await refreshState();
+    return;
+  }
+
+  if (e.target.closest('[data-toggle-script-edit]')) {
+    editScriptMode = !editScriptMode; scriptDraft = D.screenplay || ''; render(); return;
+  }
+  if (e.target.closest('[data-save-script]') && canWrite) {
+    const rel = '02_screenplay/screenplay.md';
+    const base_hash = (dirtyCards['screenplay'] && dirtyCards['screenplay'].base_hash) || (D.file_hashes || {})[rel] || null;
+    const res = await apiPost('/api/file', {path: rel, content: $('#script-editor').value, base_hash, reason: 'Studio screenplay edit'});
+    if (res.status === 409) {
+      cardConflict['screenplay'] = {who: (res.body.who && res.body.who.host) || 'another editor', current_hash: res.body.current_hash};
+      render(); return;
+    }
+    if (!res.ok) { toast('Not saved: ' + (res.body.error || res.status)); return; }
+    delete dirtyCards['screenplay']; delete cardConflict['screenplay']; editScriptMode = false;
+    toast('Saved screenplay'); await refreshState(); return;
+  }
+
+  const rc = e.target.closest('[data-reload-card]');
+  if (rc) {
+    delete dirtyCards[rc.dataset.reloadCard]; delete cardConflict[rc.dataset.reloadCard];
+    await refreshState(); toast('Card reloaded'); return;
+  }
+
+  const am = e.target.closest('[data-apply-mix]');
+  if (am && canWrite) {
+    const sc = am.dataset.applyMix;
+    const mix = sliderDraft[sc] || ((D.scenes_mix || {})[sc] || {}).mix;
+    const tieSel = $(`[data-tie-scene="${sc}"]`);
+    await runSettingImpact({scene: sc, mix, lead_tie_break: tieSel ? tieSel.value : null});
+    return;
+  }
+
+  const up = e.target.closest('[data-use-preset]');
+  if (up && canWrite) { await runSettingImpact({kind: up.dataset.usePreset, to: up.dataset.to}); return; }
+  if (e.target.closest('[data-upgrade-lib]') && canWrite) { await runSettingImpact({upgrade: true}); return; }
+  const as = e.target.closest('[data-apply-setting]');
+  if (as && canWrite) {
+    const payload = JSON.parse(as.dataset.applySetting);
+    payload.choice = as.dataset.choice;
+    const res = await apiPost('/api/settings/apply', payload);
+    if (!res.ok) { toast('Apply failed: ' + (res.body.error || res.status)); return; }
+    closeModal(); toast('Setting updated (' + payload.choice + ')');
+    await refreshState();
+    return;
+  }
+
+  const fo = e.target.closest('[data-fork-open]');
+  if (fo && canWrite) { openForkModal(fo.dataset.forkOpen, fo.dataset.forkFrom); return; }
+  const fs = e.target.closest('[data-fork-submit]');
+  if (fs && canWrite) {
+    const res = await apiPost('/api/library/fork', {kind: fs.dataset.forkSubmit, from: fs.dataset.forkFrom, name: $('#fork-name').value.trim(), intent: $('#fork-intent').value.trim()});
+    if (!res.ok) { toast('Fork failed: ' + (res.body.error || res.status)); return; }
+    closeModal(); toast('Forked ' + res.body.preset.id + '@' + res.body.preset.version);
+    libraryData = await apiGet('/api/library'); renderDrawer(); return;
+  }
+
+  const ds = e.target.closest('[data-dismiss-stale]');
+  if (ds && canWrite) {
+    const res = await apiPost('/api/stale/dismiss', {step: ds.dataset.dismissStale, item: ds.dataset.dismissItem || null});
+    if (!res.ok) { toast('Dismiss failed: ' + (res.body.error || res.status)); return; }
+    toast('Stale badge dismissed'); await refreshState(); return;
+  }
+
+  const fbv = e.target.closest('[data-fb-verdict]');
+  if (fbv) { (fbDraft[fbv.dataset.ckey] = fbDraft[fbv.dataset.ckey] || {}).verdict = fbv.dataset.fbVerdict; render(); return; }
+  const fbw = e.target.closest('[data-fb-what]');
+  if (fbw) {
+    const d = fbDraft[fbw.dataset.ckey] || (fbDraft[fbw.dataset.ckey] = {verdict: 'needs_change', what: [], note: '', teachOn: false, target: ''});
+    const w = fbw.dataset.fbWhat;
+    d.what = d.what.includes(w) ? d.what.filter(x => x !== w) : [...d.what, w];
+    render(); return;
+  }
+  const fbs = e.target.closest('[data-fb-submit]');
+  if (fbs && canWrite) {
+    const ckey = fbs.dataset.fbSubmit;
+    const d = fbDraft[ckey] || {verdict: 'needs_change', what: [], note: '', teachOn: false, target: ''};
+    const payload = {
+      kind: 'feedback',
+      item: {type: fbs.dataset.itype, id: fbs.dataset.iid, step: fbs.dataset.istep},
+      verdict: d.verdict, what: d.what, note: d.note,
+      teach: d.teachOn ? {on: true, target: d.target} : {on: false},
+    };
+    const res = await apiPost('/api/feedback', payload);
+    if (!res.ok) { toast('Feedback not saved: ' + (res.body.error || res.status)); return; }
+    fbDraft[ckey] = {verdict: 'needs_change', what: [], note: '', teachOn: false, target: d.target};
+    toast('Feedback saved (' + res.body.id + ')');
+    await refreshState();
+    return;
+  }
+  const tt = e.target.closest('[data-toggle-teach]');
+  if (tt && canWrite) {
+    const on = tt.dataset.teachOn === '1';
+    const res = await apiPost('/api/feedback/teach', {signal: tt.dataset.toggleTeach, target: on ? null : tt.dataset.teachDefault});
+    if (!res.ok) { toast('Teach update failed: ' + (res.body.error || res.status)); return; }
+    toast(on ? 'Teach turned off' : 'Teach turned on → ' + tt.dataset.teachDefault);
+    await refreshState(); return;
+  }
+  const dp = e.target.closest('[data-decide-prop]');
+  if (dp && canWrite) {
+    const res = await apiPost('/api/learning/decide', {proposal: dp.dataset.decideProp, decision: dp.dataset.decision});
+    if (!res.ok) { toast('Decision failed: ' + (res.body.error || res.status)); return; }
+    toast(`Proposal ${dp.dataset.decideProp} → ${dp.dataset.decision}`);
+    learningData = await apiGet('/api/learning');
+    await refreshState(); return;
+  }
+  const eic = e.target.closest('[data-edit-in-chat]');
+  if (eic) { toast(`Continue proposal ${eic.dataset.editInChat} in your agent chat.`); return; }
+  if (e.target.closest('[data-approve-submit]') && canWrite) {
+    const files = $('#ap-files').value.split(',').map(s => s.trim()).filter(Boolean);
+    const res = await apiPost('/api/approve', {
+      step: $('#ap-step').value, item: $('#ap-item').value.trim() || null,
+      files, owner_note: $('#ap-note').value.trim(), feedback_line: $('#ap-feedback').value.trim(),
+    });
+    if (!res.ok) { toast('Approve failed: ' + (res.body.error || res.status)); return; }
+    closeModal(); toast('Step ' + $('#ap-step').value + ' approved');
+    await refreshState(); return;
+  }
+});
+
 document.addEventListener('keydown', e => {
-  if (e.target.closest('input,textarea')) return;
-  if (e.key === 'Escape') { $('#lightbox').style.display = 'none'; document.body.classList.remove('present'); }
+  if (e.target.closest('input,textarea,select')) return;
+  const {order} = derived();
+  if (e.key === 'Escape') { $('#lightbox').style.display = 'none'; closeDrawer(); closeModal(); document.body.classList.remove('present'); }
   else if (/^[1-8]$/.test(e.key)) { tab = TABS[+e.key - 1][0]; render(); }
   else if (tab === 'shots' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
     slideIndex = Math.max(0, Math.min(order.length - 1, slideIndex + (e.key === 'ArrowRight' ? 1 : -1))); render();
@@ -485,9 +1390,18 @@ document.addEventListener('keydown', e => {
 });
 
 render();
-if (LIVE) fetch('/api/route').then(r => r.ok ? r.json() : null).then(body => {
-  if (body && body.per_clip) { canWrite = true; D.route = body; render(); }
-}).catch(() => {});
+if (LIVE) {
+  Promise.all([apiGet('/api/state'), apiGet('/api/projects')]).then(([st, pr]) => {
+    canWrite = true; D = st; recentProjects = pr;
+    promptsData = D.prompts || {items: []};
+    learningData = D.pending_learning || {pending: {}, pending_count: 0, proposals: []};
+    render();
+    try {
+      const es = new EventSource('/api/events');
+      es.onmessage = () => refreshState(true);
+    } catch (_) {}
+  }).catch(() => {});
+}
 })();
 </script>
 </body>

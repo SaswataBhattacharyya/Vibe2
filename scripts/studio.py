@@ -2,38 +2,227 @@
 
     python3 scripts/studio.py <production> [--port 8765]
 
-Opens nothing on the network: it binds to 127.0.0.1. It serves the production's files read-only,
-rebuilds studio.html on every page load, and accepts one kind of change: the owner's clip route
-(Blender guide or direct H3), recorded in route.json and log/route.jsonl.
+Opens nothing on the network: it binds to 127.0.0.1. It serves the production's files,
+rebuilds studio.html on page load, exposes the §8.1 JSON API (all writes hash-checked
+through _changes), and streams server-sent events for live reload. It never starts
+any generation and never turns Teach on by itself.
 """
 import argparse
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
+import shutil
 import sys
-from urllib.parse import unquote, urlsplit
+import threading
+import time
+from urllib.parse import parse_qs, unquote, urlsplit
 
-from _production import safe
-from _schema import Refusal, parse_json
+import _changes as changes
+import _library as lib
+from _production import atomic, json_bytes, records, safe
+from _schema import Refusal, SCHEMAS, parse_json, require
+import approve as approvals
 import build_studio
+import feedback as feedbacks
+import learn as learning
+import new_production
 import route as routes
+import settings as preset_settings
 
-MAX_BODY = 4096
+MAX_BODY = 2 * 1024 * 1024
+STUDIO_WHO = {'host': 'studio'}
+STUDIO_MODEL = 'owner, in Vibe2 Studio'
+RECENT_DEFAULT = Path.home() / '.config' / 'vibe2' / 'recent.json'
+LOCK_NAMES = {'.lock', 'changes.lock', 'signals.lock', 'log.lock'}
 
 
-def handler_for(root, port):
+def _approval_host():
+    hosts = parse_json((SCHEMAS / 'approval_line.schema.json').read_text(encoding='utf-8'))['$defs']['host']['enum']
+    return 'studio' if 'studio' in hosts else 'other'
+
+
+def _recent_file(recent_path=None):
+    return Path(recent_path) if recent_path is not None else RECENT_DEFAULT
+
+
+def _is_production(path):
+    return path.is_dir() and ((path / 'project.json').is_file() or (path / 'state.json').is_file())
+
+
+def _project_summary(path):
+    name, slug, fmt = path.name, path.name, None
+    pfile = path / 'project.json'
+    if pfile.is_file():
+        try:
+            doc = parse_json(pfile.read_text(encoding='utf-8'))
+            name = doc.get('name') or name
+            slug = doc.get('slug') or slug
+            fmt = doc.get('preset_format')
+        except (OSError, ValueError):
+            pass
+    return {'path': str(path), 'name': name, 'slug': slug, 'preset_format': fmt}
+
+
+def load_recent(current, recent_path=None):
+    store = _recent_file(recent_path)
+    paths = []
+    if store.is_file():
+        try:
+            raw = parse_json(store.read_text(encoding='utf-8'))
+            if isinstance(raw, list):
+                paths = [str(p) for p in raw if isinstance(p, str)]
+            elif isinstance(raw, dict) and isinstance(raw.get('paths'), list):
+                paths = [str(p) for p in raw['paths'] if isinstance(p, str)]
+        except (OSError, ValueError):
+            paths = []
+    current_str = str(Path(current).resolve())
+    ordered = [current_str] + [p for p in paths if p != current_str]
+    valid = []
+    seen = set()
+    for item in ordered:
+        resolved = str(Path(item).resolve())
+        if resolved in seen:
+            continue
+        if _is_production(Path(resolved)):
+            seen.add(resolved)
+            valid.append(resolved)
+    return valid[:20]
+
+
+def save_recent(current, recent_path=None):
+    valid = load_recent(current, recent_path=recent_path)
+    store = _recent_file(recent_path)
+    try:
+        atomic(store, json_bytes({'paths': valid}))
+    except OSError:
+        pass
+    return valid
+
+
+def _last_who_for(root, rel):
+    try:
+        for row in reversed(changes.rows(root)):
+            if row.get('file') == rel:
+                return row.get('who')
+    except (OSError, Refusal, ValueError):
+        pass
+    return None
+
+
+def _snapshot_mtimes(root):
+    snap = {}
+    root = Path(root)
+    if not root.is_dir():
+        return snap
+    for path in root.rglob('*'):
+        if not path.is_file():
+            continue
+        if path.name in LOCK_NAMES or path.name in ('studio.html', 'movie_log.html'):
+            continue
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith('log/cursors/'):
+            continue
+        try:
+            st = path.stat()
+            snap[rel] = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            continue
+    return snap
+
+
+def _library_payload(root, library=None):
+    rows = preset_settings.list_presets(root, library=library)
+    items = []
+    for row in rows:
+        kind, id_, versions = row['kind'], row['id'], row['versions']
+        latest_ver = versions[0]
+        detail = preset_settings.show(kind, f'{id_}@{latest_ver}', resolved=True, library=library)
+        changelog = ''
+        try:
+            cpath = lib.directory(kind, id_, latest_ver, library=library) / 'changelog.md'
+            if cpath.is_file():
+                changelog = cpath.read_text(encoding='utf-8')
+        except (OSError, Refusal):
+            pass
+        items.append({
+            **row,
+            'name': detail['preset'].get('name', id_),
+            'intent': detail['preset'].get('intent', ''),
+            'parents': detail['parents'],
+            'preset': detail['preset'],
+            'resolved': detail.get('resolved', {}),
+            'fields': detail.get('fields', {}),
+            'changelog': changelog,
+        })
+    return {'presets': items}
+
+
+def _duplicate_production(root, to_slug, name=None):
+    require(isinstance(to_slug, str) and re.fullmatch(new_production.SLUG, to_slug),
+            'to_slug must be lowercase words joined by hyphens')
+    dest = (root.parent / to_slug).resolve()
+    require(not dest.exists(), f'destination already exists: {dest}')
+
+    def ignore(_dir, names):
+        return [n for n in names if n in LOCK_NAMES]
+
+    shutil.copytree(root, dest, symlinks=False, ignore=ignore)
+    pfile = dest / 'project.json'
+    if pfile.is_file():
+        doc = parse_json(pfile.read_text(encoding='utf-8'))
+        doc['slug'] = to_slug
+        doc['name'] = (name or f"{doc.get('name') or root.name} (copy)").strip()
+        atomic(pfile, json_bytes(doc))
+    return dest
+
+
+def _parse_teach_target(raw):
+    if raw is None or raw == '' or raw == 'off':
+        return None
+    if isinstance(raw, str):
+        return feedbacks.target(raw)
+    if isinstance(raw, dict) and 'kind' in raw and 'id' in raw:
+        return feedbacks.target(f"{raw['kind']}:{raw['id']}")
+    raise Refusal('invalid Teach target')
+
+
+def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0, stop_event=None):
     allowed_hosts = {f'127.0.0.1:{port}', f'localhost:{port}'}
+    ctx = {
+        'root': Path(root).resolve(),
+        'recent': recent_path,
+        'library': library,
+        'poll_interval': poll_interval,
+        'stop': stop_event or threading.Event(),
+        'lock': threading.Lock(),
+    }
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=str(root), **kwargs)
+            with ctx['lock']:
+                current = ctx['root']
+            super().__init__(*args, directory=str(current), **kwargs)
 
         def log_message(self, fmt, *args):
             sys.stderr.write('studio: ' + fmt % args + '\n')
 
+        def current_root(self):
+            with ctx['lock']:
+                return ctx['root']
+
+        def switch_root(self, new_root):
+            resolved = Path(new_root).resolve()
+            with ctx['lock']:
+                ctx['root'] = resolved
+            save_recent(resolved, recent_path=ctx['recent'])
+            if (resolved / 'state.json').is_file():
+                build_studio.build(resolved, library=ctx['library'])
+            return resolved
+
         def send_json(self, status, body):
-            data = json.dumps(body, sort_keys=True).encode()
+            data = json.dumps(body, sort_keys=True, ensure_ascii=False).encode('utf-8')
             self.send_response(status)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(data)))
@@ -49,16 +238,112 @@ def handler_for(root, port):
             return origin is None or origin.split('://', 1)[-1] in allowed_hosts
 
         def route_state(self):
-            return build_studio.collect(root)['route']
+            return build_studio.collect(self.current_root(), library=ctx['library'])['route']
+
+        def read_json_body(self):
+            if self.headers.get('Content-Type', '').split(';')[0].strip() != 'application/json':
+                self.send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {'error': 'JSON only'})
+                return None
+            try:
+                length = int(self.headers.get('Content-Length') or 0)
+            except ValueError:
+                self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'bad Content-Length'})
+                return None
+            if not 0 < length <= MAX_BODY:
+                self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'bad body'})
+                return None
+            try:
+                body = parse_json(self.rfile.read(length).decode('utf-8'))
+                if not isinstance(body, dict):
+                    raise Refusal('expected an object')
+                return body
+            except (Refusal, ValueError, UnicodeError) as error:
+                self.send_json(HTTPStatus.BAD_REQUEST, {'error': str(error)})
+                return None
+
+        def handle_sse(self, query):
+            once = query.get('once', ['0'])[0] == '1'
+            self.send_response(HTTPStatus.OK)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.send_header('Cache-Control', 'no-cache')
+            self.send_header('Connection', 'keep-alive')
+            self.end_headers()
+            try:
+                self.wfile.write(b': connected\n\n')
+                self.wfile.flush()
+                if once:
+                    return
+                last_root = self.current_root()
+                last_snap = _snapshot_mtimes(last_root)
+                while not ctx['stop'].is_set():
+                    ctx['stop'].wait(ctx['poll_interval'])
+                    if ctx['stop'].is_set():
+                        break
+                    cur_root = self.current_root()
+                    cur_snap = _snapshot_mtimes(cur_root)
+                    if cur_root != last_root:
+                        payload = json.dumps({'type': 'changed', 'files': ['project.json'],
+                                              'switched': str(cur_root)})
+                        self.wfile.write(f'data: {payload}\n\n'.encode('utf-8'))
+                        self.wfile.flush()
+                        last_root, last_snap = cur_root, cur_snap
+                        continue
+                    changed = sorted(
+                        {k for k in last_snap.keys() | cur_snap.keys() if last_snap.get(k) != cur_snap.get(k)}
+                    )
+                    if changed:
+                        payload = json.dumps({'type': 'changed', 'files': changed})
+                        self.wfile.write(f'data: {payload}\n\n'.encode('utf-8'))
+                        self.wfile.flush()
+                        last_snap = cur_snap
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
 
         def do_GET(self):
             if not self.trusted():
                 return self.send_error(HTTPStatus.FORBIDDEN)
-            path = unquote(urlsplit(self.path).path)
-            if path == '/api/route':
-                return self.send_json(HTTPStatus.OK, self.route_state())
+            split = urlsplit(self.path)
+            path = unquote(split.path)
+            query = parse_qs(split.query)
+            root = self.current_root()
+            try:
+                if path == '/api/route':
+                    return self.send_json(HTTPStatus.OK, self.route_state())
+                if path == '/api/projects':
+                    rec = load_recent(root, recent_path=ctx['recent'])
+                    return self.send_json(HTTPStatus.OK, {
+                        'current': str(root),
+                        'recent': rec,
+                        'items': [_project_summary(Path(p)) for p in rec],
+                    })
+                if path == '/api/state':
+                    return self.send_json(HTTPStatus.OK, build_studio.collect(root, library=ctx['library']))
+                if path == '/api/events':
+                    return self.handle_sse(query)
+                if path == '/api/file':
+                    rel = (query.get('path') or [''])[0]
+                    require(rel, 'missing path query parameter')
+                    target = changes.working_file(root, rel)
+                    if not target.is_file():
+                        return self.send_json(HTTPStatus.NOT_FOUND, {'error': f'file not found: {rel}'})
+                    return self.send_json(HTTPStatus.OK, {
+                        'path': rel,
+                        'content': target.read_text(encoding='utf-8'),
+                        'hash': changes.file_hash(target),
+                    })
+                if path == '/api/library':
+                    return self.send_json(HTTPStatus.OK, _library_payload(root, library=ctx['library']))
+                if path == '/api/prompts':
+                    return self.send_json(HTTPStatus.OK, build_studio.collect_prompts(root))
+                if path == '/api/learning':
+                    return self.send_json(HTTPStatus.OK, build_studio.collect_learning(root))
+            except (Refusal, ValueError, UnicodeError) as error:
+                return self.send_json(HTTPStatus.BAD_REQUEST, {'error': str(error)})
+            except OSError as error:
+                return self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {'error': str(error)})
+
             if path in ('/', '/studio.html'):
-                build_studio.build(root)
+                build_studio.build(root, library=ctx['library'])
                 self.path = '/studio.html'
             else:
                 try:
@@ -73,29 +358,262 @@ def handler_for(root, port):
             return self.send_error(HTTPStatus.METHOD_NOT_ALLOWED)
 
         def do_POST(self):
-            if not self.trusted() or urlsplit(self.path).path != '/api/route':
+            if not self.trusted():
                 return self.send_error(HTTPStatus.FORBIDDEN)
-            if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
-                return self.send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {'error': 'JSON only'})
-            length = int(self.headers.get('Content-Length') or 0)
-            if not 0 < length <= MAX_BODY:
-                return self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'bad body'})
+            path = unquote(urlsplit(self.path).path)
+            allowed_post = {
+                '/api/route', '/api/projects/open', '/api/projects/new', '/api/projects/duplicate',
+                '/api/file', '/api/json', '/api/library/fork', '/api/settings/impact',
+                '/api/settings/apply', '/api/stale/dismiss', '/api/feedback', '/api/feedback/teach',
+                '/api/learning/decide', '/api/approve',
+            }
+            if path not in allowed_post:
+                return self.send_error(HTTPStatus.FORBIDDEN)
+            body = self.read_json_body()
+            if body is None:
+                return
+            root = self.current_root()
             try:
-                body = parse_json(self.rfile.read(length).decode())
-                if not isinstance(body, dict):
-                    raise Refusal('expected an object')
-                routes.set_route(root, body.get('mode'), clip=body.get('clip') or None,
-                                 owner_note=body.get('note') or 'Switched in Vibe2 Studio',
-                                 host='studio', model='owner, in Vibe2 Studio')
-            except (Refusal, ValueError, UnicodeError) as error:
+                if path == '/api/route':
+                    routes.set_route(root, body.get('mode'), clip=body.get('clip') or None,
+                                     owner_note=body.get('note') or 'Switched in Vibe2 Studio',
+                                     host='studio', model=STUDIO_MODEL)
+                    return self.send_json(HTTPStatus.OK, self.route_state())
+
+                if path == '/api/projects/open':
+                    raw_path = body.get('path')
+                    require(isinstance(raw_path, str) and raw_path.strip(), 'path is required')
+                    target = Path(raw_path).expanduser().resolve()
+                    require(_is_production(target), 'not a Vibe2 production (missing project.json or state.json)')
+                    opened = self.switch_root(target)
+                    return self.send_json(HTTPStatus.OK, {
+                        'current': str(opened),
+                        'state': build_studio.collect(opened, library=ctx['library']),
+                    })
+
+                if path == '/api/projects/new':
+                    parent_dir = body.get('parent_dir')
+                    slug = body.get('slug')
+                    require(isinstance(parent_dir, str) and parent_dir.strip(), 'parent_dir is required')
+                    require(isinstance(slug, str) and slug.strip(), 'slug is required')
+                    dest = Path(parent_dir).expanduser().resolve() / slug
+                    created = new_production.create(
+                        slug, path=dest, name=body.get('name') or None,
+                        presets=body.get('presets') or None,
+                    )
+                    opened = self.switch_root(Path(created['production']))
+                    return self.send_json(HTTPStatus.OK, {
+                        'current': str(opened),
+                        'created': created,
+                        'state': build_studio.collect(opened, library=ctx['library']),
+                    })
+
+                if path == '/api/projects/duplicate':
+                    dest = _duplicate_production(root, body.get('to_slug'), name=body.get('name'))
+                    opened = self.switch_root(dest)
+                    return self.send_json(HTTPStatus.OK, {
+                        'current': str(opened),
+                        'slug': body['to_slug'],
+                        'state': build_studio.collect(opened, library=ctx['library']),
+                    })
+
+                if path == '/api/file':
+                    rel = body.get('path')
+                    content = body.get('content')
+                    require(isinstance(rel, str) and rel.strip(), 'path is required')
+                    require(isinstance(content, str), 'content must be a string')
+                    row = changes.write_file(
+                        root, rel, content,
+                        base_hash=body.get('base_hash'),
+                        who=STUDIO_WHO,
+                        reason=body.get('reason') or 'owner edit in Studio',
+                    )
+                    return self.send_json(HTTPStatus.OK, {'change': row, 'hash': row['after']})
+
+                if path == '/api/json':
+                    rel = body.get('path')
+                    pointer = body.get('pointer')
+                    require(isinstance(rel, str) and rel.strip(), 'path is required')
+                    require(isinstance(pointer, str) and pointer.startswith('/'), 'JSON pointer is required')
+                    require('value' in body, 'value is required')
+                    row = changes.set_json(
+                        root, rel, pointer, body['value'],
+                        base_hash=body.get('base_hash'),
+                        who=STUDIO_WHO,
+                        reason=body.get('reason') or 'owner edit in Studio',
+                    )
+                    return self.send_json(HTTPStatus.OK, {'change': row, 'hash': row['after']})
+
+                if path == '/api/library/fork':
+                    kind = body.get('kind')
+                    source = body.get('from')
+                    name = body.get('name')
+                    require(isinstance(kind, str) and isinstance(source, str) and isinstance(name, str) and name.strip(),
+                            'kind, from, and name are required')
+                    preset = preset_settings.fork(
+                        kind, source, name.strip(), body.get('intent') or '',
+                        who={'host': 'studio', 'model': STUDIO_MODEL},
+                        library=ctx['library'],
+                    )
+                    return self.send_json(HTTPStatus.OK, {'preset': preset})
+
+                if path == '/api/settings/impact':
+                    kwargs = _settings_kwargs(body)
+                    result = preset_settings.impact(root, library=ctx['library'], **kwargs)
+                    return self.send_json(HTTPStatus.OK, result)
+
+                if path == '/api/settings/apply':
+                    kwargs = _settings_kwargs(body)
+                    result = preset_settings.apply(
+                        root,
+                        choice=body.get('choice'),
+                        owner_note=body.get('owner_note') or 'Studio popup',
+                        host=_approval_host(),
+                        model=STUDIO_MODEL,
+                        library=ctx['library'],
+                        **kwargs,
+                    )
+                    if not result.get('cancelled') and (root / 'state.json').is_file():
+                        build_studio.build(root, library=ctx['library'])
+                    return self.send_json(HTTPStatus.OK, result)
+
+                if path == '/api/stale/dismiss':
+                    step = body.get('step')
+                    require(isinstance(step, str) and step.strip(), 'step is required')
+                    result = preset_settings.stale_dismiss(
+                        root, step, body.get('item'),
+                        host='studio', model=STUDIO_MODEL,
+                        owner_note=body.get('owner_note') or 'Dismissed in Studio',
+                    )
+                    return self.send_json(HTTPStatus.OK, result)
+
+                if path == '/api/feedback':
+                    payload = {k: v for k, v in body.items() if k not in ('id', 'time')}
+                    payload['who'] = STUDIO_WHO
+                    # Studio never sets Teach on its own; only explicit owner toggle in payload is kept.
+                    if 'teach' not in payload:
+                        payload['teach'] = {'on': False}
+                    elif isinstance(payload['teach'], dict) and payload['teach'].get('on'):
+                        payload['teach'] = {
+                            'on': True,
+                            'target': _parse_teach_target(payload['teach'].get('target')),
+                        }
+                    else:
+                        payload['teach'] = {'on': False}
+                    row = feedbacks.add(root, payload)
+                    return self.send_json(HTTPStatus.OK, row)
+
+                if path == '/api/feedback/teach':
+                    signal_id = body.get('signal')
+                    require(isinstance(signal_id, str) and signal_id.strip(), 'signal is required')
+                    target_obj = _parse_teach_target(body.get('target'))
+                    row = feedbacks.teach(root, signal_id, target_obj, who=STUDIO_WHO)
+                    return self.send_json(HTTPStatus.OK, row)
+
+                if path == '/api/learning/decide':
+                    prop = body.get('proposal')
+                    dec = body.get('decision')
+                    require(isinstance(prop, str) and prop.strip(), 'proposal is required')
+                    require(isinstance(dec, str) and dec.strip(), 'decision is required')
+                    prop_path = (safe(root, f'feedback/proposals/{prop}/proposal.json')
+                                 if re.fullmatch(r'PRP-[0-9]{3}', prop)
+                                 else safe(root, prop))
+                    row = learning.decide(
+                        prop_path, dec,
+                        owner_note=body.get('owner_note') or 'Studio',
+                        host='studio', model=STUDIO_MODEL,
+                        library=ctx['library'],
+                    )
+                    return self.send_json(HTTPStatus.OK, row)
+
+                if path == '/api/approve':
+                    step = body.get('step')
+                    files = body.get('files')
+                    owner_note = body.get('owner_note')
+                    require(isinstance(step, str) and step in approvals.STEPS, 'valid step is required')
+                    require(isinstance(files, list) and files and all(isinstance(f, str) for f in files),
+                            'files list is required')
+                    require(isinstance(owner_note, str) and owner_note.strip(), 'owner_note is required')
+                    item = body.get('item') or None
+                    approvals.scope(step, item)
+                    expect_prior = body.get('expect_prior')
+                    if expect_prior is not None:
+                        require(isinstance(expect_prior, str) and re.fullmatch(r'[0-9]{3}', expect_prior),
+                                'invalid expect_prior')
+                    else:
+                        expect_prior = approvals.prior_from_state(root, step, item)
+                    ns = argparse.Namespace(
+                        command='approve', step=step, item=item, files=files,
+                        owner_note=owner_note.strip(), host=_approval_host(), model=STUDIO_MODEL,
+                    )
+                    with approvals.lock(root):
+                        rows = records(root, 'approvals')
+                        jobs = records(root, 'jobs')
+                        approvals.refresh_selections(root, rows)
+                        result = approvals.decision(root, ns, rows, jobs, expect_prior)
+                    fb_row = None
+                    feedback_line = (body.get('feedback_line') or '').strip()
+                    if feedback_line:
+                        fb_row = feedbacks.add(root, {
+                            'kind': 'approve_note',
+                            'who': STUDIO_WHO,
+                            'item': {'type': 'step', 'id': item or step, 'step': step},
+                            'note': feedback_line,
+                            'what': [],
+                            'teach': {'on': False},
+                        })
+                    return self.send_json(HTTPStatus.OK, {'approval': result, 'feedback': fb_row})
+
+            except changes.Conflict as error:
+                rel = body.get('path', '')
+                return self.send_json(HTTPStatus.CONFLICT, {
+                    'error': str(error),
+                    'current_hash': error.current_hash,
+                    'base_hash': error.base_hash,
+                    'who': _last_who_for(root, rel),
+                })
+            except (Refusal, ValueError, KeyError, UnicodeError) as error:
                 return self.send_json(HTTPStatus.BAD_REQUEST, {'error': str(error)})
-            return self.send_json(HTTPStatus.OK, self.route_state())
+            except OSError as error:
+                return self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {'error': str(error)})
 
     return Handler
 
 
-def serve(root, port):
-    server = ThreadingHTTPServer(('127.0.0.1', port), handler_for(root, port))
+def _settings_kwargs(body):
+    if body.get('upgrade'):
+        return {'upgrade': True}
+    if 'scene' in body and body['scene'] is not None:
+        mix = body.get('mix')
+        if isinstance(mix, str):
+            mix = preset_settings.parse_mix(mix)
+        require(isinstance(mix, dict) and mix, 'mix object is required')
+        return {
+            'scene': body['scene'],
+            'mix': {str(k): int(v) for k, v in mix.items()},
+            'lead_tie_break': body.get('lead_tie_break'),
+        }
+    kind = body.get('kind')
+    to = body.get('to')
+    require(isinstance(kind, str) and isinstance(to, str) and to.strip(), 'kind and to are required')
+    return {'kind': kind, 'to': to.strip()}
+
+
+def serve(root, port, *, recent_path=None, library=None, poll_interval=1.0):
+    stop_event = threading.Event()
+    server = ThreadingHTTPServer(
+        ('127.0.0.1', port),
+        handler_for(root, port, recent_path=recent_path, library=library,
+                    poll_interval=poll_interval, stop_event=stop_event),
+    )
+    server._vibe2_stop = stop_event
+    original_shutdown = server.shutdown
+
+    def shutdown_with_sse():
+        stop_event.set()
+        original_shutdown()
+
+    server.shutdown = shutdown_with_sse
     return server
 
 
@@ -105,10 +623,12 @@ def main():
     cli.add_argument('--port', type=int, default=8765)
     args = cli.parse_args()
     root = args.production.resolve()
-    if not (root / 'state.json').is_file():
+    if not _is_production(root):
         print(json.dumps({'error': 'not a Vibe2 production', 'exit_code': 2}))
         return 2
-    build_studio.build(root)
+    save_recent(root)
+    if (root / 'state.json').is_file():
+        build_studio.build(root)
     server = serve(root, args.port)
     print(f'Vibe2 Studio: http://127.0.0.1:{args.port}/   (Ctrl+C to stop)', flush=True)
     try:
@@ -116,6 +636,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        server._vibe2_stop.set()
         server.server_close()
     return 0
 
