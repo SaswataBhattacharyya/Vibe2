@@ -231,6 +231,50 @@ th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:1px
 .present aside,.present .topbar,.present .footer{display:none}.present .app{grid-template-columns:1fr}.present main{padding:16px 26px}
 .present .slide-body{min-height:calc(100vh - 220px)}
 @media (max-width:1100px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.slide-body,.clip,.side-by-side{grid-template-columns:1fr}.track{grid-template-columns:repeat(6,1fr)}.cam{grid-template-columns:repeat(2,1fr)}}
+/* ---------- Slot board and timeline (import start) ---------- */
+.slot-strip{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding:6px 2px 14px}
+.slot{flex:none;width:272px;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:16px;
+  background:linear-gradient(180deg,var(--card),#151a31);border:1px solid var(--line);box-shadow:var(--shadow)}
+.slot.st-approved{border-color:rgba(95,214,138,.6)}.slot.st-filled{border-color:rgba(255,190,85,.55)}
+.slot.st-stale{border-color:rgba(255,122,154,.6)}.slot.st-empty{border-style:dashed}
+.slot-head{display:flex;align-items:center;gap:8px}.slot-head b{font-size:19px}
+.slot-head .st{margin-left:auto;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px}
+.drop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:150px;
+  border:1.5px dashed var(--line);border-radius:12px;background:var(--bg2);color:var(--faint);font-size:12.5px;text-align:center;padding:10px;cursor:pointer}
+.drop.small{min-height:74px}
+.drop.over{border-color:var(--teal);background:rgba(63,214,198,.1);color:var(--ink)}
+.drop video,.drop img{width:100%;border-radius:10px;display:block;background:#000}
+.drop.has{padding:0;border-style:solid;cursor:default;min-height:0}
+.slot-imgs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.slot-imgs .cap{font-size:10.5px;color:var(--muted);margin-top:2px}
+.slot-acts{display:flex;flex-wrap:wrap;gap:6px}
+.slot-acts .btn{font-size:12px;padding:4px 9px}
+.ins{flex:none;width:34px;display:flex;align-items:center;justify-content:center}
+.ins button{width:26px;height:26px;border-radius:50%;border:1px dashed var(--line);background:var(--bg2);color:var(--muted);cursor:pointer;font-weight:800}
+.ins button:hover{border-color:var(--teal);color:var(--teal)}
+.tag{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.tag.imp{color:var(--cyan);border-color:rgba(65,211,234,.5)}.tag.gen{color:var(--violet);border-color:rgba(169,139,255,.5)}
+.tag.req{color:var(--amber);border-color:rgba(255,190,85,.5)}
+.tl-wrap{display:grid;grid-template-columns:1fr;gap:14px}
+.tl-player{display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:14px}
+.tl-player video{width:100%;max-height:52vh;border-radius:12px;background:#000;display:block}
+.tl-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tl{position:relative;overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--bg2);padding:8px 0 10px}
+.tl-inner{position:relative;margin-left:96px}
+.tl-ruler{position:relative;height:22px;border-bottom:1px solid var(--line);font-size:10.5px;color:var(--faint)}
+.tl-ruler span{position:absolute;top:3px;transform:translateX(-50%)}
+.tl-ruler i{position:absolute;bottom:0;width:1px;height:6px;background:var(--line)}
+.tl-row{position:relative;height:58px;border-bottom:1px solid rgba(44,52,89,.6)}
+.tl-label{position:absolute;left:-96px;width:90px;top:0;bottom:0;display:flex;align-items:center;padding-left:10px;font-size:12px;font-weight:700;color:var(--muted)}
+.tl-block{position:absolute;top:7px;height:44px;border-radius:9px;padding:4px 8px;font-size:11.5px;font-weight:700;overflow:hidden;white-space:nowrap;
+  cursor:pointer;border:1px solid rgba(255,255,255,.18);color:#0d1020}
+.tl-block small{display:block;font-weight:600;opacity:.75}
+.tl-block.sel{outline:2px solid #fff;outline-offset:1px}
+.tl-block.blank{background:repeating-linear-gradient(45deg,var(--card2) 0 6px,var(--bg2) 6px 12px)!important;color:var(--muted);border-style:dashed}
+.tl-block.off{opacity:.35}
+.tl-head{position:absolute;top:0;bottom:0;width:2px;background:var(--rose);box-shadow:0 0 8px var(--rose);pointer-events:none;z-index:3}
+.tl-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.tl-legend .dot{display:inline-block;margin-right:5px;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -246,7 +290,7 @@ th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:1px
       <div class="side-h">How clips are made</div>
       <div id="side-route"></div>
       <div class="side-h">Keys</div>
-      <div class="note">1–8 switch tabs · ← → move between slides · P presentation mode · Esc closes</div>
+      <div class="note">1–9, 0 switch tabs · ← → move between slides · P presentation mode · Esc closes</div>
     </aside>
     <main id="main"></main>
   </div>
@@ -1211,11 +1255,358 @@ function openProjectModal(action) {
   }
 }
 
+/* ---------- Slot board and timeline (import start; see core/specs/import_slots.md) ---------- */
+let tlScale = null;        // pixels per second on the timeline; null fits the film to the width
+let tlUseEdits = true;     // play edits in place of the clips they cover
+let tlSel = null;          // {kind:'slot'|'edit', id}
+let tlSeq = null;          // {segments, index} while playing the sequence
+const durCache = {};       // file -> seconds, measured in the browser when the data has none
+const SLOT_COLOR = {approved: 'var(--green)', filled: 'var(--amber)', stale: 'var(--rose)', empty: 'var(--faint)'};
+
+// D.slots comes from the backend (Neon). Without it, show this production's clips read-only.
+function slotsData() {
+  if (D.slots) return Object.assign({live: true}, D.slots);
+  const {clipPlan, fps} = derived();
+  const slots = clipPlan.map(c => {
+    const media = (D.media || {})[c.clip] || [];
+    const pick = media.find(m => m.state === 'approved' && !/\.png$/i.test(m.file)) ||
+      media.slice().reverse().find(m => !/\.png$/i.test(m.file));
+    const frame = media.find(m => m.state === 'first frame' && /\.png$/i.test(m.file));
+    return {id: c.clip, label: c.note || '', status: pick ? (pick.state === 'approved' ? 'approved' : 'filled') : 'empty',
+      source: pick ? 'generated' : null, clip: pick ? {file: pick.file, take: pick.state === 'approved' ? 'approved' : ''} : null,
+      images: frame ? [{id: c.clip + '-I1', role: 'first_frame', file: frame.file, status: 'filled'}] : [],
+      requests: []};
+  });
+  return {live: false, mode: 'pipeline', fps, slots, edits: []};
+}
+
+function slotDuration(item) {
+  if (!item) return 0;
+  if (item.duration_s) return item.duration_s;
+  if (item.file && durCache[item.file]) return durCache[item.file];
+  if (item.file) probeDuration(item.file);
+  return 0;
+}
+function probeDuration(file) {
+  if (durCache[file] !== undefined) return;
+  durCache[file] = 0;
+  const v = document.createElement('video');
+  v.preload = 'metadata';
+  v.onloadedmetadata = () => { durCache[file] = v.duration || 0; if (tab === 'timeline' || tab === 'slots') render(); };
+  v.src = url(file);
+}
+
+function slotActions(s, live) {
+  const dis = live && canWrite ? '' : 'disabled title="Needs the live Studio with import support"';
+  const req = new Set((s.requests || []).map(r => r.kind + ':' + (r.image || '')));
+  return `<div class="slot-acts">
+    ${s.clip ? `<button class="btn" data-slot-play="${esc(s.id)}">Play</button>` : ''}
+    <button class="btn" data-slot-prompt="${esc(s.id)}" data-kind="clip" ${dis}>${req.has('clip:') ? 'Clip prompt asked' : 'Write clip prompt'}</button>
+    <button class="btn" data-slot-addimg="${esc(s.id)}" ${dis}>+ image</button>
+    ${s.clip && s.status !== 'approved' ? `<button class="btn primary" data-slot-approve="${esc(s.id)}" ${dis}>Approve</button>` : ''}
+    ${s.clip ? `<button class="btn" data-slot-replace="${esc(s.id)}" ${dis}>Replace…</button>` : ''}
+    ${!s.clip && !(s.images || []).some(i => i.file) ? `<button class="btn" data-slot-remove="${esc(s.id)}" ${dis}>Remove</button>` : ''}
+  </div>`;
+}
+
+function slotCard(s, live) {
+  const src = s.source === 'imported' ? '<span class="tag imp">imported</span>' : s.source === 'generated' ? '<span class="tag gen">generated</span>' : '';
+  const reqs = (s.requests || []).map(r => `<span class="tag req">${esc(r.kind)} prompt asked${r.image ? ' · ' + esc(r.image) : ''}</span>`).join(' ');
+  const dur = slotDuration(s.clip);
+  const clip = s.clip
+    ? `<div class="drop has" data-drop-slot="${esc(s.id)}"><video src="${url(s.clip.file)}" controls preload="metadata"></video></div>
+       <div class="note" title="${esc(s.clip.origin || s.clip.file)}">${esc(s.clip.take || '')} · ${esc((s.clip.origin || s.clip.file).split('/').pop())}${dur ? ' · ' + dur.toFixed(1) + ' s' : ''}</div>`
+    : `<div class="drop" data-drop-slot="${esc(s.id)}" data-pick-slot="${esc(s.id)}"><b style="font-size:22px">＋</b>Drop a clip here<br><span class="note">or click to give a file path</span></div>`;
+  const imgs = (s.images || []).map(i => `<div>${i.file
+      ? `<div class="drop small has">${img(i.file, i.role)}</div>`
+      : `<div class="drop small" data-drop-slot="${esc(s.id)}" data-drop-image="${esc(i.id)}" data-pick-slot="${esc(s.id)}" data-pick-image="${esc(i.id)}">Drop image</div>`}
+    <div class="cap">${esc(i.role.replace('_', ' '))} · ${esc(i.id)}${!i.file && live && canWrite ? ` · <a href="#" data-slot-prompt="${esc(s.id)}" data-kind="image" data-image="${esc(i.id)}">write prompt</a>` : ''}</div></div>`).join('');
+  return `<div class="slot st-${esc(s.status)}">
+    <div class="slot-head"><b>${esc(s.id)}</b>${src}<span class="st" style="color:${SLOT_COLOR[s.status] || 'var(--muted)'}">${esc(s.status)}</span></div>
+    ${s.label ? `<div class="note">${esc(s.label)}</div>` : ''}
+    ${clip}
+    ${imgs ? `<div class="slot-imgs">${imgs}</div>` : ''}
+    ${reqs ? `<div>${reqs}</div>` : ''}
+    ${slotActions(s, live)}
+  </div>`;
+}
+
+function slotsView() {
+  const S = slotsData();
+  const live = S.live;
+  const ins = after => `<div class="ins"><button title="Insert a clip slot here" data-slot-insert="${esc(after || '')}" ${live && canWrite ? '' : 'disabled'}>+</button></div>`;
+  const approved = S.slots.filter(s => s.status === 'approved').length;
+  const ready = S.slots.length && approved === S.slots.length;
+  return `<h2>Slots</h2>
+  <p class="lead">One slot per clip, in film order. Drop a clip or image into a slot, insert a slot with <b>+</b>, and ask for a prompt only where you want one. Nothing is generated from here. When every slot is approved, the cut opens at step 11.</p>
+  ${live ? '' : `<div class="callout" style="--c:var(--amber)"><small>Preview</small>This shows this production's clips read-only. Dropping, inserting and approving work once the import backend is in place.</div>`}
+  <div class="card" style="margin-bottom:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+    <b>${S.slots.length} slots</b><span class="chip soft">${approved} approved</span>
+    <span class="chip soft">${(S.edits || []).length} edits</span>
+    ${S.mode === 'import' ? '<span class="chip" style="color:var(--cyan)">started from existing clips</span>' : ''}
+    <span style="margin-left:auto;display:flex;gap:6px">
+      <button class="btn" data-goto-tab="timeline">Open timeline</button>
+      ${ready ? '<button class="btn primary" data-goto-tab="clips">Go to the cut (step 11)</button>' : ''}
+    </span>
+  </div>
+  <div class="slot-strip">${ins(null)}${S.slots.map(s => slotCard(s, live) + ins(s.id)).join('')}</div>`;
+}
+
+/* Timeline: originals on one track, edits (stitched or retimed versions) on the next. */
+function tlLayout(S) {
+  let t = 0;
+  const pos = {};
+  const clips = S.slots.map(s => {
+    const d = slotDuration(s.clip) || (s.clip ? 0 : 2);
+    const block = {kind: 'slot', id: s.id, start: t, dur: d || 2, slot: s, file: s.clip && s.clip.file};
+    pos[s.id] = block; t += block.dur; return block;
+  });
+  const edits = (S.edits || []).map(e => {
+    const covered = (e.covers || []).map(id => pos[id]).filter(Boolean);
+    const start = covered.length ? Math.min(...covered.map(b => b.start)) : 0;
+    const span = covered.reduce((a, b) => a + b.dur, 0);
+    return {kind: 'edit', id: e.id, start, dur: slotDuration(e) || span || 2, edit: e, file: e.file, covers: e.covers || []};
+  });
+  return {clips, edits, total: Math.max(t, ...edits.map(e => e.start + e.dur), 1)};
+}
+
+function tlSegments(L) {
+  const covered = new Set();
+  const segs = [];
+  const editAt = {};
+  if (tlUseEdits) L.edits.forEach(e => { if (e.covers.length) editAt[e.covers[0]] = e; e.covers.forEach(c => covered.add(c)); });
+  L.clips.forEach(c => {
+    if (editAt[c.id]) segs.push(editAt[c.id]);
+    else if (!covered.has(c.id) && c.file) segs.push(c);
+  });
+  return segs;
+}
+
+function timelineView() {
+  const S = slotsData();
+  const L = tlLayout(S);
+  if (tlScale === null) tlScale = Math.max(10, Math.min(160, Math.floor((($('#main') || {}).clientWidth || 1100) - 180) / L.total));
+  const W = Math.ceil(L.total * tlScale) + 40;
+  const step = tlScale >= 80 ? 1 : tlScale >= 30 ? 2 : 5;
+  let ruler = '';
+  for (let s = 0; s <= L.total + 0.001; s += step) ruler += `<i style="left:${s * tlScale}px"></i><span style="left:${s * tlScale}px">${s}s</span>`;
+  const coveredByEdit = new Set(tlUseEdits ? L.edits.flatMap(e => e.covers) : []);
+  const block = (b, color) => {
+    const sel = tlSel && tlSel.kind === b.kind && tlSel.id === b.id ? ' sel' : '';
+    const empty = b.kind === 'slot' && !b.file ? ' blank' : '';
+    const off = b.kind === 'slot' && coveredByEdit.has(b.id) ? ' off' : (b.kind === 'edit' && !tlUseEdits ? ' off' : '');
+    const label = b.kind === 'edit' ? `${esc(b.edit.label || b.id)}<small>${esc(b.covers.join('+'))} · ${b.dur.toFixed(1)} s</small>`
+      : `${esc(b.id)}<small>${b.file ? b.dur.toFixed(1) + ' s · ' + esc(b.slot.status) : 'empty slot'}</small>`;
+    return `<div class="tl-block${sel}${empty}${off}" data-tl-pick="${b.kind}:${esc(b.id)}" style="left:${b.start * tlScale}px;width:${Math.max(b.dur * tlScale - 3, 24)}px;background:${color}">${label}</div>`;
+  };
+  const slotColor = b => b.slot.status === 'approved' ? 'var(--green)' : b.slot.source === 'imported' ? 'var(--cyan)' : 'var(--amber)';
+  const pick = tlSel && (tlSel.kind === 'edit' ? L.edits : L.clips).find(b => b.id === tlSel.id);
+  const segs = tlSegments(L);
+  const info = pick ? (pick.kind === 'edit'
+      ? `<b>${esc(pick.edit.label || pick.id)}</b><div class="note">Edit of ${esc(pick.covers.join(' + '))}${pick.edit.origin ? ' · from ' + esc(pick.edit.origin.split('/').slice(-2).join('/')) : ''}</div>
+         <div class="note">${esc(pick.edit.status || '')}</div>${pick.edit.status !== 'approved' && slotsData().live && canWrite ? `<button class="btn primary" data-edit-approve="${esc(pick.id)}" style="margin-top:8px">Approve edit</button>` : ''}`
+      : `<b>${esc(pick.id)}</b><div class="note">${esc(pick.slot.label || '')}</div><div class="note">${esc(pick.slot.status)}${pick.slot.source ? ' · ' + esc(pick.slot.source) : ''}</div>
+         <button class="btn" data-goto-tab="slots" style="margin-top:8px">Open in Slots</button>`)
+    : '<div class="note">Click a block to preview it, or play the whole sequence.</div>';
+  return `<h2>Timeline</h2>
+  <p class="lead">Your clips in film order, with your edits on the track below. Turn <b>Use edits</b> on to play each edit in place of the clips it covers, which is how the cut will run.</p>
+  <div class="tl-wrap">
+    <div class="tl-player">
+      <div class="card" style="padding:10px"><video id="tl-video" controls preload="metadata" ${pick && pick.file ? `src="${url(pick.file)}"` : ''}></video></div>
+      <div class="card">${info}
+        <h3>Sequence</h3><div class="note">${segs.length} pieces · ${segs.reduce((a, s) => a + s.dur, 0).toFixed(1)} s</div>
+        <div class="tl-bar" style="margin-top:8px"><button class="btn primary" data-tl-play>${tlSeq ? 'Stop' : 'Play sequence'}</button></div></div>
+    </div>
+    <div class="tl-bar">
+      <label><input type="checkbox" data-tl-edits ${tlUseEdits ? 'checked' : ''}> Use edits</label>
+      <label style="margin-left:10px">Zoom <input type="range" min="10" max="160" value="${Math.round(tlScale)}" data-tl-zoom></label> <button class="btn" data-tl-fit>Fit</button>
+      <span class="tl-legend"><span><span class="dot" style="background:var(--cyan)"></span>imported</span>
+        <span><span class="dot" style="background:var(--amber)"></span>generated, not approved</span>
+        <span><span class="dot" style="background:var(--green)"></span>approved</span>
+        <span><span class="dot" style="background:var(--violet)"></span>edit</span></span>
+      ${slotsData().live && canWrite ? '<button class="btn" data-edit-add style="margin-left:auto">Add an edit…</button>' : ''}
+    </div>
+    <div class="tl"><div class="tl-inner" style="width:${W}px">
+      <div class="tl-head" id="tl-head" style="left:0;display:none"></div>
+      <div class="tl-ruler">${ruler}</div>
+      <div class="tl-row"><div class="tl-label">Clips</div>${L.clips.map(b => block(b, slotColor(b))).join('')}</div>
+      <div class="tl-row"><div class="tl-label">Edits</div>${L.edits.length ? L.edits.map(b => block(b, 'var(--violet)')).join('')
+        : '<div class="note" style="padding:18px 8px">No edits yet. Add your stitched C02+C03 here.</div>'}</div>
+    </div></div>
+  </div>`;
+}
+
+function tlPlaySegment() {
+  const v = $('#tl-video');
+  if (!tlSeq || !v) return;
+  const seg = tlSeq.segments[tlSeq.index];
+  if (!seg) { tlSeq = null; $('#tl-head') && ($('#tl-head').style.display = 'none'); render(); return; }
+  v.src = url(seg.file);
+  v.play().catch(() => {});
+}
+
+async function postSlots(path, payload, done) {
+  const res = await apiPost(path, payload);
+  if (!res.ok) { toast((done || 'Refused') + ': ' + (res.body.error || res.status)); return null; }
+  if (done) toast(done);
+  await refreshState();
+  return res.body;
+}
+
+async function uploadToSlot(file, slot, image) {
+  const q = new URLSearchParams({slot});
+  if (image) q.set('image', image);
+  const res = await fetch('/api/slots/upload?' + q, {method: 'POST', body: file,
+    headers: prodHeaders({'Content-Type': file.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name)})});
+  let body = {};
+  try { body = await res.json(); } catch (_) {}
+  if (!res.ok) { toast('Drop refused: ' + (body.error || res.status)); return; }
+  toast(`${file.name} → ${slot}${image ? ' / ' + image : ''}`);
+  await refreshState();
+}
+
+function slotPathModal(slot, image, replace) {
+  openModal(`<h2>${replace ? 'Replace' : 'Fill'} ${esc(slot)}${image ? ' · ' + esc(image) : ''}</h2>
+    <p class="note">Give the full path of a ${image ? 'picture' : 'clip'} on this computer. It is copied into the production; the original is never moved or changed.</p>
+    <input id="sp-path" style="width:100%" placeholder="/path/to/${image ? 'image.png' : 'clip.mp4'}">
+    <div class="actions"><button class="btn" data-close-modal>Cancel</button>
+      <button class="btn primary" data-sp-submit data-slot="${esc(slot)}" data-image="${esc(image || '')}">Add</button></div>`);
+}
+
+function approveSlotModal(kind, id) {
+  openModal(`<h2>Approve ${kind === 'edit' ? 'edit' : 'slot'} ${esc(id)}</h2>
+    <label>Your note <input id="as-note" style="width:100%" value="Approved in Vibe2 Studio"></label>
+    <div class="actions"><button class="btn" data-close-modal>Cancel</button>
+      <button class="btn primary" data-as-submit="${kind}:${esc(id)}">Approve</button></div>`);
+}
+
+function addEditModal() {
+  const S = slotsData();
+  openModal(`<h2>Add an edit</h2>
+    <p class="note">An edit is a clip you made from one or more slots, such as your stitched C02+C03. It is copied into the production.</p>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <label>File path <input id="ae-path" style="width:100%" placeholder="/path/to/edit.mp4"></label>
+      <label>Name <input id="ae-label" style="width:100%" placeholder="C02+C03 stitched"></label>
+      <div>Covers these slots:<div class="chips" style="margin-top:6px">${S.slots.map(s => `<label class="chip"><input type="checkbox" data-ae-cover value="${esc(s.id)}"> ${esc(s.id)}</label>`).join('')}</div></div>
+    </div>
+    <div class="actions"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" data-ae-submit>Add edit</button></div>`);
+}
+
+document.addEventListener('click', async e => {
+  const gt = e.target.closest('[data-goto-tab]');
+  if (gt) { tab = gt.dataset.gotoTab; render(); return; }
+  const ins = e.target.closest('[data-slot-insert]');
+  if (ins) { await postSlots('/api/slots/insert', {after: ins.dataset.slotInsert || null}, 'Slot added'); return; }
+  const rm = e.target.closest('[data-slot-remove]');
+  if (rm) { await postSlots('/api/slots/remove', {slot: rm.dataset.slotRemove}, 'Slot removed'); return; }
+  const ai = e.target.closest('[data-slot-addimg]');
+  if (ai) { await postSlots('/api/slots/image', {slot: ai.dataset.slotAddimg, role: 'first_frame'}, 'Image slot added'); return; }
+  const pr = e.target.closest('[data-slot-prompt]');
+  if (pr) {
+    e.preventDefault();
+    await postSlots('/api/slots/prompt', {slot: pr.dataset.slotPrompt, kind: pr.dataset.kind, image: pr.dataset.image || null},
+      'Asked the director for a ' + pr.dataset.kind + ' prompt; it appears in your agent chat');
+    return;
+  }
+  const pk = e.target.closest('[data-pick-slot]');
+  if (pk && slotsData().live && canWrite && !e.target.closest('video')) { slotPathModal(pk.dataset.pickSlot, pk.dataset.pickImage); return; }
+  const rp = e.target.closest('[data-slot-replace]');
+  if (rp) { slotPathModal(rp.dataset.slotReplace, null, true); return; }
+  const sp = e.target.closest('[data-sp-submit]');
+  if (sp) {
+    const path = $('#sp-path').value.trim();
+    if (!path) return;
+    if (await postSlots('/api/slots/fill', {slot: sp.dataset.slot, image: sp.dataset.image || null, path}, 'Added')) closeModal();
+    return;
+  }
+  const ap = e.target.closest('[data-slot-approve]');
+  if (ap) { approveSlotModal('slot', ap.dataset.slotApprove); return; }
+  const ea = e.target.closest('[data-edit-approve]');
+  if (ea) { approveSlotModal('edit', ea.dataset.editApprove); return; }
+  const as = e.target.closest('[data-as-submit]');
+  if (as) {
+    const [kind, id] = as.dataset.asSubmit.split(':');
+    const body = kind === 'edit' ? {edit: id} : {slot: id};
+    if (await postSlots('/api/slots/approve', Object.assign(body, {owner_note: $('#as-note').value.trim()}), id + ' approved')) closeModal();
+    return;
+  }
+  if (e.target.closest('[data-edit-add]')) { addEditModal(); return; }
+  if (e.target.closest('[data-ae-submit]')) {
+    const covers = [...document.querySelectorAll('[data-ae-cover]:checked')].map(x => x.value);
+    const path = $('#ae-path').value.trim();
+    if (!path || !covers.length) { toast('Give a path and at least one slot'); return; }
+    if (await postSlots('/api/edits/add', {path, covers, label: $('#ae-label').value.trim() || covers.join('+')}, 'Edit added')) closeModal();
+    return;
+  }
+  const play = e.target.closest('[data-slot-play]');
+  if (play) { tab = 'timeline'; tlSel = {kind: 'slot', id: play.dataset.slotPlay}; render(); const v = $('#tl-video'); v && v.play().catch(() => {}); return; }
+  const tp = e.target.closest('[data-tl-pick]');
+  if (tp) { const [kind, ...rest] = tp.dataset.tlPick.split(':'); tlSel = {kind, id: rest.join(':')}; tlSeq = null; render(); return; }
+  if (e.target.closest('[data-tl-fit]')) { tlScale = null; render(); return; }
+  if (e.target.closest('[data-tl-play]')) {
+    if (tlSeq) { tlSeq = null; render(); return; }
+    const segs = tlSegments(tlLayout(slotsData()));
+    if (!segs.length) { toast('Nothing to play yet'); return; }
+    tlSeq = {segments: segs, index: 0}; tlSel = null; render(); tlPlaySegment(); return;
+  }
+});
+
+document.addEventListener('change', e => {
+  if (e.target.closest('[data-tl-edits]')) { tlUseEdits = e.target.checked; tlSeq = null; render(); }
+});
+document.addEventListener('input', e => {
+  const z = e.target.closest('[data-tl-zoom]');
+  if (z) { tlScale = +z.value; render(); const r = $('[data-tl-zoom]'); r && r.focus(); }
+});
+document.addEventListener('ended', e => {
+  if (e.target.id === 'tl-video' && tlSeq) { tlSeq.index += 1; tlPlaySegment(); }
+}, true);
+document.addEventListener('timeupdate', e => {
+  if (e.target.id !== 'tl-video') return;
+  const head = $('#tl-head');
+  if (!head) return;
+  const seg = tlSeq ? tlSeq.segments[tlSeq.index] : (tlSel && tlLayout(slotsData())[tlSel.kind === 'edit' ? 'edits' : 'clips'].find(b => b.id === tlSel.id));
+  if (!seg) return;
+  head.style.display = 'block';
+  head.style.left = ((seg.start + e.target.currentTime) * tlScale) + 'px';
+}, true);
+['dragenter', 'dragover'].forEach(type => document.addEventListener(type, e => {
+  const d = e.target.closest('[data-drop-slot]');
+  if (!d) return;
+  e.preventDefault();
+  d.classList.add('over');
+}));
+document.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop-slot]'); if (d) d.classList.remove('over'); });
+document.addEventListener('drop', async e => {
+  const d = e.target.closest('[data-drop-slot]');
+  if (!d) return;
+  e.preventDefault();
+  d.classList.remove('over');
+  if (!(slotsData().live && canWrite)) { toast('Dropping needs the live Studio with import support'); return; }
+  const files = [...(e.dataTransfer.files || [])];
+  if (!files.length) {
+    const text = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').trim();
+    const path = text.startsWith('file://') ? decodeURIComponent(new URL(text).pathname) : text;
+    if (path) await postSlots('/api/slots/fill', {slot: d.dataset.dropSlot, image: d.dataset.dropImage || null, path}, 'Added');
+    return;
+  }
+  // Several clips dropped on one slot fill it and the slots after it, inserting new ones as needed.
+  if (files.length > 1 && !d.dataset.dropImage) {
+    const res = await apiPost('/api/slots/insert', {after: d.dataset.dropSlot, count: files.length - 1});
+    if (!res.ok) { toast('Refused: ' + (res.body.error || res.status)); return; }
+    const ids = [d.dataset.dropSlot, ...(res.body.slots || [])];
+    for (let i = 0; i < files.length; i++) await uploadToSlot(files[i], ids[i]);
+    return;
+  }
+  await uploadToSlot(files[0], d.dataset.dropSlot, d.dataset.dropImage || null);
+});
+
 /* ---------- Main render & events ---------- */
 const TABS = [['overview', 'Overview', overview, 'var(--violet)'], ['story', 'Story beats', story, 'var(--rose)'],
   ['screenplay', 'Screenplay', screenplay, 'var(--amber)'], ['shots', 'Shots', shotsView, 'var(--blue)'],
   ['board', 'Storyboard', storyboard, 'var(--teal)'], ['sheets', 'Cast and world', sheets, 'var(--ochre)'],
-  ['clips', 'Clips', clips, 'var(--green)'], ['history', 'Decisions', decisions, 'var(--faint)']];
+  ['clips', 'Clips', clips, 'var(--green)'], ['slots', 'Slots', slotsView, 'var(--cyan)'],
+  ['timeline', 'Timeline', timelineView, 'var(--rose)'], ['history', 'Decisions', decisions, 'var(--faint)']];
 let tab = (location.hash.slice(1).split('/')[0]) || 'overview';
 if (!TABS.some(t => t[0] === tab)) tab = 'overview';
 { const {order} = derived(); const s = location.hash.split('/')[1]; if (s && order.includes(s)) slideIndex = order.indexOf(s); }
@@ -1595,7 +1986,7 @@ document.addEventListener('keydown', e => {
   if (e.target.closest('input,textarea,select')) return;
   const {order} = derived();
   if (e.key === 'Escape') { $('#lightbox').style.display = 'none'; closeDrawer(); closeModal(); document.body.classList.remove('present'); }
-  else if (/^[1-8]$/.test(e.key)) { tab = TABS[+e.key - 1][0]; render(); }
+  else if (/^[0-9]$/.test(e.key) && TABS[(+e.key || 10) - 1]) { tab = TABS[(+e.key || 10) - 1][0]; render(); }
   else if (tab === 'shots' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
     slideIndex = Math.max(0, Math.min(order.length - 1, slideIndex + (e.key === 'ArrowRight' ? 1 : -1))); render();
   } else if (e.key.toLowerCase() === 'p') { tab = 'shots'; document.body.classList.toggle('present'); render(); }
