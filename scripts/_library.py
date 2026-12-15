@@ -6,7 +6,9 @@ import re
 import tempfile
 
 from _production import POSITIVE, approved_file, latest, records, safe
-from _profiles import ACCUMULATE, resolve_layers
+from _profiles import ACCUMULATE as LEGACY_ACCUMULATE, resolve_layers
+
+ACCUMULATE = LEGACY_ACCUMULATE | {'evidence_notes'}
 from _schema import parse_json, require, validate
 
 REPO = Path(__file__).resolve().parents[1]
@@ -47,7 +49,56 @@ def decisions(path, table=None):
     return [row for row in table['decisions'] if any(matches(path, key) for key in row['fields'])]
 
 
-def validate_preset(preset, table=None):
+def permission(kind, path, table):
+    """Return the allowed operation and the decision that grants it."""
+    if '.' not in path and path in table.get('any_kind_may_add', []):
+        return 'append', None
+    for row in decisions(path, table):
+        if any(matches(path, limit) for limit in row.get('type_limits', [])):
+            if kind == 'type':
+                return 'set', row
+        elif matches(path, 'limits') and row.get('limits_owner'):
+            if kind == row['limits_owner']:
+                return 'set', row
+        elif kind == row['primary']:
+            return 'set', row
+        elif kind in row.get('modulate', []):
+            exceptions = row.get(f'{kind}_may_set', [])
+            if any(matches(path, field) for field in exceptions):
+                return 'set', row
+            if path in row.get('numeric', []):
+                return 'numeric', row
+            if row['id'] != 'camera':
+                return 'modulate', row
+    return None, None
+
+
+def primary_limits(owner, *, library=None):
+    library = library or LIBRARY
+    version = newest(owner, 'normal', library)
+    path = directory(owner, 'normal', version, library=library)
+    return read(safe(path, 'preset.json'))['fields'].get('limits', {})
+
+
+def check_modulation(kind, path, value, table, *, library=None, check_limits=True):
+    field = path.removesuffix('__remove')
+    mode, row = permission(kind, field, table)
+    require(mode, f'{kind} is not allowed to set {path}')
+    if mode == 'set':
+        return
+    if mode == 'append' or mode == 'modulate' and isinstance(value, list) and not numeric(value):
+        require(isinstance(value, list) and path == field, f'{kind} may only append to {field}')
+        return
+    require(numeric(value) and path == field, f'{kind} may only modulate a number or append to {field}')
+    values = value if isinstance(value, list) else [value]
+    require(values == sorted(values), f'invalid numeric range for {field}')
+    limit = primary_limits(row['primary'], library=library).get(field) if check_limits else None
+    if limit is not None:
+        require(all(limit[0] <= number <= limit[1] for number in values),
+                f'{field} is outside the primary owner’s limits {limit}')
+
+
+def validate_preset(preset, table=None, *, library=None, check_limits=True):
     validate(preset, 'preset')
     table = ownership() if table is None else table
     kind = preset['kind']
@@ -64,20 +115,8 @@ def validate_preset(preset, table=None):
         if key.endswith('__remove'):
             require(key.removesuffix('__remove') in ACCUMULATE and isinstance(value, list),
                     f'invalid list removal {path}')
-        if key.removesuffix('__remove') in table.get('any_kind_may_add', []) and '.' not in path:
-            continue
-        owners = decisions(path, table)
-        permitted = False
-        for row in owners:
-            if any(matches(path, limit) for limit in row.get('type_limits', [])):
-                permitted |= kind == 'type'
-            elif matches(path, 'limits') and row.get('limits_owner'):
-                permitted |= kind == row['limits_owner']
-            elif row['id'] == 'camera' and kind == 'genre':
-                permitted |= any(matches(path, key) for key in row.get('genre_may_set', []))
-            else:
-                permitted |= kind == row['primary'] or kind in row.get('modulate', [])
-        require(permitted, f'{kind}.{preset["id"]} is not allowed to set {path}')
+        check_modulation(kind, path, value, table, library=library,
+                         check_limits=check_limits)
     return preset
 
 
@@ -133,7 +172,7 @@ def load(kind, id_, version, *, root=None, library=None, check=True):
     preset = read(safe(path, 'preset.json'))
     require((preset.get('kind'), preset.get('id'), preset.get('version')) == (kind, id_, version),
             f'preset identity does not match {path.name}')
-    return validate_preset(preset) if check else preset
+    return validate_preset(preset, library=library, check_limits=root is None) if check else preset
 
 
 def chain(kind, id_, version, *, root=None, library=None):
@@ -220,9 +259,15 @@ def merge(result, sources, fields, source, prefix=''):
                 sources.update({f'limits.{field}': source for field in value})
             else:
                 merge(child, sources, value, source, path)
-        elif key in ACCUMULATE:
+        elif (key in ACCUMULATE or isinstance(value, list) and not numeric(value)
+              and source.partition('.')[0] in KINDS
+              and permission(source.partition('.')[0], path, ownership())[0] == 'modulate'):
+            prior = sources.get(path, [])
+            sources[path] = (prior if isinstance(prior, list) else [prior]) + [source]
             result.setdefault(key, []).extend(deepcopy(value))
-            sources.setdefault(path, []).append(source)
+        elif isinstance(value, list) and isinstance(sources.get(path), list):
+            result[key] = deepcopy(value) + result[key]
+            sources[path].insert(0, source)
         else:
             result[key] = deepcopy(value)
             sources[path] = source
@@ -296,6 +341,59 @@ def blend(values):
     return round(sum(Fraction(str(value)) * weight for weight, value in values) / 100)
 
 
+def override_applies(rule, doc, scene, mix):
+    target = rule.get('target')
+    scope = rule.get('scope', 'preset' if target else None)
+    require(scope in {'global', 'preset', 'scenes'}, 'override must declare its scope')
+    if scope == 'scenes':
+        scenes = rule.get('scenes')
+        require(isinstance(scenes, list) and scenes and
+                all(isinstance(id_, str) and re.fullmatch(SCENE, id_) for id_ in scenes),
+                'scene override requires a list of scene IDs')
+        if scene not in scenes:
+            return False
+    if target is None:
+        require(scope != 'preset', 'preset override requires a target')
+        return True
+    kind, id_ = target['kind'], target['id']
+    require(kind in FOLDERS, 'unknown override target kind')
+    if kind == 'model':
+        return id_ in doc['models']
+    if scope == 'preset':
+        return bool(mix.get(id_)) if kind == 'genre' else doc['pinned'][kind]['id'] == id_
+    return True
+
+
+def check_override_fields(kind, previous, changed, table):
+    before, after = dict(leaves(previous)), dict(leaves(changed))
+    for field in before.keys() | after.keys():
+        if before.get(field) == after.get(field):
+            continue
+        mode, _ = permission(kind, field, table)
+        require(mode, f'{kind} override is not allowed to set {field}')
+        if mode in {'append', 'modulate'} and isinstance(after.get(field), list) and not numeric(after[field]):
+            old = before.get(field, [])
+            require(after[field][:len(old)] == old, f'{kind} may only append to {field}')
+        if mode != 'set':
+            check_modulation(kind, field, after.get(field), table, check_limits=False)
+
+
+def model_fields(root, id_, version, *, scene=None, document=None, library=None):
+    """Resolve rules for a pinned model with its applicable project-only lessons."""
+    from learn import apply_changes
+    root = Path(root).resolve()
+    doc = project(root) if document is None else document
+    require(doc['models'].get(id_) == version, f'unpinned model: {id_}@{version}')
+    fields, _, presets = flatten('model', id_, version, root=None if library is not None else root,
+                                 library=library)
+    path = safe(root, 'settings/overrides.json')
+    for rule in read(path)['rules'] if path.is_file() else []:
+        if rule.get('target') == {'kind': 'model', 'id': id_} and override_applies(rule, doc, scene, {}):
+            fields = apply_changes({'fields': fields}, rule['changes'])['fields']
+            validate_preset({**presets[-1], 'fields': fields})
+    return fields
+
+
 def resolve(root, scene=None, *, document=None, n_beats=None, preview=(), library=None):
     root = Path(root).resolve()
     doc = project(root) if document is None else document
@@ -357,17 +455,23 @@ def resolve(root, scene=None, *, document=None, n_beats=None, preview=(), librar
     override_path = safe(root, 'settings/overrides.json')
     if override_path.is_file():
         from learn import apply_changes
+        table = ownership()
         for i, rule in enumerate(read(override_path)['rules']):
+            if (rule.get('target') or {}).get('kind') == 'model' or not override_applies(rule, doc, scene, mix):
+                continue
             if 'changes' in rule:
                 changed = apply_changes({'fields': result}, rule['changes'])['fields']
-                old = dict(leaves(result))
-                new = dict(leaves(changed))
-                for key in old.keys() | new.keys():
-                    if old.get(key) != new.get(key):
-                        sources[key] = f'override#{i}'
-                result = changed
-            elif 'fields' in rule:
-                merge(result, sources, rule['fields'], f'override#{i}')
+            else:
+                changed = deepcopy(result)
+                merge(changed, {}, rule['fields'], f'override#{i}')
+            if 'target' in rule:
+                check_override_fields(rule['target']['kind'], result, changed, table)
+            old = dict(leaves(result))
+            new = dict(leaves(changed))
+            for key in old.keys() | new.keys():
+                if old.get(key) != new.get(key):
+                    sources[key] = f'override#{i}'
+            result = changed
     return result, sources, {'lead': lead, 'mix': mix,
                              'beat_targets': beat_targets(mix, count_beats(root, scene) if n_beats is None else n_beats),
                              'conflicts': conflicts}

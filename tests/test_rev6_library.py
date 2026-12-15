@@ -75,3 +75,40 @@ class LibraryTests(Rev6Case):
         self.assertEqual(doc['preset_format'], 'library-1')
         self.assertEqual({pin['id'] for pin in doc['pinned'].values()}, {'normal'})
         self.assertEqual(lib.resolve(target)[2]['lead'], 'normal')
+
+    def test_project_lessons_follow_the_target_genre_and_respect_field_ownership(self):
+        import _library as lib
+        from _production import atomic, json_bytes
+
+        doc = self.library_production(choices={'genre': 'comedy'})
+        doc['scenes'] = {'SC01': {'genre_mix': {'comedy': 100}},
+                         'SC02': {'genre_mix': {'comedy': 70, 'suspense': 30}},
+                         'SC03': {'genre_mix': {'comedy': 100, 'suspense': 0}}}
+        rule = {'scope': 'preset', 'target': {'kind': 'genre', 'id': 'suspense'},
+                'fields': {'audience_knowledge': {'default': 'ahead'}}}
+        overrides = self.root / 'settings/overrides.json'
+        baseline = lib.resolve(self.root, 'SC01', document=doc)[0]
+        atomic(overrides, json_bytes({'rules': [rule]}))
+        for scene in ('SC01', 'SC03'):
+            self.assertEqual(lib.resolve(self.root, scene, document=doc)[0], baseline)
+        fields, sources, _ = lib.resolve(self.root, 'SC02', document=doc)
+        self.assertEqual(fields['audience_knowledge']['default'], 'ahead')
+        self.assertEqual(sources['audience_knowledge.default'], 'override#0')
+        rule['fields'] = {'format': {'aspect': '9:16'}}
+        atomic(overrides, json_bytes({'rules': [rule]}))
+        with self.assertRaisesRegex(Refusal, 'not allowed'):
+            lib.resolve(self.root, 'SC02', document=doc)
+        atomic(overrides, json_bytes({'rules': [{'fields': rule['fields']}]}))
+        with self.assertRaisesRegex(Refusal, 'scope'):
+            lib.resolve(self.root, 'SC02', document=doc)
+
+    def test_modulating_fields_cannot_exceed_primary_limits_or_remove_added_rules(self):
+        import _library as lib
+
+        preset = lib.load('genre', 'suspense', '1.0.0')
+        with self.assertRaisesRegex(Refusal, 'primary owner'):
+            lib.validate_preset({**preset, 'fields': {'shot_length_frames': {'typical': [24, 193]}}})
+        with self.assertRaisesRegex(Refusal, 'only append'):
+            lib.validate_preset({**preset, 'fields': {'cut_motivation_rules__remove': ['Keep this rule.']}})
+        with self.assertRaisesRegex(Refusal, 'only append'):
+            lib.validate_preset({**preset, 'fields': {'review_questions': 'Replace existing questions.'}})
