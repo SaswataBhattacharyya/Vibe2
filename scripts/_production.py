@@ -88,6 +88,8 @@ def records(root, name):
 def working(name, kind='approve'):
     path = PurePosixPath(name)
     parts = path.parts
+    if len(parts) == 3 and parts[0] == 'rev':
+        return parts[2]  # a root-level file (project.json) frozen in rev/<NNN>/
     if parts and parts[0] != 'rev' and 'rev' in parts:
         index = parts.index('rev')
         parent = parts[:index]

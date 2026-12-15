@@ -15,7 +15,6 @@ if __name__ == '__main__':
 
 from _config import load_config
 from _production import approvals, approved_file, atomic, existing, json_bytes, records, safe
-from _profiles import resolve_layers
 from _schema import Refusal, legacy_example_board, parse_json, require, validate, validate_shape
 
 DIRECTION = '01_direction/direction.json'
@@ -46,8 +45,8 @@ def approved_source(root, active, step, name, *, example=False):
 
 def approved_profile(root, active, *, example=False):
     path, _ = approved_source(root, active, '01', DIRECTION, example=example)
-    profile, _ = resolve_layers(read_json(path))
-    return profile
+    from _library import production_profile
+    return production_profile(root, read_json(path))
 
 
 def ordered_shots(board):

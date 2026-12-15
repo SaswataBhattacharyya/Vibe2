@@ -371,3 +371,22 @@ def resolve(root, scene=None, *, document=None, n_beats=None, preview=(), librar
     return result, sources, {'lead': lead, 'mix': mix,
                              'beat_targets': beat_targets(mix, count_beats(root, scene) if n_beats is None else n_beats),
                              'conflicts': conflicts}
+
+
+def production_profile(root, direction, scene=None):
+    """The resolved settings a step checks against.
+
+    A production with a library-1 project.json resolves from its pinned snapshots (the scene's genre
+    mix, or the default mix). A legacy production resolves its approved direction from the old
+    profiles, from settings/pinned/legacy when it was migrated.
+    """
+    root = Path(root).resolve()
+    path = root / 'project.json'
+    if path.is_file():
+        doc = project(root)
+        if doc['preset_format'] == 'library-1':
+            return resolve(root, scene, document=doc, n_beats=0)[0]
+        legacy = root / 'settings/pinned/legacy'
+        if legacy.is_dir():
+            return resolve_layers(direction, legacy)[0]
+    return resolve_layers(direction)[0]

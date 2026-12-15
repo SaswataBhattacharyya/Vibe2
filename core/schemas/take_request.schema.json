@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A filed H3 take's request record (written by takes.py file)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["clip", "take", "route", "request_frames", "editorial_frames", "decoded_frames", "source_name"],
+  "properties": {
+    "example": {"enum": [true]},
+    "clip": {"type": "string", "pattern": "^C[0-9]{2}$"},
+    "take": {"type": "string", "pattern": "^T[0-9]{3}$"},
+    "route": {"enum": ["blender", "direct_h3"]},
+    "job_id": {"type": ["string", "null"]},
+    "seed": {"type": ["integer", "null"]},
+    "request_frames": {"type": "integer", "minimum": 1},
+    "editorial_frames": {"type": "integer", "minimum": 1},
+    "decoded_frames": {"type": "integer", "minimum": 0},
+    "source_name": {"type": "string"}
+  }
+}

@@ -1,7 +1,8 @@
 """Audio post on the locked cut (step 12): keep, mute or level H3's sound, lay music, effects,
 ambience and dubbed lines, then render the final film.
 
-    audio_post.py mix <production> [--out 12_audio/final.mp4]
+    audio_post.py mix <production>              on the approved locked cut and cue sheet (step 11)
+    audio_post.py mix <production> --preview    on the working cut (preview.mp4 or locked_cut.mp4)
 
 Reads 12_audio/audio_post.json:
     {"locked_cut": "11_edit/locked_cut.mp4",
@@ -12,7 +13,9 @@ Reads 12_audio/audio_post.json:
      "duck_db": -10}
 Frames are master frames (the shot board's timeline); the cue sheet (11_edit/cue_sheet.json) gives
 where the locked cut starts and where the lines are, for ducking. Writes 12_audio/mix.wav and the
-final film with the locked cut's picture unchanged. Nothing here generates media.
+final film with the locked cut's picture unchanged. The final film is made only from the approved
+step 11 files, read from their frozen revision and checked against the approval record; a preview
+writes 12_audio/preview_mix.wav and preview_final.mp4 instead. Nothing here generates media.
 """
 import argparse
 import json
@@ -20,27 +23,49 @@ from pathlib import Path
 import subprocess
 import sys
 
-from _production import existing, safe
+from _production import approvals, existing, records, safe, working
 from _schema import Refusal, parse_json, require, validate
 import clips
-from cue_sheet import CUE_SHEET
+from cue_sheet import CUE_SHEET, PREVIEW_SHEET
+from edit import LOCKED_CUT, PREVIEW, frozen
 from timing import SAMPLE_RATE, audio_tool
 
 SETTINGS = '12_audio/audio_post.json'
 MIX = '12_audio/mix.wav'
 FINAL = '12_audio/final.mp4'
+PREVIEW_MIX = '12_audio/preview_mix.wav'
+PREVIEW_FINAL = '12_audio/preview_final.mp4'
+
+
+def approved_input(root, active, name):
+    """The step 11 approved file, from its frozen revision, with its hash checked."""
+    for (step, _), row in active.items():
+        if step == '11':
+            for entry in row['outputs']:
+                if working(entry['path']) == name:
+                    return frozen(root, entry)
+    raise Refusal(f'no approved {name}: approve step 11 first, or pass --preview')
 
 
 def window(start, end, fps):
     return f"between(t,{start / fps:.4f},{(end + 1) / fps:.4f})"
 
 
-def mix(root, out=FINAL):
+def mix(root, out=None, preview=False):
     settings = parse_json(existing(root, SETTINGS).read_text(encoding='utf-8'))
     validate(settings, 'audio_post')
-    cut = existing(root, settings['locked_cut'])
-    sheet_path = safe(root, CUE_SHEET)
-    sheet = parse_json(sheet_path.read_text(encoding='utf-8')) if sheet_path.is_file() else None
+    if preview:
+        out, mix_name = out or PREVIEW_FINAL, PREVIEW_MIX
+        require(out != FINAL, 'a preview cannot be written as the final film')
+        cut = existing(root, settings['locked_cut'])
+        sheet_path = safe(root, PREVIEW_SHEET if settings['locked_cut'] == PREVIEW else CUE_SHEET)
+        sheet = parse_json(sheet_path.read_text(encoding='utf-8')) if sheet_path.is_file() else None
+    else:
+        out, mix_name = out or FINAL, MIX
+        require(settings['locked_cut'] == LOCKED_CUT, f'the final film is made from {LOCKED_CUT}')
+        active = approvals(records(root, 'approvals'))
+        cut = approved_input(root, active, LOCKED_CUT)
+        sheet = parse_json(approved_input(root, active, CUE_SHEET).read_text(encoding='utf-8'))
     fps = sheet['fps'] if sheet else 24
     origin = sheet['clips'][0]['master_start'] if sheet else 0
     total = clips.frame_count(cut)
@@ -85,7 +110,7 @@ def mix(root, out=FINAL):
         graph.append(f'[{number}:a]' + ','.join(chain) + f'[t{number}]')
         mixes.append(f'[t{number}]')
     graph.append(''.join(mixes) + f'amix=inputs={len(mixes)}:duration=first:normalize=0,atrim=end={seconds}[aout]')
-    mix_path, final = safe(root, MIX), safe(root, out)
+    mix_path, final = safe(root, mix_name), safe(root, out)
     require(final.suffix.lower() == '.mp4', 'output must be an .mp4')
     mix_path.parent.mkdir(parents=True, exist_ok=True)
     command.extend(('-filter_complex', ';'.join(graph), '-map', '[aout]', '-c:a', 'pcm_s16le',
@@ -97,7 +122,7 @@ def mix(root, out=FINAL):
                              '-shortest', str(final)], capture_output=True, text=True)
     require(result.returncode == 0, 'ffmpeg failed: ' + ' '.join(result.stderr.split())[-600:])
     frames = clips.frame_count(final)
-    report = {'mix': MIX, 'final': final.relative_to(root).as_posix(), 'frames': frames,
+    report = {'mix': mix_name, 'final': final.relative_to(root).as_posix(), 'frames': frames, 'preview': preview,
               'locked_cut_frames': total, 'tracks': len(mixes) - 1, 'h3_rules': len(settings['h3_audio']),
               'ducked_lines': len(lines)}
     if frames != total:
@@ -110,12 +135,13 @@ def main(argv=None):
     sub = cli.add_subparsers(dest='command', required=True)
     command = sub.add_parser('mix')
     command.add_argument('production', type=Path)
-    command.add_argument('--out', default=FINAL)
+    command.add_argument('--out')
+    command.add_argument('--preview', action='store_true')
     args = cli.parse_args(argv)
     root = args.production.resolve()
     try:
         require(safe(root, 'state.json').is_file(), 'not a Vibe2 production')
-        result = mix(root, args.out)
+        result = mix(root, args.out, args.preview)
         print(json.dumps(result, indent=2, sort_keys=True))
         return 3 if 'problem' in result else 0
     except Refusal as error:

@@ -103,28 +103,58 @@ class ClipsEditTest(unittest.TestCase):
         with self.assertRaises(_schema.Refusal):
             clips.draft_refs(self.root, 'C02')
 
+    def approve_takes(self, files):
+        """File, decide and record one take per clip, as an owner would."""
+        for clip, path in files.items():
+            filed = takes.file_take(self.root, clip, path, seed=7, job_id=f'JOB-{clip}')
+            take = filed['take'].split('/')[1]
+            decided = takes.decide(self.root, clip, take, 'approve')
+            self.cli('approve', '--step', '10', '--item', f'{clip}/{take}', '--files', *decided['files'],
+                     *step_one.OWNER)
+
     def test_locked_cut_cue_sheet_and_audio_post(self):
         files = {clip: video(self.root.parent / f'{clip}.mp4', entry['request_frames'], sound=clip != 'C02')
                  for clip, entry in self.plan.items()}
-        result = edit.assemble(self.root, {clip: str(path) for clip, path in files.items()})
         expected = sum(entry['editorial_frames'] for entry in self.plan.values())
-        self.assertEqual((result['frames'], result['expected_frames']), (expected, expected))
-        self.assertEqual(result['out'], '11_edit/locked_cut.mp4')
+        given = {clip: str(path) for clip, path in files.items()}
+        # Unapproved videos only ever make a preview.
         with self.assertRaises(_schema.Refusal):
-            edit.assemble(self.root, {'C02': str(files['C02'])})
-        partial = edit.assemble(self.root, {'C02': str(files['C02'])}, partial=True, out='11_edit/c02.mp4')
+            edit.assemble(self.root, given)
+        with self.assertRaises(_schema.Refusal):
+            edit.assemble(self.root, given, preview=True, out=edit.LOCKED_CUT)
+        preview = edit.assemble(self.root, given, preview=True)
+        self.assertEqual((preview['out'], preview['frames']), (edit.PREVIEW, expected))
+        partial = edit.assemble(self.root, {'C02': given['C02']}, partial=True, preview=True,
+                                out='11_edit/c02.mp4')
         self.assertEqual(partial['frames'], self.plan['C02']['editorial_frames'])
         with self.assertRaises(_schema.Refusal):
-            edit.assemble(self.root, {'C01': str(files['C01']), 'C03': str(files['C03'])}, partial=True)
+            edit.assemble(self.root, {'C01': given['C01'], 'C03': given['C03']}, partial=True, preview=True)
+        with self.assertRaisesRegex(_schema.Refusal, 'no take'):
+            edit.assemble(self.root)
 
-        takes_given = {clip: str(path) for clip, path in files.items()}
-        sheet = cue_sheet.export(self.root, takes_given)
+        self.approve_takes(files)
+        result = edit.assemble(self.root)
+        self.assertEqual((result['frames'], result['expected_frames']), (expected, expected))
+        self.assertEqual(result['out'], '11_edit/locked_cut.mp4')
+        self.assertRegex(result['takes']['C02'], r'^10_takes/C02/T002/rev/001/take\.mp4$')
+
+        sheet = cue_sheet.export(self.root)
         self.assertNotIn('problem', sheet)
         self.assertEqual(sheet['total_frames'], expected)
         events = {(event['kind'], event['id']): event for event in sheet['events']}
         self.assertEqual(events[('sfx', 'Q003')]['master_start'], 284)
         self.assertEqual(events[('line', 'L001')]['master_start'], 303)
         self.assertEqual(events[('cut', 'S03')]['master_start'], 240)
+        self.assertFalse(events[('line', 'L001')]['confirmed'])
+        # A measured correction survives a later export.
+        data = json.loads((self.root / cue_sheet.CUE_SHEET).read_text())
+        for event in data['events']:
+            if event['id'] == 'L001':
+                event.update(master_start=306, source='measured', confirmed=True)
+        (self.root / cue_sheet.CUE_SHEET).write_text(json.dumps(data))
+        again = cue_sheet.export(self.root)
+        line = next(event for event in again['events'] if event['id'] == 'L001')
+        self.assertEqual((line['master_start'], line['source']), (306, 'measured'))
 
         music = self.root / '12_audio/music/M01.wav'
         music.parent.mkdir(parents=True, exist_ok=True)
@@ -135,14 +165,26 @@ class ClipsEditTest(unittest.TestCase):
             'h3_audio': [{'master_start': 280, 'master_end': 290, 'action': 'mute', 'reason': 'replace thump'}],
             'tracks': [{'kind': 'music', 'file': '12_audio/music/M01.wav', 'master_start': 0, 'master_end': 252,
                         'fade_out_frames': 24}]}))
+        with self.assertRaisesRegex(_schema.Refusal, 'approve step 11'):
+            audio_post.mix(self.root)
+        draft = audio_post.mix(self.root, preview=True)
+        self.assertEqual(draft['final'], audio_post.PREVIEW_FINAL)
+        self.cli('approve', '--step', '11', '--files', edit.LOCKED_CUT, cue_sheet.CUE_SHEET, *step_one.OWNER)
         final = audio_post.mix(self.root)
         self.assertNotIn('problem', final)
         self.assertEqual((final['frames'], final['tracks'], final['ducked_lines']), (expected, 1, 2))
         self.assertTrue((self.root / '12_audio/mix.wav').is_file())
+        self.cli('approve', '--step', '12', '--files', audio_post.FINAL, audio_post.MIX, audio_post.SETTINGS,
+                 str(music.relative_to(self.root)), *step_one.OWNER)
+        self.assertEqual(json.loads((self.root / 'state.json').read_text())['steps']['12']['status'], 'approved')
+        # Changing an approved take's frozen bytes blocks the locked cut.
+        frozen = self.root / result['takes']['C01']
+        frozen.write_bytes(frozen.read_bytes() + b'x')
+        with self.assertRaisesRegex(_schema.Refusal, 'changed after it was approved'):
+            edit.assemble(self.root)
         (self.root / '11_edit/edit.json').write_text(json.dumps({'music': []}))
         with self.assertRaises(_schema.Refusal):
-            edit.assemble(self.root, takes_given)
-
+            edit.assemble(self.root)
 
 if __name__ == '__main__':
     unittest.main()

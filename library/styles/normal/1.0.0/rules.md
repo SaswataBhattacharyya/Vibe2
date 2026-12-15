@@ -21,6 +21,9 @@ How a classical director tells any story: the camera stands where the point-of-v
 ## Holds
 
 - **reaction frames**: 18–48
+- **anticipation frames**: 12–36
+- **pre payoff pause frames**: 6–12
+- **eye line to reaction frames**: 8–16
 - **end of scene frames**: 36–96
 
 ## Coverage

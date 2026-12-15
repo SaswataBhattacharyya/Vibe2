@@ -94,6 +94,10 @@
               "timing",
               "measured"
             ]
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "true once the owner or the agent checked this event against the locked cut"
           }
         },
         "required": [
@@ -104,6 +108,9 @@
         ],
         "additionalProperties": false
       }
+    },
+    "preview": {
+      "type": "boolean"
     }
   },
   "required": [

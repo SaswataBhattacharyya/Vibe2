@@ -13,8 +13,7 @@ import time
 
 from _production import (CLIP, PANEL, POSITIVE, SHEET, STEPS, TAKE, approvals, approved_file, atomic,
                          digest, existing, json_bytes, latest, records, safe, working)
-from _profiles import resolve_layers
-from _schema import (FILE_SCHEMAS, SCHEMAS, Refusal, legacy_example_board, parse_json, require,
+from _schema import (FILE_SCHEMAS, approval_schema, SCHEMAS, Refusal, legacy_example_board, parse_json, require,
                      shotboard_beats, shotboard_profile, validate)
 from _slots import inspect_slots
 from build_log import build
@@ -48,6 +47,9 @@ def append(root, name, row):
     atomic(path, prior + line)
 
 
+ROOT_FILE = 'project.json'
+
+
 def is_example(root):
     direction = safe(root, '01_direction/direction.json')
     if direction.is_file():
@@ -69,6 +71,9 @@ def scope(step, item):
 
 def freeze_file(step, item, kind, name, body):
     path = PurePosixPath(name)
+    if step == '01' and name == ROOT_FILE:
+        # The production's settings record lives at the root; its revisions go in rev/<NNN>/.
+        return PurePosixPath('.'), path, body
     require(path.parts[0] in STEPS[step] and len(path.parts) > 1 and 'rev' not in path.parts,
             f'{name} is outside step {step} working files')
     parent = source = PurePosixPath(path.parts[0])
@@ -312,11 +317,23 @@ def validate_shotboard(root, rows, board):
     require(direction_path is not None, 'shotboard: needs an approved direction')
     direction = parse_json(direction_path.read_text(encoding='utf-8'))
     if not legacy_example_board(board):
-        profile, _ = resolve_layers(direction)
-        shotboard_profile(board, profile)
+        from _library import production_profile
+        shotboard_profile(board, production_profile(root, direction))
     brief = approved_file(root, active, '01', '00_brief/brief.md')
     require(brief is not None, 'shotboard: needs an approved brief')
     shotboard_beats(board, brief.read_text(encoding='utf-8'), direction.get('scope_beats'))
+
+
+def check_traces(root, entries):
+    """A prompt and its trace are approved together, and the trace must describe these exact bytes."""
+    for name, body in entries.items():
+        if name.endswith('.trace.json'):
+            prompt = name.removesuffix('.trace.json')
+            require(prompt in entries, f'{name} is approved only together with {prompt}')
+            require(parse_json(body.decode())['sha256'] == digest(entries[prompt]),
+                    f'{name} does not match {prompt}: rebuild the prompt with trace.py')
+        elif safe(root, name + '.trace.json').is_file():
+            require(name + '.trace.json' in entries, f'{name} has a trace: approve {name}.trace.json with it')
 
 
 def clear_settings_stale(root, args):
@@ -337,18 +354,22 @@ def decision(root, args, rows, jobs, expected):
             relative = path.relative_to(root).as_posix()
             body = path.read_bytes()
             if path.suffix == '.json':
-                require(path.name in FILE_SCHEMAS, f'no approval schema for {relative}')
+                schema = approval_schema(path.name)
+                require(schema is not None, f'no approval schema for {relative}')
+                require(path.name != 'project.json' or (args.step == '01' and relative == 'project.json'),
+                        'project.json is approved with step 01, at the production root')
                 data = parse_json(body.decode())
                 if args.step == '07' and relative == TIMING:
                     check_timing(root, approvals(rows), data)
                 elif args.step == '08' and relative == CUT_LIST:
                     check_cut_list(root, approvals(rows), data)
                 else:
-                    validate(data, FILE_SCHEMAS[path.name])
+                    validate(data, schema)
                 if args.step == '03' and path.name == 'shotboard.json':
                     validate_shotboard(root, rows, data)
                 example |= data.get('example') is True
             entries[relative] = body
+        check_traces(root, entries)
         required = {'07': TIMING, '08': CUT_LIST}.get(args.step) if args.item is None else None
         if required:
             require(required in entries, f'step {args.step} approval requires {required}')

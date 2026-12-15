@@ -1,11 +1,15 @@
 """Export the locked cut's cue sheet for audio post (step 11).
 
-    cue_sheet.py export <production> [--take C01=<video>] [--partial] [--cut 11_edit/locked_cut.mp4]
+    cue_sheet.py export <production>                      for the locked cut (approved takes)
+    cue_sheet.py export <production> --preview [--take C01=<video>] [--partial]
 
 Every cut, line, effect and ambience at its master frame, for the clips in the locked cut. Positions
-come from the step 07 timing (shot board lengths and estimated line windows). H3 decides where a line
-actually falls inside its take: the owner confirms the sheet against the locked cut, and any line
-that moved is corrected by hand with "source": "measured". Nothing here generates media.
+come from the step 07 timing (shot board lengths and estimated line windows: "source": "timing",
+"confirmed": false). H3 decides where a line actually falls inside its take: check the sheet against
+the locked cut and correct each moved event by hand with "source": "measured", "confirmed": true (or
+set "confirmed": true where the estimate was right). A later export keeps every measured or
+confirmed event, so corrections are never lost. A preview sheet goes to 11_edit/preview_cue_sheet.json.
+Nothing here generates media.
 """
 import argparse
 import json
@@ -20,10 +24,21 @@ import edit
 from timing import TIMING
 
 CUE_SHEET = '11_edit/cue_sheet.json'
+PREVIEW_SHEET = '11_edit/preview_cue_sheet.json'
 
 
-def export(root, overrides=None, partial=False, cut=edit.LOCKED_CUT):
-    plan, chosen, _ = edit.choose_takes(root, overrides or {}, partial)
+def kept_events(path):
+    """Events a person measured or confirmed in an earlier sheet, by (kind, id)."""
+    if not path.is_file():
+        return {}
+    old = parse_json(path.read_text(encoding='utf-8'))
+    return {(event['kind'], event['id']): event for event in old.get('events', [])
+            if event.get('source') == 'measured' or event.get('confirmed')}
+
+
+def export(root, overrides=None, partial=False, cut=None, preview=False):
+    cut = cut or (edit.PREVIEW if preview else edit.LOCKED_CUT)
+    plan, chosen, _ = edit.choose_takes(root, overrides or {}, partial, preview)
     fps = plan['fps']
     active = approvals(records(root, 'approvals'))
     timing = clips.approved_json(root, active, '07', TIMING)
@@ -49,7 +64,8 @@ def export(root, overrides=None, partial=False, cut=edit.LOCKED_CUT):
         if inside(line['master_start'], line['master_end']):
             events.append({'kind': 'line', 'id': line['id'], 'master_start': line['master_start'],
                            'master_end': line['master_end'], 'seconds': round((line['master_start'] - start) / fps, 3),
-                           'text': line['text'], 'speaker': line['speaker'], 'source': 'timing'})
+                           'text': line['text'], 'speaker': line['speaker'], 'source': 'timing',
+                           'confirmed': False})
     for cue in (timing or {}).get('cues', []):
         first = cue.get('master_frame', cue.get('master_start'))
         last = cue.get('master_end', first)
@@ -58,16 +74,22 @@ def export(root, overrides=None, partial=False, cut=edit.LOCKED_CUT):
         kind = {'music': 'music_hint', 'ambience': 'ambience'}.get(cue['kind'], 'sfx')
         event = {'kind': kind, 'id': cue['id'], 'master_start': max(first, start),
                  'seconds': round((max(first, start) - start) / fps, 3),
-                 'text': cue.get('description', ''), 'source': 'timing'}
+                 'text': cue.get('description', ''), 'source': 'timing', 'confirmed': False}
         if 'master_end' in cue:
             event['master_end'] = min(last, end)
         events.append(event)
+    target = safe(root, PREVIEW_SHEET if preview else CUE_SHEET)
+    kept = kept_events(target)
+    events = [kept.get((event['kind'], event['id']), event) for event in events]
     events.sort(key=lambda event: (event['master_start'], event['kind'] != 'cut', event['id']))
     locked = safe(root, cut)
     total = clips.frame_count(locked) if locked.is_file() else end - start + 1
     data = {'fps': fps, 'locked_cut': cut, 'total_frames': total, 'clips': rows, 'events': events}
+    if preview:
+        data['preview'] = True
     validate(data, 'cue_sheet')
-    atomic(safe(root, CUE_SHEET), json_bytes(data))
+    atomic(target, json_bytes(data))
+    data['unconfirmed'] = sum(1 for event in events if event['kind'] != 'cut' and not event.get('confirmed'))
     if total != end - start + 1:
         data['problem'] = f'locked cut has {total} frames, the clips add up to {end - start + 1}'
     return data
@@ -80,7 +102,8 @@ def main(argv=None):
     command.add_argument('production', type=Path)
     command.add_argument('--take', action='append', default=[], metavar='CLIP=VIDEO')
     command.add_argument('--partial', action='store_true')
-    command.add_argument('--cut', default=edit.LOCKED_CUT)
+    command.add_argument('--preview', action='store_true')
+    command.add_argument('--cut')
     args = cli.parse_args(argv)
     root = args.production.resolve()
     try:
@@ -90,7 +113,7 @@ def main(argv=None):
             clip, _, video = item.partition('=')
             require(re.fullmatch(CLIP, clip) and video, f'--take must be CLIP=VIDEO, got {item}')
             overrides[clip] = video
-        result = export(root, overrides, args.partial, args.cut)
+        result = export(root, overrides, args.partial, args.cut, args.preview)
         print(json.dumps(result, indent=2, sort_keys=True))
         return 3 if 'problem' in result else 0
     except Refusal as error:

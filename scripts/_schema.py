@@ -7,7 +7,15 @@ from pathlib import Path
 SCHEMAS = Path(__file__).resolve().parents[1] / 'core' / 'schemas'
 FILE_SCHEMAS = {name + '.json': name for name in
                 ('direction', 'shotboard', 'timing', 'cut_list', 'refs', 'refs_direct',
-                 'selected', 'clip_plan', 'cue_sheet', 'audio_post', 'edit')}
+                 'selected', 'clip_plan', 'cue_sheet', 'audio_post', 'edit', 'project')}
+FILE_SCHEMAS['request.json'] = 'take_request'
+
+
+def approval_schema(name):
+    """The schema an approved JSON file is checked against, or None."""
+    if name.endswith('.trace.json'):
+        return 'trace'
+    return FILE_SCHEMAS.get(name)
 TYPES = {'object': dict, 'array': list, 'string': str, 'integer': int,
          'number': (int, float), 'boolean': bool, 'null': type(None)}
 

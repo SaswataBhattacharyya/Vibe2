@@ -1,15 +1,19 @@
 """Stitch the approved H3 takes into the locked cut (step 11).
 
-    edit.py assemble <production> [--take C01=<video>] [--partial] [--out 11_edit/locked_cut.mp4]
+    edit.py assemble <production>                         the locked cut, from approved takes only
+    edit.py assemble <production> --preview [--take C01=<video>] [--partial] [--out 11_edit/preview.mp4]
 
 Each clip's take is trimmed to the clip's editorial length (the H3 padding is at the tail) and the
-takes are joined in clip order with their own H3 sound. Without --take, a clip uses the take named
-in 11_edit/edit.json, else its latest take in 10_takes/<CLIP>/approved/. --partial assembles only
-the clips that have a take (for a test of a few clips). Music and other audio post happen on the
-locked cut at step 12 (audio_post.py). Nothing here generates media.
+takes are joined in clip order with their own H3 sound.
 
-11_edit/edit.json (optional): {"takes": {"C01": "10_takes/C01/approved/T002/take.mp4"},
-                               "take_gain_db": 0, "notes": ["..."]}
+The locked cut uses only what the owner approved: the approved clip timing (step 07) and, per clip,
+the take named in 11_edit/edit.json or else the latest approved take, read from its frozen revision
+and checked against the hash in the approval record. A preview may use any video (--take) or only
+some clips (--partial, consecutive clips); it is written to 11_edit/preview.mp4, never to the locked
+cut. Music and other audio post happen on the locked cut at step 12 (audio_post.py). Nothing here
+generates media.
+
+11_edit/edit.json (optional): {"takes": {"C01": "T002"}, "take_gain_db": 0, "notes": ["..."]}
 """
 import argparse
 import json
@@ -18,7 +22,9 @@ import re
 import subprocess
 import sys
 
-from _production import CLIP, existing, safe
+from pathlib import PurePosixPath
+
+from _production import CLIP, TAKE, approvals, digest, existing, records, safe
 from _schema import Refusal, parse_json, require
 import clips
 from timing import SAMPLE_RATE, audio_tool
@@ -26,17 +32,28 @@ from timing import SAMPLE_RATE, audio_tool
 VIDEO = ('.mp4', '.mov', '.webm')
 EDIT = '11_edit/edit.json'
 LOCKED_CUT = '11_edit/locked_cut.mp4'
+PREVIEW = '11_edit/preview.mp4'
 
 
-def latest_approved(root, clip):
-    base = safe(root, f'10_takes/{clip}/approved')
-    if not base.is_dir():
-        return None
-    for folder in sorted(base.iterdir(), reverse=True):
-        videos = sorted(path for path in folder.iterdir() if path.suffix.lower() in VIDEO) if folder.is_dir() else []
-        if videos:
-            return videos[0]
-    return None
+def frozen(root, entry):
+    """A frozen approved file, refused if its bytes no longer match the approval record."""
+    path = existing(root, entry['path'])
+    require(digest(path.read_bytes()) == entry['sha256'], f"{entry['path']} changed after it was approved")
+    return path
+
+
+def approved_take(root, active, clip, take=None):
+    """The approved take's frozen video: the named take, or the latest approved one."""
+    rows = {item.partition('/')[2]: row for (step, item), row in active.items()
+            if step == '10' and item and item.startswith(clip + '/')}
+    if take is None:
+        if not rows:
+            return None
+        take = max(rows)
+    require(take in rows, f'{clip}/{take} is not an approved take')
+    videos = [entry for entry in rows[take]['outputs'] if PurePosixPath(entry['path']).suffix.lower() in VIDEO]
+    require(len(videos) == 1, f'{clip}/{take}: the approval must hold exactly one video')
+    return frozen(root, videos[0])
 
 
 def has_audio(path):
@@ -60,8 +77,11 @@ def edit_settings(root):
     return settings
 
 
-def choose_takes(root, overrides, partial=False):
+def choose_takes(root, overrides, partial=False, preview=False):
     """The take per clip, in clip order, and the clips with no take."""
+    require(preview or not (overrides or partial), '--take and --partial make a preview: pass --preview')
+    active = approvals(records(root, 'approvals'))
+    require(preview or ('07', None) in active, 'the locked cut needs the approved step 07 clip timing')
     plan = clips.plan(root)
     named = edit_settings(root).get('takes', {})
     chosen, missing = [], []
@@ -70,10 +90,13 @@ def choose_takes(root, overrides, partial=False):
         path = overrides.get(clip)
         if path:
             path = Path(path).expanduser().resolve()
-        elif clip in named:
-            path = existing(root, named[clip])
         else:
-            path = latest_approved(root, clip)
+            take = None
+            if clip in named:
+                match = re.search(TAKE, str(named[clip]))
+                require(match, f'edit.json: {clip} must name a take such as T002')
+                take = match[0]
+            path = approved_take(root, active, clip, take)
         if path is None or not path.is_file():
             missing.append(clip)
             continue
@@ -88,8 +111,12 @@ def choose_takes(root, overrides, partial=False):
     return plan, chosen, missing
 
 
-def assemble(root, overrides, partial=False, out=LOCKED_CUT):
-    plan, chosen, missing = choose_takes(root, overrides, partial)
+def assemble(root, overrides=None, partial=False, out=None, preview=False):
+    overrides = overrides or {}
+    out = out or (PREVIEW if preview else LOCKED_CUT)
+    require(not preview or PurePosixPath(out) != PurePosixPath(LOCKED_CUT),
+            'a preview cannot be written as the locked cut')
+    plan, chosen, missing = choose_takes(root, overrides, partial, preview)
     fps = plan['fps']
     included = [entry['clip'] for entry, _ in chosen]
     settings = edit_settings(root)
@@ -131,7 +158,7 @@ def assemble(root, overrides, partial=False, out=LOCKED_CUT):
     decoded = clips.frame_count(target)
     return {'out': target.relative_to(root).as_posix(), 'clips': included, 'missing': missing,
             'frames': decoded, 'expected_frames': total, 'seconds': round(total / fps, 3),
-            'master_start': timeline_start,
+            'master_start': timeline_start, 'preview': preview,
             'takes': {entry['clip']: (path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path))
                       for entry, path in chosen}}
 
@@ -143,7 +170,8 @@ def main(argv=None):
     build.add_argument('production', type=Path)
     build.add_argument('--take', action='append', default=[], metavar='CLIP=VIDEO')
     build.add_argument('--partial', action='store_true')
-    build.add_argument('--out', default=LOCKED_CUT)
+    build.add_argument('--preview', action='store_true')
+    build.add_argument('--out')
     args = cli.parse_args(argv)
     root = args.production.resolve()
     try:
@@ -153,7 +181,7 @@ def main(argv=None):
             clip, _, video = item.partition('=')
             require(re.fullmatch(CLIP, clip) and video, f'--take must be CLIP=VIDEO, got {item}')
             overrides[clip] = video
-        result = assemble(root, overrides, args.partial, args.out)
+        result = assemble(root, overrides, args.partial, args.out, args.preview)
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0 if result['frames'] == result['expected_frames'] else 3
     except Refusal as error:

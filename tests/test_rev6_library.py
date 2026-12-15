@@ -15,7 +15,9 @@ class LibraryTests(Rev6Case):
         self.assertEqual(resolved['shot_length_frames']['typical'], [38, 125])
         self.assertEqual(info['lead'], 'suspense')
         self.assertEqual(info['beat_targets'], {'suspense': 3, 'comedy': 2})
-        self.assertTrue(any(clash['reason'] == 'missing numeric style fallback' for clash in info['conflicts']))
+        # Normal style gives every genre-tuned hold a fallback, so a mix never lacks a value to blend.
+        self.assertFalse([clash for clash in info['conflicts'] if clash.get('reason') == 'missing numeric style fallback'])
+        self.assertEqual(resolved['holds']['pre_payoff_pause_frames'], [4, 9])
         self.assertEqual(set(sources['shot_length_frames.typical']),
                          {'genre.suspense@1.0.0', 'genre.comedy@1.0.0'})
         for preset in lib.catalog():

@@ -1,0 +1,138 @@
+"""Acceptance: a production made through the rev 6 entry points, approved from step 01 to step 12.
+
+The legacy example replay (test_step_one) predates the library and accepts an older shot board; this
+test uses a fresh library-1 production, so every approval goes through the new settings, the prompt
+traces and the approved-only assembly, the way a real production will.
+"""
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import test_step_one as step_one
+from test_clips_edit import video
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+import _schema  # noqa: E402
+import audio_post  # noqa: E402
+import clips  # noqa: E402
+import cue_sheet  # noqa: E402
+import edit  # noqa: E402
+import new_production  # noqa: E402
+import takes  # noqa: E402
+import timing  # noqa: E402
+import trace  # noqa: E402
+
+H3_SOURCE = '''⟦rule h3@1.0.0#A1⟧
+subject_definitions: <Picture 1> the lion and the mouse as in the first frame. ⟦style.normal@1.0.0#camera.movement_rule⟧
+[Shot 1] [00:00-00:05] medium two-shot; slow push toward the lion's head as its eye opens. ⟦S03.camera; S03.framing⟧
+SOUND: the paw lands exactly on the thump at 1.83 s. ⟦S03.cues⟧
+'''
+
+
+def modern_board(board):
+    """The example board with what a non-example board needs: setups, the move vocabulary, the cue legend."""
+    board.pop('example', None)
+    full = next(shot for shot in board['shots'] if 'framing' in shot)
+    for shot in board['shots']:
+        shot['framing'] = dict(shot.get('framing') or full['framing'], setup='B' if shot is full else 'A')
+        if shot.get('camera', {}).get('move') == 'push-in':
+            shot['camera']['move'] = 'push'
+    board['sound_cues'] = {
+        'Q001': {'kind': 'soft', 'start': ['S01', 0], 'end': ['S05', 95], 'description': 'Forest ambience'},
+        'Q002': {'kind': 'soft', 'start': ['S01', 0], 'end': ['S03', 12], 'description': 'Low string pad'},
+        'Q003': {'kind': 'hard', 'shot': 'S03', 'frame': 44, 'description': 'Paw thump'}}
+    board['profile_versions'] = {layer: 'normal@1.0.0' for layer in ('type', 'style', 'look')}
+    return board
+
+
+class FreshProductionTest(unittest.TestCase):
+    def setUp(self):
+        if not (shutil.which('ffmpeg') and shutil.which('ffprobe')):
+            self.skipTest('ffmpeg and ffprobe are needed')
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name) / 'fresh'
+        new_production.create('fresh', self.root, 'lion-and-mouse',
+                              ['01', '02', '03', '04', '05', '07', '08', '09', '10'])
+        tools = {'path': shutil.which('ffmpeg'), 'ffprobe': shutil.which('ffprobe')}
+        patcher = patch.object(timing, 'load_config', return_value=tools)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def cli(self, *args, code=0):
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'approve.py'), str(self.root), *args],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return json.loads(result.stdout) if not code else result.stdout + result.stderr
+
+    def approve(self, step, *files, item=None, code=0):
+        extra = ('--item', item) if item else ()
+        return self.cli('approve', '--step', step, *extra, '--files', *files, *step_one.OWNER, code=code)
+
+    def test_new_production_reaches_the_final_film(self):
+        project = json.loads((self.root / 'project.json').read_text())
+        self.assertEqual(project['preset_format'], 'library-1')
+        self.approve('01', '00_brief/brief.md', '01_direction/direction.json', 'project.json')
+        self.assertTrue((self.root / 'rev/001/project.json').is_file())
+        self.approve('02', '02_screenplay/screenplay.md')
+        path = self.root / '03_shotboard/shotboard.json'
+        path.write_text(json.dumps(modern_board(json.loads(path.read_text()))))
+        self.approve('03', '03_shotboard/shotboard.json', '03_shotboard/shotboard.md')
+        self.approve('04', '04_bible/character/CHR_lion/prompt.md', '04_bible/character/CHR_mouse/prompt.md',
+                     '04_bible/location/SET_forest_clearing/prompt.md')
+        self.approve('05', '05_storyboard/P004.prompt.md', '05_storyboard/P005.prompt.md',
+                     '05_storyboard/P006.prompt.md')
+
+        with redirect_stdout(StringIO()):
+            self.assertEqual(timing.main(['draft', str(self.root), '--json']), 0)
+        clips.write_plan(self.root)
+        self.approve('07', '07_clips/timing.json', '07_clips/clip_plan.json')
+        cut_list = self.root / '08_blender/cut_list.json'
+        data = json.loads(cut_list.read_text())
+        data['timing_revision'] = '07_clips/rev/001'
+        cut_list.write_text(json.dumps(data))
+        self.approve('08', '08_blender/blender_brief.md', '08_blender/cut_list.json')
+        self.approve('09', '09_first_frames/C02/first_frame.prompt.md', item='C02')
+
+        (self.root / '10_takes/C02/h3.src.md').write_text(H3_SOURCE, encoding='utf-8')
+        trace.build(self.root, '10_takes/C02/h3.src.md', '10_takes/C02/h3.prompt.txt', 'h3')
+        prompt = ('10_takes/C02/refs.json', '10_takes/C02/h3.prompt.txt')
+        self.assertIn('has a trace', self.approve('10', *prompt, item='C02', code=2))
+        self.approve('10', *prompt, '10_takes/C02/h3.prompt.txt.trace.json', '10_takes/C02/h3.src.md', item='C02')
+
+        plan = clips.plan(self.root)['clips']
+        for entry in plan:
+            source = video(self.root.parent / f"{entry['clip']}.mp4", entry['request_frames'])
+            take = takes.file_take(self.root, entry['clip'], source, seed=1, job_id='J' + entry['clip'])
+            clip, number = take['take'].split('/')
+            decided = takes.decide(self.root, clip, number, 'approve')
+            self.assertTrue(any(name.endswith('/request.json') for name in decided['files']))
+            self.approve('10', *decided['files'], item=take['take'])
+
+        cut = edit.assemble(self.root)
+        expected = sum(entry['editorial_frames'] for entry in plan)
+        self.assertEqual(cut['frames'], expected)
+        cue_sheet.export(self.root)
+        self.approve('11', edit.LOCKED_CUT, cue_sheet.CUE_SHEET)
+        (self.root / audio_post.SETTINGS).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / audio_post.SETTINGS).write_text(json.dumps(
+            {'locked_cut': edit.LOCKED_CUT, 'h3_audio': [], 'tracks': []}))
+        final = audio_post.mix(self.root)
+        self.assertEqual(final['frames'], expected)
+        self.approve('12', audio_post.FINAL, audio_post.MIX, audio_post.SETTINGS)
+        state = json.loads((self.root / 'state.json').read_text())
+        for step in ('01', '02', '03', '04', '05', '07', '08', '11', '12'):
+            self.assertEqual(state['steps'][step]['status'], 'approved', step)
+
+
+if __name__ == '__main__':
+    unittest.main()

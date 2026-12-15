@@ -11,7 +11,7 @@ description: Vibe2 step 8, Blender guide (Blender-route clips only). Write the B
 | --- | --- |
 | **Reads** | Approved step 07 `timing.json` (the timing revision), `clip_plan.json` and `sound_plan.md`; steps 03, 05 and 06 (shot board, panels, selected sheets). The pinned presets (style camera scale, look's action timing floor) and the Blender model rules (`settings/pinned/models/blender@*/rules.md`). |
 | **Writes** | `08_blender/blender_brief.md`, `master.blend`, `animatic.mp4` (gray), `animatic_color.mp4`, `cut_list.json`, `clips/<CLIP_ID>_guide.mp4`, `clips/<CLIP_ID>_guide_color.mp4`, `clips/<CLIP_ID>_first_frame_blender.png` |
-| **Who** | A strong model only: Claude Opus, Neon or Astra (owner's rule). Sol and lighter models may run a finished script, never build or edit the scene. |
+| **Who** | Claude Opus, Neon or Astra only (owner's rule): they write, build, render and edit everything in Blender. Other models do not run Blender, not even a finished script. |
 | **Template** | `templates/blender_brief.md`; `cut_list.json` shape in `core/schemas/cut_list.schema.json` |
 | **Tools** | Blender through the MCP server or a `bpy` script, as named in `config/local.json`; `scripts/timing.py check` |
 | **Owner's review question** | Watch the animatic at normal speed: does every cut, move and contact land on the approved frame? |
