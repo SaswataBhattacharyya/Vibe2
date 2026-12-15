@@ -255,6 +255,15 @@ start() {
       production="${found[$((reply - 1))]}"
     else die "no production chosen (there are ${#found[@]}; choose a number or n)"; fi
   fi
+  if [ ! -f "$production/project.json" ] && [ -f "$production/state.json" ]; then
+    say "This production was made before revision 6 (it has no project.json)."
+    say "The one-time upgrade keeps every approval and its exact presets, adds project.json and the"
+    say "settings/feedback folders, and moves route.json into 07_clips/. Nothing is deleted."
+    if ask "Upgrade $(basename "$production") now?"; then
+      "$PY" "$HERE/scripts/migrate_rev6.py" "$production" >/dev/null && "$PY" "$HERE/scripts/approve.py" "$production" rebuild >/dev/null &&
+        ok "upgraded" || say "  the upgrade was refused; the Studio opens read-mostly (no Settings Library)."
+    fi
+  fi
   local opener; opener="$(browser_opener)"
   [ -n "$opener" ] && export BROWSER="${BROWSER:-$opener}"
   local port=8765

@@ -1056,7 +1056,8 @@ function renderDrawer() {
         </div>`;
       }).join('');
     }).join('');
-    el.innerHTML = head('Settings Library') + upgradeBanner + (groups || '<div class="empty">Open via scripts/studio.py to browse the library.</div>');
+    el.innerHTML = head('Settings Library') + upgradeBanner + (groups || (D.project ? '<div class="empty">Open via scripts/studio.py to browse the library.</div>'
+      : '<div class="empty">This production was made before revision 6, so it has no settings yet. Close the Studio and run <code>./vibe2.sh start</code>: it offers the one-time upgrade (keeps every approval).</div>'));
     return;
   }
   if (openDrawer === 'learning') {
