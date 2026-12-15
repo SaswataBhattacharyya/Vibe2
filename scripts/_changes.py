@@ -18,6 +18,10 @@ class Conflict(Refusal):
         super().__init__(f'file changed: current hash {current_hash}, base hash {base_hash}')
 
 
+def require_agent_host(host):
+    require(host != 'studio', 'Studio identity is internal only')
+
+
 def timestamp():
     return datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
 

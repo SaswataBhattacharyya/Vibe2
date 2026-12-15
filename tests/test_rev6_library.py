@@ -85,14 +85,18 @@ class LibraryTests(Rev6Case):
                          'SC02': {'genre_mix': {'comedy': 70, 'suspense': 30}},
                          'SC03': {'genre_mix': {'comedy': 100, 'suspense': 0}}}
         rule = {'scope': 'preset', 'target': {'kind': 'genre', 'id': 'suspense'},
-                'fields': {'audience_knowledge': {'default': 'ahead'}}}
+                'fields': {'audience_knowledge': {'default': 'behind'}}}
         overrides = self.root / 'settings/overrides.json'
         baseline = lib.resolve(self.root, 'SC01', document=doc)[0]
         atomic(overrides, json_bytes({'rules': [rule]}))
         for scene in ('SC01', 'SC03'):
             self.assertEqual(lib.resolve(self.root, scene, document=doc)[0], baseline)
         fields, sources, _ = lib.resolve(self.root, 'SC02', document=doc)
-        self.assertEqual(fields['audience_knowledge']['default'], 'ahead')
+        self.assertEqual(fields['audience_knowledge'], baseline['audience_knowledge'])
+        self.assertNotEqual(sources['audience_knowledge.default'], 'override#0')
+        doc['scenes']['SC02']['genre_mix'] = {'comedy': 30, 'suspense': 70}
+        fields, sources, _ = lib.resolve(self.root, 'SC02', document=doc)
+        self.assertEqual(fields['audience_knowledge']['default'], 'behind')
         self.assertEqual(sources['audience_knowledge.default'], 'override#0')
         rule['fields'] = {'format': {'aspect': '9:16'}}
         atomic(overrides, json_bytes({'rules': [rule]}))
@@ -101,6 +105,50 @@ class LibraryTests(Rev6Case):
         atomic(overrides, json_bytes({'rules': [{'fields': rule['fields']}]}))
         with self.assertRaisesRegex(Refusal, 'scope'):
             lib.resolve(self.root, 'SC02', document=doc)
+
+    def test_minority_genre_patch_only_changes_its_contribution(self):
+        doc = self.library_production(choices={'genre': 'comedy'})
+        doc['scenes'] = {'SC01': {'genre_mix': {'comedy': 70, 'suspense': 30}},
+                         'SC02': {'genre_mix': {'comedy': 30, 'suspense': 70}},
+                         'SC03': {'genre_mix': {'comedy': 100}}}
+        lesson = {'scope': 'preset', 'target': {'kind': 'genre', 'id': 'suspense'},
+                  'changes': [{'op': 'replace', 'path': '/fields/pacing/before_payoff',
+                               'value': 'Hold until the mouse glances back.'},
+                              {'op': 'replace', 'path': '/fields/shot_length_frames/typical',
+                               'value': [80, 160]}]}
+        atomic(self.root / 'settings/overrides.json', json_bytes({'rules': [lesson]}))
+        minority, sources, _ = lib.resolve(self.root, 'SC01', document=doc)
+        majority, _, _ = lib.resolve(self.root, 'SC02', document=doc)
+        comedy, _, _ = lib.resolve(self.root, 'SC03', document=doc)
+        self.assertEqual(minority['pacing'], comedy['pacing'])
+        self.assertEqual(majority['pacing']['before_payoff'], 'Hold until the mouse glances back.')
+        comedy_length = comedy['shot_length_frames']['typical']
+        self.assertEqual(minority['shot_length_frames']['typical'],
+                         lib.blend([(70, comedy_length), (30, [80, 160])]))
+        self.assertIn('override#0', sources['shot_length_frames.typical'])
+
+    def test_override_numbers_use_limits_from_the_pinned_style(self):
+        from settings import fork
+
+        library = self.separate_library()
+        fork('style', 'normal@1.0.0', 'Tighter Holds', library=library)
+        folder = lib.directory('style', 'tighter-holds', '1.0.0', library=library)
+        preset = lib.read(folder / 'preset.json')
+        preset['fields']['limits'] = {'holds.reaction_frames': [12, 48]}
+        atomic(folder / 'preset.json', json_bytes(preset))
+        doc = self.library_production(library_dir=library, choices={'style': 'tighter-holds'})
+        doc['default_genre_mix'] = {'normal': 90, 'suspense': 10}
+        changes = [{'op': 'replace', 'path': '/fields/holds/reaction_frames', 'value': [24, 60]}]
+        for scope in ({'scope': 'global'},
+                      {'scope': 'preset', 'target': {'kind': 'genre', 'id': 'suspense'}}):
+            with self.subTest(scope=scope):
+                rule = {**scope, 'changes': changes}
+                atomic(self.root / 'settings/overrides.json', json_bytes({'rules': [rule]}))
+                with self.assertRaisesRegex(Refusal, r'holds.reaction_frames.*\[12, 48\]'):
+                    lib.resolve(self.root, document=doc)
+        changes[0]['value'] = [24, 48]
+        atomic(self.root / 'settings/overrides.json', json_bytes({'rules': [rule]}))
+        lib.resolve(self.root, document=doc)
 
     def test_modulating_fields_cannot_exceed_primary_limits_or_remove_added_rules(self):
         import _library as lib

@@ -29,7 +29,7 @@ class ChangesTests(Rev6Case):
 
     def test_parallel_cli_writers_have_only_one_winner(self):
         request = [sys.executable, str(ROOT / 'scripts/changes.py'), 'write', str(self.root),
-                   '--file', 'draft.txt', '--base-hash', 'null', '--who-host', 'studio',
+                   '--file', 'draft.txt', '--base-hash', 'null', '--who-host', 'codex',
                    '--reason', 'simultaneous edit', '--content']
         writers = [subprocess.Popen(request + [value], stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, text=True) for value in ('a', 'b')]
@@ -50,3 +50,18 @@ class ChangesTests(Rev6Case):
         changed = record(self.root, 'my.txt', who=WHO, reason='owner edit')
         self.assertEqual(changed['before'], initial['after'])
         self.assertEqual(changed['after'], current_hash(self.root, 'my.txt'))
+
+    def test_changes_cli_reserves_studio_identity(self):
+        (self.root / 'draft.txt').write_text('owner draft')
+        requests = {'since': ('--reader', 'studio'), 'peek': ('--reader', 'studio'),
+                    'record': ('--file', 'draft.txt', '--who-host', 'studio', '--reason', 'test'),
+                    'write': ('--file', 'other.txt', '--who-host', 'studio', '--reason', 'test',
+                              '--content', 'change', '--base-hash', 'null')}
+        for command, args in requests.items():
+            with self.subTest(command=command):
+                result = subprocess.run([sys.executable, str(ROOT / 'scripts/changes.py'), command,
+                                         str(self.root), *args], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertIn('Studio identity is internal only', result.stderr)
+        self.assertEqual(rows(self.root), [])
+        self.assertFalse((self.root / 'other.txt').exists())

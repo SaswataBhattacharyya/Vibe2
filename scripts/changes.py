@@ -6,7 +6,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from _changes import Conflict, record, set_json, since, write_file
+from _changes import Conflict, record, require_agent_host, set_json, since, write_file
 from _schema import Refusal, parse_json
 
 
@@ -34,12 +34,14 @@ def main():
     args = parser.parse_args()
     try:
         if args.command in {'since', 'peek'}:
+            require_agent_host(args.reader)
             result = since(args.production, args.reader, peek=args.peek or args.command == 'peek')
             if not args.json:
                 for row in result:
                     print(f"{row['file']} · {row['summary']} ({row['who']['host']})")
                 return 0
         else:
+            require_agent_host(args.who_host)
             who = {'host': args.who_host}
             if args.who_model:
                 who['model'] = args.who_model

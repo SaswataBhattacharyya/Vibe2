@@ -10,11 +10,12 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+from uuid import uuid4
 
 sys.dont_write_bytecode = True
 
 import _library as lib
-from _changes import (TRANSACTION, append, current_hash, locked, make_row, rows, summary,
+from _changes import (TRANSACTION, append, current_hash, locked, make_row, require_agent_host, rows, summary,
                       timestamp, working_file, write_file)
 from _production import POSITIVE, atomic, digest, json_bytes, records, safe, latest
 from _schema import Refusal, require, validate
@@ -188,7 +189,7 @@ def feeds_for(path, table, labels):
 def refs_for(path, sources):
     labels = sources.get(path, [])
     labels = labels if isinstance(labels, list) else [labels]
-    return {f'{label}#{path}' for label in labels}
+    return {label if label.startswith('override#') else f'{label}#{path}' for label in labels}
 
 
 def ref_matches(source, ref):
@@ -280,6 +281,7 @@ def _impact(root, old, new, *, kind=None, to=None, scene=None, library=None):
     for row, trace in approved_traces(root):
         sources = {ref for line in trace['lines'] for ref in line['sources']} | set(trace['applied_rules'])
         traces.setdefault((row['step'], row['item']), {})[row['prompt']] = sources
+    traced_steps = {step for step, _ in traces}
     stale = {}
     for key, row in lib.approved(root).items():
         step, item = key
@@ -296,18 +298,8 @@ def _impact(root, old, new, *, kind=None, to=None, scene=None, library=None):
                         key_ = (step, prompt_item if item is None and step in {'04', '05', '09', '10'}
                                 else item)
                         stale[key_] = 'prompt cites a changed rule'
-            if not steps or step < min(steps):
-                continue
-            if not known or not refs:
+            if step not in traced_steps and steps and step >= min(steps):
                 stale.setdefault(key, 'resolved setting changed')
-            elif item is None and step in {'04', '05', '09', '10'}:
-                for output in row['outputs']:
-                    prompt = output['path']
-                    if prompt in known or not re.search(r'(?:^|[./_-])prompt\.(?:md|txt)$', prompt):
-                        continue
-                    prompt_item = item_for(Path(prompt))
-                    if ids is None or prompt_item in ids:
-                        stale.setdefault((step, prompt_item), 'resolved setting changed (untraced prompt)')
     earliest = min({step for steps, _, _ in effects for step in steps}
                    | {step for step, _ in stale}, default=None)
     stale_items = [{'step': step, 'item': item, 'reason': reason} for (step, item), reason in
@@ -386,7 +378,11 @@ def prepare_pins(root, old, new, library):
     return snapshots
 
 
-def prepare_reopens(root, step, stale, who):
+def reopen_note(who, transaction_id):
+    return f'{who["owner_note"]} [settings transaction {transaction_id}]'
+
+
+def prepare_reopens(root, step, stale, who, transaction_id):
     from approve import check_prior, decision_inputs
     approvals = records(root, 'approvals')
     affected = {(entry['step'], entry['item']) for entry in stale}
@@ -400,7 +396,7 @@ def prepare_reopens(root, step, stale, who):
         validate({**row, 'kind': 'reopen', 'revision': new_revision,
                   'prior_revision': row['revision'], 'time': timestamp(),
                   'host': 'other' if who['host'] == 'studio' else who['host'],
-                  'model': who['model'], 'owner_note': who['owner_note'],
+                  'model': who['model'], 'owner_note': reopen_note(who, transaction_id),
                   'inputs': decision_inputs(root, step, {}, approvals), 'outputs': []}, 'approval_line')
         reopen.append({'step': step, 'item': item, 'prior': row['revision']})
     require(reopen, f'no affected approval to reopen at step {step}')
@@ -425,6 +421,24 @@ def finish_transaction(root):
     if not journal.is_file():
         return {'recovered': False}
     transaction = lib.read(journal)
+    who = transaction['who']
+    reopens = transaction['reopen']
+    pending = []
+    if reopens:
+        transaction_id = transaction.get('id')
+        require(transaction_id and re.fullmatch(r'[0-9a-f]{32}', transaction_id),
+                'interrupted settings transaction has no valid reopen identity')
+        note = reopen_note(who, transaction_id)
+        current_rows = latest(records(root, 'approvals'))
+        for item in reopens:
+            current = current_rows.get((item['step'], item['item']))
+            require(current is not None, 'settings transaction approval is missing')
+            if (current['kind'] == 'reopen' and current['owner_note'] == note
+                    and current['prior_revision'] == item['prior']):
+                continue
+            require(current['kind'] in POSITIVE and current['revision'] == item['prior'],
+                    'approval differs from the settings transaction; cannot recover safely')
+            pending.append(item)
     logged = rows(root)
     for entry in transaction['writes']:
         row = entry['row']
@@ -455,18 +469,15 @@ def finish_transaction(root):
             atomic(target, b64decode(entry['body']))
         append(root, row)
         logged.append(row)
-    who = transaction['who']
-    for item in transaction['reopen']:
+    for item in pending:
         approvals = records(root, 'approvals')
         jobs = records(root, 'jobs')
-        current = latest(approvals).get((item['step'], item['item']))
-        if current and current['kind'] == 'reopen' and current['prior_revision'] == item['prior']:
-            rebuild(root, approvals, jobs)
-            continue
         args = argparse.Namespace(command='reopen', step=item['step'], item=item['item'],
                                   host='other' if who['host'] == 'studio' else who['host'],
-                                  model=who['model'], owner_note=who['owner_note'])
+                                  model=who['model'], owner_note=note)
         decision(root, args, approvals, jobs, item['prior'], settings_transaction=True)
+    if reopens and not pending:
+        rebuild(root, records(root, 'approvals'), records(root, 'jobs'))
     journal.unlink()
     return {'recovered': True, 'change_seq': transaction['writes'][0]['row']['seq']}
 
@@ -502,7 +513,9 @@ def apply(root, *, choice=None, owner_note, host, model, library=None, **change)
             new['pinned'][kind]['since'] = {'applies_from_step': state['next_step']}
         validate(new, 'project')
         who = {'host': host, 'model': model, 'owner_note': owner_note}
-        reopen = prepare_reopens(root, step, preview['stale'], who) if choice and choice.startswith('redo-') else []
+        transaction_id = uuid4().hex
+        reopen = (prepare_reopens(root, step, preview['stale'], who, transaction_id)
+                  if choice and choice.startswith('redo-') else [])
         snapshots = prepare_pins(root, old, new, library)
         seq = len(rows(root)) + 1
         writes = [planned_write(root, PROJECT, json_bytes(new), who,
@@ -535,7 +548,7 @@ def apply(root, *, choice=None, owner_note, host, model, library=None, **change)
         for entry in writes:
             row = entry['row']
             require(current_hash(root, row['file']) == row['before'], f'{row["file"]} changed during preflight')
-        atomic(safe(root, TRANSACTION), json_bytes({'writes': writes, 'snapshots': snapshots,
+        atomic(safe(root, TRANSACTION), json_bytes({'id': transaction_id, 'writes': writes, 'snapshots': snapshots,
                                                     'reopen': reopen, 'who': who}))
         finish_transaction(root)
         return {**preview, 'change_seq': seq, 'project': new}
@@ -579,6 +592,7 @@ def main():
     command = args.pop('command')
     root = args.pop('production', None)
     try:
+        require_agent_host(args.get('host'))
         if command == 'list':
             result = list_presets(root)
         elif command == 'show':

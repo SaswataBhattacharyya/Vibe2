@@ -10,7 +10,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from _changes import get_value, pointer_tokens, timestamp
+from _changes import get_value, pointer_tokens, require_agent_host, timestamp
 from _library import FOLDERS, ID, MODELS, read
 from _production import safe
 from _schema import Refusal, parse_json, require, validate
@@ -194,7 +194,7 @@ def main():
         if args.command == 'add':
             data = parse_json(args.signal or sys.stdin.read())
             who = data['who']
-            require(who['host'] != 'studio', 'Studio identity is internal only')
+            require_agent_host(who['host'])
             if args.teach:
                 data['teach'] = {'on': True, 'target': args.teach}
             if data.get('teach', {}).get('on'):
@@ -204,7 +204,7 @@ def main():
         elif args.command == 'list':
             result = effective(args.production, teach_only=args.teach, item=args.item)
         else:
-            require(args.host != 'studio', 'Studio identity is internal only')
+            require_agent_host(args.host)
             who = {'host': args.host, 'model': args.model}
             if args.owner_note:
                 who['owner_note'] = args.owner_note

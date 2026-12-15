@@ -359,8 +359,10 @@ def override_applies(rule, doc, scene, mix):
     require(kind in FOLDERS, 'unknown override target kind')
     if kind == 'model':
         return id_ in doc['models']
+    if kind == 'genre':
+        return bool(mix.get(id_))
     if scope == 'preset':
-        return bool(mix.get(id_)) if kind == 'genre' else doc['pinned'][kind]['id'] == id_
+        return doc['pinned'][kind]['id'] == id_
     return True
 
 
@@ -376,6 +378,38 @@ def check_override_fields(kind, previous, changed, table):
             require(after[field][:len(old)] == old, f'{kind} may only append to {field}')
         if mode != 'set':
             check_modulation(kind, field, after.get(field), table, check_limits=False)
+
+
+def changed_fields(before, after):
+    before, after = dict(leaves(before)), dict(leaves(after))
+    return {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
+
+
+def apply_override(fields, rule, source, limits):
+    if 'changes' in rule:
+        from learn import apply_changes
+        changed = apply_changes({'fields': fields}, rule['changes'])['fields']
+    else:
+        changed = deepcopy(fields)
+        merge(changed, {}, rule['fields'], source)
+    if 'target' in rule:
+        check_override_fields(rule['target']['kind'], fields, changed, ownership())
+    paths = changed_fields(fields, changed)
+    values = dict(leaves(changed))
+    for path in sorted(paths & limits.keys()):
+        value = values.get(path)
+        if value is None and path not in values:
+            continue
+        lo, hi = limits[path]
+        bounds = value if isinstance(value, list) else [value]
+        require(numeric(value) and bounds == sorted(bounds) and all(lo <= num <= hi for num in bounds),
+                f'{path} is outside the pinned style limits {limits[path]}')
+    return changed, paths
+
+
+def remove_field(fields, path):
+    parent, _, key = path.rpartition('.')
+    (get_field(fields, parent, {}) if parent else fields).pop(key, None)
 
 
 def model_fields(root, id_, version, *, scene=None, document=None, library=None):
@@ -427,10 +461,60 @@ def resolve(root, scene=None, *, document=None, n_beats=None, preview=(), librar
     apply('type', doc['pinned']['type'])
     apply('style', doc['pinned']['style'])
     style = deepcopy(result)
+    style_sources = deepcopy(sources)
     genres = {name: flatten('genre', name, available[name],
                              root=snapshot_root('genre', name, available[name]), library=library)
               for name, weight in mix.items() if weight}
     apply('genre', {'id': lead, 'version': available[lead]})
+    override_path = safe(root, 'settings/overrides.json')
+    limits = style.get('limits', {})
+    remaining_overrides = []
+    for i, rule in enumerate(read(override_path)['rules'] if override_path.is_file() else []):
+        target = rule.get('target') or {}
+        if target.get('kind') == 'model' or not override_applies(rule, doc, scene, mix):
+            continue
+        source = f'override#{i}'
+        if target.get('kind') != 'genre':
+            remaining_overrides.append((rule, source))
+            continue
+        name = target['id']
+        data, labels, presets = genres[name]
+        patched, paths = apply_override(data, rule, source, limits)
+        genres[name] = patched, labels, presets
+        missing = object()
+        for path in sorted(paths):
+            value = get_field(patched, path, missing)
+            if value is missing:
+                labels.pop(path, None)
+            else:
+                labels[path] = source
+            if name != lead:
+                continue
+            if value is missing:
+                fallback = get_field(style, path, missing)
+                if fallback is missing:
+                    remove_field(result, path)
+                    sources.pop(path, None)
+                else:
+                    set_field(result, path, fallback)
+                    if path in style_sources:
+                        sources[path] = style_sources[path]
+            else:
+                # Preserve contributions from earlier layers on accumulated lists.
+                previous = get_field(data, path, [])
+                combined = get_field(result, path)
+                prior_sources = sources.get(path, [])
+                sources[path] = source
+                if (isinstance(value, list) and not numeric(value) and isinstance(previous, list)
+                        and isinstance(combined, list) and
+                        (path.rsplit('.', 1)[-1] in ACCUMULATE or
+                         permission('genre', path, ownership())[0] in {'append', 'modulate'})):
+                    prefix = len(combined) - len(previous)
+                    if prefix > 0 and combined[prefix:] == previous:
+                        value = combined[:prefix] + value
+                        prior_sources = prior_sources if isinstance(prior_sources, list) else [prior_sources]
+                        sources[path] = list(dict.fromkeys([*prior_sources, source]))
+                set_field(result, path, value)
     conflicts = []
     if len(genres) > 1:
         fields = {path for data, _, _ in genres.values() for path, value in leaves(data) if numeric(value)}
@@ -452,26 +536,14 @@ def resolve(root, scene=None, *, document=None, n_beats=None, preview=(), librar
                                   for x in (value if isinstance(value, list) else [value])):
             conflicts.append({'field': field, 'value': value, 'limits': limit})
     apply('look', doc['pinned']['look'])
-    override_path = safe(root, 'settings/overrides.json')
-    if override_path.is_file():
-        from learn import apply_changes
-        table = ownership()
-        for i, rule in enumerate(read(override_path)['rules']):
-            if (rule.get('target') or {}).get('kind') == 'model' or not override_applies(rule, doc, scene, mix):
-                continue
-            if 'changes' in rule:
-                changed = apply_changes({'fields': result}, rule['changes'])['fields']
+    for rule, source in remaining_overrides:
+        result, paths = apply_override(result, rule, source, limits)
+        remaining_fields = dict(leaves(result))
+        for path in paths:
+            if path in remaining_fields:
+                sources[path] = source
             else:
-                changed = deepcopy(result)
-                merge(changed, {}, rule['fields'], f'override#{i}')
-            if 'target' in rule:
-                check_override_fields(rule['target']['kind'], result, changed, table)
-            old = dict(leaves(result))
-            new = dict(leaves(changed))
-            for key in old.keys() | new.keys():
-                if old.get(key) != new.get(key):
-                    sources[key] = f'override#{i}'
-            result = changed
+                sources.pop(path, None)
     return result, sources, {'lead': lead, 'mix': mix,
                              'beat_targets': beat_targets(mix, count_beats(root, scene) if n_beats is None else n_beats),
                              'conflicts': conflicts}

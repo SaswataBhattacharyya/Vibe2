@@ -120,3 +120,92 @@ class SettingsTests(Rev6Case):
         self.assertEqual(project(self.root)['pinned']['style']['id'], 'riki-classic')
         self.assertEqual([row['file'] for row in rows(self.root)],
                          [settings.PROJECT, settings.DIRECTION, settings.STALE])
+
+    def test_mix_fallback_only_applies_to_scenes_and_steps_without_traces(self):
+        from unittest.mock import patch
+
+        self.library_production()
+        shots = [{'id': 'S01', 'scene': 'SC01', 'panels': ['P001', 'P002', 'P004']},
+                 {'id': 'S02', 'scene': 'SC02', 'panels': ['P003']}]
+        entries = [('05', panel) for panel in ('P001', 'P002', 'P003', 'P004')]
+        entries += [('10', 'C01'), ('10', 'C02'), ('12', None)]
+        approvals = {(step, item): {'step': step, 'item': item, 'outputs': []}
+                     for step, item in entries}
+        traces = [({'step': '05', 'item': panel, 'prompt': f'05_storyboard/{panel}.prompt.md'},
+                   {'lines': [{'sources': [source]}], 'applied_rules': []})
+                  for panel, source in [('P001', 'style.normal@1.0.0#shot_length_frames.typical'),
+                                        ('P002', 'S01.camera'),
+                                        ('P003', 'style.normal@1.0.0#shot_length_frames.typical')]]
+        traces.append(({'step': '12', 'item': None, 'prompt': '12_audio/bgm.prompt.md'},
+                       {'lines': [{'sources': ['bgm@1.0.0#no_voice']}], 'applied_rules': []}))
+        board = {'shots': shots, 'clip_plan': [{'clip': 'C01', 'shots': ['S01']},
+                                                {'clip': 'C02', 'shots': ['S02']}]}
+        with patch.object(settings.lib, 'board', return_value=board), \
+             patch.object(settings.lib, 'approved', return_value=approvals), \
+             patch.object(settings, 'approved_traces', return_value=traces):
+            preview = settings.impact(self.root, scene='SC01', mix={'normal': 90, 'suspense': 10})
+        self.assertEqual([(row['step'], row['item']) for row in preview['stale']],
+                         [('05', 'P001'), ('10', 'C01')])
+
+    def test_settings_cli_reserves_studio_identity(self):
+        import subprocess
+        import sys
+        from test_step_one import ROOT
+
+        self.library_production()
+        for cmd, options in [(('apply',), ('--choice', 'cancel', '--model', 'test')),
+                             (('stale', 'dismiss'), ('--step', '03'))]:
+            with self.subTest(command=cmd):
+                result = subprocess.run([sys.executable, str(ROOT / 'scripts/settings.py'), *cmd,
+                                         str(self.root), *options, '--host', 'studio',
+                                         '--owner-note', 'claim'], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertIn('Studio identity is internal only', result.stderr)
+
+    def test_interrupted_redo_blocks_approval_and_recognizes_reopen_after_crash(self):
+        from unittest.mock import patch
+        from _production import records
+        import approve
+
+        library = self.setup_style()
+        decision = approve.decision
+
+        def interrupt_after_reopen(*args, **kwargs):
+            decision(*args, **kwargs)
+            raise OSError('interrupted after reopening')
+
+        with patch.object(approve, 'decision', side_effect=interrupt_after_reopen):
+            with self.assertRaisesRegex(OSError, 'interrupted after reopening'):
+                settings.apply(self.root, kind='style', to='riki-classic@1.1.0',
+                               choice='redo-from-03', library=library, **WHO)
+        journal = self.root / settings.TRANSACTION
+        before = records(self.root, 'approvals')
+        self.assertIn('settings.py recover', self.approve('03', '03_shotboard/shotboard.json', code=2))
+        self.assertIn(read(journal)['id'], before[-1]['owner_note'])
+        self.assertTrue(settings.recover(self.root)['recovered'])
+        self.assertEqual(records(self.root, 'approvals'), before)
+        self.assertEqual(self.state()['next_step'], '03')
+        self.assertFalse(journal.exists())
+
+    def test_recovery_refuses_a_reopen_with_the_same_prior_but_another_note(self):
+        from unittest.mock import patch
+        from _production import records
+        import approve
+
+        library = self.setup_style()
+        decision = approve.decision
+
+        def record_unrelated_reopen(root, args, approvals, jobs, prior, **kwargs):
+            args.owner_note = 'Independent owner reopen'
+            decision(root, args, approvals, jobs, prior, **kwargs)
+            raise OSError('interrupted after reopening')
+
+        with patch.object(approve, 'decision', side_effect=record_unrelated_reopen):
+            with self.assertRaises(OSError):
+                settings.apply(self.root, kind='style', to='riki-classic@1.1.0',
+                               choice='redo-from-03', library=library, **WHO)
+        before = records(self.root, 'approvals')
+        with self.assertRaisesRegex(Refusal, 'approval differs'):
+            settings.recover(self.root)
+        self.assertEqual(records(self.root, 'approvals'), before)
+        self.assertTrue((self.root / settings.TRANSACTION).exists())
