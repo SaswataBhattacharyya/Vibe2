@@ -1,5 +1,6 @@
 """Compile annotated prompt sources and inspect frozen prompt provenance."""
 import argparse
+from difflib import SequenceMatcher
 import json
 from pathlib import Path
 import re
@@ -7,9 +8,9 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from _changes import current_hash, rows, timestamp, write_file
-from _library import ID, VERSION, MODELS, approved, board, flatten, get_field, project, read
-from _production import digest, json_bytes, safe
+from _changes import current_hash, locked, rows, timestamp, write_file
+from _library import ID, VERSION, MODELS, approved, board, flatten, get_field, model_fields, project, read
+from _production import digest, json_bytes, safe, working
 from _schema import Refusal, require, validate
 
 MARKER = re.compile(r'⟦([^⟦⟧]+)⟧|\[\[src:\s*(.*?)\]\]')
@@ -23,7 +24,7 @@ def model_rule(root, ref):
     require(match is not None, f'invalid model rule: {ref}')
     model, version, id_ = match.groups()
     require(project(root).get('models', {}).get(model) == version, f'unpinned model rule: {ref}')
-    fields, _, _ = flatten('model', model, version, root=root)
+    fields = model_fields(root, model, version)
     require(any(rule['id'] == id_ for rule in fields.get('rules', [])), f'unknown model rule: {ref}')
 
 
@@ -152,8 +153,9 @@ def build(root, src, out, target, *, who=None):
     trace = {'prompt': safe(root, out).relative_to(root).as_posix(), 'sha256': digest(body),
              'target': target, 'model_rules': f'{target}@{version}' if version else None,
              'lines': lines, 'applied_rules': applied, 'untraced': False}
-    return publish(root, out, target, trace, body, path.relative_to(root).as_posix(),
-                   who or {'host': 'other', 'model': 'trace.py'})
+    with locked(root):
+        return publish(root, out, target, trace, body, path.relative_to(root).as_posix(),
+                       who or {'host': 'other', 'model': 'trace.py'})
 
 
 def untraced(root, prompt, *, target=None, who=None):
@@ -161,21 +163,86 @@ def untraced(root, prompt, *, target=None, who=None):
     path = safe(root, prompt)
     target = target or target_for(prompt)
     version = project(root).get('models', {}).get(target)
-    body = path.read_bytes()
-    trace = {'prompt': path.relative_to(root).as_posix(), 'sha256': digest(body), 'target': target,
-             'model_rules': f'{target}@{version}' if version else None,
-             'lines': [], 'applied_rules': [], 'untraced': True}
-    return publish(root, prompt, target, trace, body, None, who or {'host': 'other', 'model': 'trace.py'})
+    with locked(root):
+        body = path.read_bytes()
+        trace = {'prompt': path.relative_to(root).as_posix(), 'sha256': digest(body), 'target': target,
+                 'model_rules': f'{target}@{version}' if version else None,
+                 'lines': [], 'applied_rules': [], 'untraced': True}
+        return publish(root, prompt, target, trace, body, None, who or {'host': 'other', 'model': 'trace.py'})
+
+
+def matching_trace(prompt, sidecar=None, *, body=None, logical_prompt=None):
+    """Return usable provenance, or None when the prompt is untraced."""
+    prompt = Path(prompt)
+    sidecar = sidecar or prompt.with_name(prompt.name + '.trace.json')
+    if not prompt.is_file() or not sidecar.is_file():
+        return None
+    try:
+        trace = read(sidecar)
+        validate(trace, 'trace')
+    except (Refusal, ValueError):
+        return None
+    if logical_prompt is not None and trace['prompt'] != logical_prompt:
+        return None
+    if trace['untraced'] or trace['sha256'] != digest(prompt.read_bytes() if body is None else body):
+        return None
+    return trace
+
+
+def prompt_index(root):
+    """Read the Studio prompt index and attach only verified working traces."""
+    root = Path(root).resolve()
+    index = safe(root, 'prompts/index.json')
+    items = []
+    for row in read(index)['items'] if index.is_file() else []:
+        trace = matching_trace(safe(root, row['prompt']), safe(root, row['trace']),
+                               logical_prompt=row['prompt'])
+        items.append({**row, 'untraced': trace is None, 'provenance': trace})
+    return {'items': items}
+
+
+def changed_line_ranges(old_text, new_text, trace):
+    """Describe changes with inclusive one-based ranges and cited old sources."""
+    old = old_text.splitlines(keepends=True)
+    new = new_text.splitlines(keepends=True)
+    sources = {line['n']: line['sources'] for line in trace['lines']}
+    ranges = []
+    for op, i, j, k, end in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if op != 'equal':
+            ranges.append({'old': [i + 1, j] if i < j else None,
+                           'new': [k + 1, end] if k < end else None,
+                           'sources': sorted({ref for n in range(i + 1, j + 1)
+                                              for ref in sources.get(n, [])})})
+    return ranges
+
+
+def record_prompt_edit(root, prompt, old_text, new_text, *, change_seq, who):
+    """Record cited changes from a saved prompt once per change-log sequence."""
+    from feedback import add, step_for
+    root = Path(root).resolve()
+    old = old_text.encode() if isinstance(old_text, str) else old_text
+    new = new_text.decode() if isinstance(new_text, bytes) else new_text
+    path = safe(root, prompt)
+    rel = path.relative_to(root).as_posix()
+    trace = matching_trace(path, safe(root, rel + '.trace.json'), body=old, logical_prompt=rel)
+    if trace is None:
+        return []
+    ranges = changed_line_ranges(old.decode(), new, trace)
+    if ranges:
+        add(root, {'kind': 'edit', 'who': who, 'item': {'type': 'prompt', 'id': rel,
+             'step': step_for(rel)}, 'change_seq': change_seq,
+             'note': json.dumps(ranges, ensure_ascii=False),
+             'trace': sorted({ref for region in ranges for ref in region['sources']})},
+            deduplicate_edit=True)
+    return ranges
 
 
 def explain(prompt, line):
-    prompt = Path(prompt)
-    trace = read(prompt.with_name(prompt.name + '.trace.json'))
-    require(digest(prompt.read_bytes()) == trace['sha256'], 'prompt has changed since its trace was built')
-    require(not trace['untraced'], 'prompt is untraced')
+    trace = matching_trace(prompt)
+    if trace is None:
+        return {'untraced': True, 'n': line, 'sources': []}
     require(1 <= line <= len(trace['lines']), 'line outside prompt')
     return trace['lines'][line - 1]
-
 
 def approved_traces(root):
     root = Path(root).resolve()
@@ -191,9 +258,8 @@ def approved_traces(root):
             prompt_path = safe(root, prompt)
             if not prompt_path.is_file() or digest(prompt_path.read_bytes()) != hashes[prompt]:
                 continue
-            trace = read(path)
-            validate(trace, 'trace')
-            if not trace['untraced'] and trace['sha256'] == hashes[prompt]:
+            trace = matching_trace(prompt_path, path, logical_prompt=working(prompt))
+            if trace is not None:
                 yield {'step': step, 'item': item, 'prompt': prompt, 'trace': rel}, trace
 
 

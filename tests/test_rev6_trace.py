@@ -49,3 +49,30 @@ class TraceTests(Rev6Case):
         self.assertEqual((self.root / PROMPT).read_bytes(), before)
         self.assertTrue(provenance.untraced(self.root, PROMPT)['untraced'])
         self.assertEqual((self.root / PROMPT).read_bytes(), before)
+
+    def test_edit_invalidates_working_provenance_and_records_changed_ranges(self):
+        from _changes import current_hash, write_file
+        from feedback import signal_rows
+
+        self.replay_steps()
+        self.library_production()
+        old = 'Foliage.\nLow camera.\nPause.\n'
+        new = 'Foliage.\nHigh camera.\nPause.\nMouse looks up.\n'
+        (self.root / SOURCE).write_text('Foliage.\nLow camera. ⟦S03.camera⟧\nPause.\n')
+        original = provenance.build(self.root, SOURCE, PROMPT, 'h3')
+        who = {'host': 'studio'}
+        row = write_file(self.root, PROMPT, new, base_hash=current_hash(self.root, PROMPT),
+                         who=who, reason='owner edit in Studio')
+        self.assertEqual(provenance.explain(self.root / PROMPT, 2)['sources'], [])
+        self.assertTrue(provenance.prompt_index(self.root)['items'][0]['untraced'])
+        self.assertEqual(provenance.record_prompt_edit(self.root, PROMPT, old, new,
+                         change_seq=row['seq'], who=who), [
+                             {'old': [2, 2], 'new': [2, 2], 'sources': ['S03.camera']},
+                             {'old': None, 'new': [4, 4], 'sources': []}])
+        signal, = signal_rows(self.root)
+        self.assertEqual((signal['kind'], signal['change_seq'], signal['trace']),
+                         ('edit', row['seq'], ['S03.camera']))
+        (self.root / SOURCE).write_text('High camera. ⟦S03.camera⟧\n')
+        rebuilt = provenance.build(self.root, SOURCE, PROMPT, 'h3')
+        self.assertNotEqual(rebuilt['sha256'], original['sha256'])
+        self.assertFalse(provenance.prompt_index(self.root)['items'][0]['untraced'])

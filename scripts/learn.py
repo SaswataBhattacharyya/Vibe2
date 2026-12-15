@@ -64,22 +64,27 @@ def candidate(selection, changes, *, library=None):
     kind, id_ = selection['kind'], selection['id']
     base = lib.load(kind, id_, selection['from_version'], library=library)
     # Validate the paths even for removals, whose keys will be absent in the resulting preset.
-    fields = {}
+    table = lib.ownership()
     for change in changes:
         tokens = pointer_tokens(change['path'])
         require(len(tokens) > 1 and tokens[0] == 'fields', 'changes must target a preset field')
-        for i, token in enumerate(tokens[1:], 1):
-            if token == '-' or token.isdecimal():
-                tokens = tokens[:i]
-                break
-        lib.set_field(fields, '.'.join(tokens[1:]), [])
+        end = next((i for i, token in enumerate(tokens[1:], 1)
+                    if token == '-' or token.isdecimal()), len(tokens))
+        field = '.'.join(tokens[1:end])
+        if kind == 'model':
+            require(field == 'rules' or field.startswith('rules.'), 'model patches must target rules')
+            continue
+        mode, _ = lib.permission(kind, field, table)
+        if end == len(tokens) and mode is None and isinstance(change.get('value'), dict):
+            for path, value in lib.leaves(change['value'], field):
+                lib.check_modulation(kind, path, value, table, library=library)
+        else:
+            require(mode, f'{kind} is not allowed to set {field}')
     if kind != 'model':
-        lib.validate_preset({**base, 'fields': fields})
-    else:
-        require(set(fields) <= {'rules'}, 'model patches must target rules')
+        lib.check_override_fields(kind, base['fields'], apply_changes(base, changes)['fields'], table)
     updated = apply_changes(base, changes)
     updated['version'] = selection['to_version']
-    return base, lib.validate_preset(updated)
+    return base, lib.validate_preset(updated, library=library)
 
 
 def draft(root, selection, signals, bump, changes, *, who, library=None, project_only_hint=False):
@@ -190,10 +195,12 @@ def decide(proposal, decision, *, owner_note, host, model, library=None):
             _, new = candidate(row['target'], row['changes'], library=library)
             publish_version((library or lib.LIBRARY).resolve(), row, new, who)
         elif decision == 'project-only':
+            candidate(row['target'], row['changes'], library=library)
             rel = 'settings/overrides.json'
             hash_ = current_hash(root, rel)
             data = lib.read(safe(root, rel)) if hash_ else {'rules': []}
-            data['rules'].append({'proposal': row['id'], 'target': selection, 'changes': row['changes']})
+            data['rules'].append({'proposal': row['id'], 'scope': 'preset',
+                                  'target': selection, 'changes': row['changes']})
             write_file(root, rel, json_bytes(data), base_hash=hash_, who=who, reason='project-only learning')
         row['status'] = {'approve': 'approved', 'reject': 'rejected', 'project-only': 'project_only'}[decision]
         row['who'] = who

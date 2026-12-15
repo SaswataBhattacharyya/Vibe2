@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+from threading import local
 
 from _production import atomic, digest, json_bytes, safe
 from _schema import Refusal, parse_json, require, validate
@@ -38,15 +39,30 @@ def working_file(root, rel):
     return path
 
 
+TRANSACTION = 'settings/transaction.json'
+_LOCKS = local()
+
+
 @contextmanager
-def locked(root):
+def locked(root, *, recover=False):
+    root = Path(root).resolve()
     require(root.is_dir(), 'production directory does not exist')
+    held = getattr(_LOCKS, 'held', {})
+    if held.get(root) == os.getpid():
+        yield
+        return
     path = safe(root, 'log/changes.lock')
     path.parent.mkdir(exist_ok=True)
     with path.open('a') as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
-        yield
-
+        require(recover or not safe(root, TRANSACTION).exists(),
+                'settings change interrupted: run settings.py recover')
+        held[root] = os.getpid()
+        _LOCKS.held = held
+        try:
+            yield
+        finally:
+            del held[root]
 
 def rows(root):
     path = safe(Path(root).resolve(), 'log/changes.jsonl')
@@ -61,10 +77,10 @@ def rows(root):
 
 
 def append(root, row):
-    with safe(root, 'log/changes.jsonl').open('a', encoding='utf-8') as stream:
-        stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + '\n')
-        stream.flush()
-        os.fsync(stream.fileno())
+    path = safe(root, 'log/changes.jsonl')
+    prior = path.read_bytes() if path.is_file() else b''
+    line = json.dumps(row, ensure_ascii=False, allow_nan=False).encode() + b'\n'
+    atomic(path, prior + line)
 
 
 def pointer_tokens(pointer):
@@ -151,7 +167,7 @@ def _write(root, rel, transform, *, base_hash, who, reason, path):
         append(root, row)
     # Feedback is a derived record. Keep its lock separate from the file-write lock.
     from feedback import capture_edit
-    capture_edit(root, row, before)
+    capture_edit(root, row, before, after)
     return row
 
 

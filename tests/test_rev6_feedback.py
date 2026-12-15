@@ -51,3 +51,25 @@ class FeedbackTests(Rev6Case):
             feedback.teach(self.root, row['id'], SUSPENSE, who=who)
         self.assertEqual(len(feedback.import_retakes(self.root, who=who)), 1)
         self.assertEqual(feedback.import_retakes(self.root, who=who), [])
+
+    def test_cli_teach_requires_explicit_quote_and_refuses_studio_identity(self):
+        import json
+
+        data = {'who': WHO, 'item': {'type': 'shot', 'id': 'S03', 'step': '03'},
+                'what': ['timing'], 'verdict': 'wrong', 'teach': {'on': True, 'target': SUSPENSE}}
+        self.commands('feedback', 'add', self.root, '--signal', json.dumps(data), code=2)
+        data['who'] = {'host': 'studio'}
+        self.commands('feedback', 'add', self.root, '--signal', json.dumps(data), code=2)
+        data['who'] = {'host': 'codex', 'model': 'test'}
+        data.pop('teach')
+        self.commands('feedback', 'add', self.root, '--signal', json.dumps(data),
+                      '--teach', 'genre:suspense', code=2)
+        row = json.loads(self.commands('feedback', 'add', self.root, '--signal', json.dumps(data),
+                                      '--teach', 'genre:suspense', '--owner-words', 'Teach this exact note.'))
+        self.assertEqual(row['who']['owner_note'], 'Teach this exact note.')
+        self.commands('feedback', 'teach', self.root, row['id'], '--target', 'off',
+                      '--host', 'studio', '--owner-words', 'Turn Teach off.', code=2)
+        self.commands('feedback', 'teach', self.root, row['id'], '--target', 'off',
+                      '--owner-note', 'Turn Teach off.', code=2)
+        feedback.teach(self.root, row['id'], None, who={'host': 'studio'}, trusted_studio=True)
+        self.assertFalse(feedback.effective(self.root)[0]['teach']['on'])
