@@ -21,7 +21,7 @@ description: Vibe2 step 12, Audio post. On the locked cut, decide what of H3's s
    - **Dubs**: a line re-voiced only where the owner asks, aligned to the lips already in the picture.
 3. **Generate or choose** the files with the owner's Generate approval, into `12_audio/<kind>/`. Record each job.
 4. **Write `audio_post.json`**: `locked_cut`, `h3_audio` ranges (`keep | mute | gain`), `tracks` (kind, file, master start and end, gain, fades, `duck_under_dialogue`), `duck_db` from the genre.
-5. **Mix**: `python3 scripts/audio_post.py mix <production>`. The picture is copied unchanged; the report checks the final frame count against the locked cut.
+5. **Mix**: `python3 scripts/audio_post.py mix <production>`. It uses only the approved step 11 locked cut and cue sheet (hash-checked); `--preview` mixes the working cut into `preview_final.mp4`. The picture is copied unchanged; the report checks the final frame count against the locked cut.
 6. **Watch it straight through at normal speed**, then check every music entry and exit, every replaced effect on its frame, and every silence the genre asked for.
 7. **Show the owner** the final film. Offer the Feedback box and, at the end of a project, the Learning drawer's retrospective.
 
