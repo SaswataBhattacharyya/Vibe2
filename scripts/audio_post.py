@@ -23,7 +23,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from _production import approvals, existing, records, safe, working
+from _production import approvals, existing, output_path, records, safe, working
 from _schema import Refusal, parse_json, require, validate
 import clips
 from cue_sheet import CUE_SHEET, PREVIEW_SHEET
@@ -56,7 +56,6 @@ def mix(root, out=None, preview=False):
     validate(settings, 'audio_post')
     if preview:
         out, mix_name = out or PREVIEW_FINAL, PREVIEW_MIX
-        require(out != FINAL, 'a preview cannot be written as the final film')
         cut = existing(root, settings['locked_cut'])
         sheet_path = safe(root, PREVIEW_SHEET if settings['locked_cut'] == PREVIEW else CUE_SHEET)
         sheet = parse_json(sheet_path.read_text(encoding='utf-8')) if sheet_path.is_file() else None
@@ -66,6 +65,8 @@ def mix(root, out=None, preview=False):
         active = approvals(records(root, 'approvals'))
         cut = approved_input(root, active, LOCKED_CUT)
         sheet = parse_json(approved_input(root, active, CUE_SHEET).read_text(encoding='utf-8'))
+    output_path(root, mix_name, official=None if preview else MIX, suffix='.wav')
+    output_path(root, out, official=None if preview else FINAL, suffix='.mp4')
     fps = sheet['fps'] if sheet else 24
     origin = sheet['clips'][0]['master_start'] if sheet else 0
     total = clips.frame_count(cut)
@@ -110,8 +111,8 @@ def mix(root, out=None, preview=False):
         graph.append(f'[{number}:a]' + ','.join(chain) + f'[t{number}]')
         mixes.append(f'[t{number}]')
     graph.append(''.join(mixes) + f'amix=inputs={len(mixes)}:duration=first:normalize=0,atrim=end={seconds}[aout]')
-    mix_path, final = safe(root, mix_name), safe(root, out)
-    require(final.suffix.lower() == '.mp4', 'output must be an .mp4')
+    mix_path = output_path(root, mix_name, official=None if preview else MIX, suffix='.wav')
+    final = output_path(root, out, official=None if preview else FINAL, suffix='.mp4')
     mix_path.parent.mkdir(parents=True, exist_ok=True)
     command.extend(('-filter_complex', ';'.join(graph), '-map', '[aout]', '-c:a', 'pcm_s16le',
                     '-ar', str(SAMPLE_RATE), str(mix_path)))

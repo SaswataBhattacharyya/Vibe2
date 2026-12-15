@@ -51,6 +51,13 @@ def set_route(root, mode, *, clip=None, owner_note, host, model):
     require(host in HOSTS, 'unknown host')
     require(owner_note and owner_note.strip(), 'route change needs the owner note')
     require(clip is None or re.fullmatch(CLIP, clip), 'invalid clip ID')
+    from approve import lock, rebuild
+    from _production import records
+    with lock(root):
+        return _set_route(root, mode, clip, owner_note, host, model, rebuild, records)
+
+
+def _set_route(root, mode, clip, owner_note, host, model, rebuild, records):
     route = read(root)
     before = for_clip(route, clip) if clip else route['default']
     if clip is None:
@@ -69,6 +76,9 @@ def set_route(root, mode, *, clip=None, owner_note, host, model):
     log = safe(root, 'log/route.jsonl')
     prior = log.read_bytes() if log.is_file() else b''
     atomic(log, prior + json.dumps(line, sort_keys=True, ensure_ascii=False).encode() + b'\n')
+    # Step requirements follow the route (08 skipped, 09 needed or not): refresh the state now.
+    if safe(root, 'state.json').is_file():
+        rebuild(root, records(root, 'approvals'), records(root, 'jobs'))
     return route
 
 
@@ -81,7 +91,7 @@ def main():
     change.add_argument('mode', choices=ROUTES)
     change.add_argument('--clip')
     change.add_argument('--owner-note', required=True)
-    change.add_argument('--host', required=True, choices=HOSTS)
+    change.add_argument('--host', required=True, choices=[host for host in HOSTS if host != 'studio'])
     change.add_argument('--model', required=True)
     args = cli.parse_args()
     root = args.production.resolve()

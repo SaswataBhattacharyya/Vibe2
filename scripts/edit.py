@@ -24,7 +24,7 @@ import sys
 
 from pathlib import PurePosixPath
 
-from _production import CLIP, TAKE, approvals, digest, existing, records, safe
+from _production import CLIP, TAKE, approvals, digest, existing, output_path, records, safe
 from _schema import Refusal, parse_json, require
 import clips
 from timing import SAMPLE_RATE, audio_tool
@@ -114,8 +114,7 @@ def choose_takes(root, overrides, partial=False, preview=False):
 def assemble(root, overrides=None, partial=False, out=None, preview=False):
     overrides = overrides or {}
     out = out or (PREVIEW if preview else LOCKED_CUT)
-    require(not preview or PurePosixPath(out) != PurePosixPath(LOCKED_CUT),
-            'a preview cannot be written as the locked cut')
+    output_path(root, out, official=None if preview else LOCKED_CUT, suffix='.mp4')
     plan, chosen, missing = choose_takes(root, overrides, partial, preview)
     fps = plan['fps']
     included = [entry['clip'] for entry, _ in chosen]
@@ -147,8 +146,7 @@ def assemble(root, overrides=None, partial=False, out=None, preview=False):
     graph.append(''.join(joins) + f'concat=n={len(chosen)}:v=1:a=1[vcat][acat]')
 
     audio = '[acat]'
-    target = safe(root, out)
-    require(target.suffix.lower() == '.mp4' and target.parts[-2:-1] != ('rev',), 'output must be an .mp4')
+    target = output_path(root, out, official=None if preview else LOCKED_CUT, suffix='.mp4')
     target.parent.mkdir(parents=True, exist_ok=True)
     command.extend(('-filter_complex', ';'.join(graph), '-map', '[vcat]', '-map', audio,
                     '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', str(fps),

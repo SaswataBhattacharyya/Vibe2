@@ -6,7 +6,7 @@ import re
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from _schema import Refusal, parse_json, validate
+from _schema import Refusal, parse_json, require, validate
 
 STEPS = {
     '01': ('00_brief', '01_direction'), '02': ('02_screenplay',),
@@ -34,6 +34,29 @@ def safe(root, name):
             if current != root and current.is_relative_to(root)):
         raise Refusal(f'linked or escaping production path: {text}')
     return candidate
+
+
+DELIVERABLES = frozenset({'11_edit/locked_cut.mp4', '11_edit/cue_sheet.json',
+                          '12_audio/final.mp4', '12_audio/mix.wav'})
+
+
+def output_path(root, name, *, official=None, suffix=None):
+    """Where a tool may write a media output.
+
+    Never inside a frozen revision (rev/<NNN>/). An official output (the locked cut, the final
+    film) is written only at its own path; any other output, such as a preview, never at the path
+    of an official deliverable. Paths are compared after normalising (./, //).
+    """
+    path = safe(root, name)
+    relative = PurePosixPath(path.relative_to(root).as_posix())
+    require('rev' not in relative.parts, f'{relative} is inside a frozen revision')
+    if official is not None:
+        require(relative.as_posix() == official, f'this output is always written to {official}')
+    else:
+        require(relative.as_posix() not in DELIVERABLES,
+                f'{relative} is an official deliverable: a preview cannot write it')
+    require(suffix is None or path.suffix.lower() == suffix, f'output must be a {suffix} file')
+    return path
 
 
 def existing(root, name):

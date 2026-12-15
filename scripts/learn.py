@@ -13,7 +13,7 @@ import tempfile
 sys.dont_write_bytecode = True
 
 import _library as lib
-from _changes import current_hash, get_value, index, pointer_tokens, timestamp, write_file
+from _changes import current_hash, get_value, index, pointer_tokens, require_agent_host, timestamp, write_file
 from _production import atomic, json_bytes, safe
 from _schema import Refusal, require, validate
 from feedback import effective, feedback_lock, target
@@ -232,6 +232,8 @@ def main():
             cmd.add_argument('--owner-note', required=True)
     args = parser.parse_args()
     try:
+        if hasattr(args, 'host'):
+            require_agent_host(args.host)
         if args.command == 'pending':
             result = pending(args.production)
         elif args.command == 'draft':

@@ -78,32 +78,27 @@ class FreshProductionTest(unittest.TestCase):
         extra = ('--item', item) if item else ()
         return self.cli('approve', '--step', step, *extra, '--files', *files, *step_one.OWNER, code=code)
 
-    def test_new_production_reaches_the_final_film(self):
-        project = json.loads((self.root / 'project.json').read_text())
-        self.assertEqual(project['preset_format'], 'library-1')
+    def early_steps(self, board_change=None):
+        """Steps 01-05, with the shot board made modern (and changed by board_change)."""
         self.approve('01', '00_brief/brief.md', '01_direction/direction.json', 'project.json')
-        self.assertTrue((self.root / 'rev/001/project.json').is_file())
         self.approve('02', '02_screenplay/screenplay.md')
         path = self.root / '03_shotboard/shotboard.json'
-        path.write_text(json.dumps(modern_board(json.loads(path.read_text()))))
-        self.approve('03', '03_shotboard/shotboard.json', '03_shotboard/shotboard.md')
+        board = modern_board(json.loads(path.read_text()))
+        if board_change:
+            board_change(board)
+        path.write_text(json.dumps(board))
+        result = self.approve('03', '03_shotboard/shotboard.json', '03_shotboard/shotboard.md',
+                              code=2 if board_change else 0)
+        if board_change:
+            return result
         self.approve('04', '04_bible/character/CHR_lion/prompt.md', '04_bible/character/CHR_mouse/prompt.md',
                      '04_bible/location/SET_forest_clearing/prompt.md')
         self.approve('05', '05_storyboard/P004.prompt.md', '05_storyboard/P005.prompt.md',
                      '05_storyboard/P006.prompt.md')
+        return None
 
-        with redirect_stdout(StringIO()):
-            self.assertEqual(timing.main(['draft', str(self.root), '--json']), 0)
-        clips.write_plan(self.root)
-        self.approve('07', '07_clips/timing.json', '07_clips/clip_plan.json')
-        cut_list = self.root / '08_blender/cut_list.json'
-        data = json.loads(cut_list.read_text())
-        data['timing_revision'] = '07_clips/rev/001'
-        cut_list.write_text(json.dumps(data))
-        self.approve('08', '08_blender/blender_brief.md', '08_blender/cut_list.json')
-        self.approve('09', '09_first_frames/C02/first_frame.prompt.md', item='C02')
-
-        # Step 06: a sheet picked for each bible entry, an image for each panel; step 09: the first frame.
+    def fill_step_06(self):
+        """A sheet picked for each bible entry, an image for each panel."""
         for kind, sheet in (('character', 'CHR_lion'), ('character', 'CHR_mouse'),
                             ('location', 'SET_forest_clearing')):
             image = self.root / f'04_bible/{kind}/{sheet}/candidates/{sheet}_01.png'
@@ -113,16 +108,30 @@ class FreshProductionTest(unittest.TestCase):
         for panel in ('P004', 'P005', 'P006'):
             (self.root / f'05_storyboard/{panel}.png').write_bytes(f'{panel} fixture'.encode())
             self.approve('06', f'05_storyboard/{panel}.png', item=panel)
+
+    def timing_and_plan(self):
+        with redirect_stdout(StringIO()):
+            self.assertEqual(timing.main(['draft', str(self.root), '--json']), 0)
+        clips.write_plan(self.root)
+        self.approve('07', '07_clips/timing.json', '07_clips/clip_plan.json')
+
+    def blender_and_first_frame(self):
+        cut_list = self.root / '08_blender/cut_list.json'
+        data = json.loads(cut_list.read_text())
+        data['timing_revision'] = '07_clips/rev/001'
+        cut_list.write_text(json.dumps(data))
+        self.approve('08', '08_blender/blender_brief.md', '08_blender/cut_list.json')
+        self.approve('09', '09_first_frames/C02/first_frame.prompt.md', item='C02')
         (self.root / '09_first_frames/C02/first_frame.png').write_bytes(b'first frame fixture')
         self.approve('09', '09_first_frames/C02/first_frame.png', '09_first_frames/C02/first_frame.prompt.md',
                      item='C02')
 
+    def traced_prompt(self):
         (self.root / '10_takes/C02/h3.src.md').write_text(H3_SOURCE, encoding='utf-8')
         trace.build(self.root, '10_takes/C02/h3.src.md', '10_takes/C02/h3.prompt.txt', 'h3')
-        prompt = ('10_takes/C02/refs.json', '10_takes/C02/h3.prompt.txt')
-        self.assertIn('has a trace', self.approve('10', *prompt, item='C02', code=2))
-        self.approve('10', *prompt, '10_takes/C02/h3.prompt.txt.trace.json', '10_takes/C02/h3.src.md', item='C02')
+        return ('10_takes/C02/refs.json', '10_takes/C02/h3.prompt.txt')
 
+    def approve_takes(self):
         plan = clips.plan(self.root)['clips']
         for entry in plan:
             source = video(self.root.parent / f"{entry['clip']}.mp4", entry['request_frames'])
@@ -131,7 +140,34 @@ class FreshProductionTest(unittest.TestCase):
             decided = takes.decide(self.root, clip, number, 'approve')
             self.assertTrue(any(name.endswith('/request.json') for name in decided['files']))
             self.approve('10', *decided['files'], item=take['take'])
+        return plan
 
+    def through_step_11(self):
+        """A complete Blender-route production up to the approved locked cut; returns the clip plan."""
+        self.early_steps()
+        self.fill_step_06()
+        self.timing_and_plan()
+        self.blender_and_first_frame()
+        prompt = self.traced_prompt()
+        self.approve('10', *prompt, '10_takes/C02/h3.prompt.txt.trace.json', '10_takes/C02/h3.src.md', item='C02')
+        plan = self.approve_takes()
+        edit.assemble(self.root)
+        cue_sheet.export(self.root)
+        self.approve('11', edit.LOCKED_CUT, cue_sheet.CUE_SHEET)
+        return plan
+
+    def test_new_production_reaches_the_final_film(self):
+        project = json.loads((self.root / 'project.json').read_text())
+        self.assertEqual(project['preset_format'], 'library-1')
+        self.early_steps()
+        self.assertTrue((self.root / 'rev/001/project.json').is_file())
+        self.fill_step_06()
+        self.timing_and_plan()
+        self.blender_and_first_frame()
+        prompt = self.traced_prompt()
+        self.assertIn('has a trace', self.approve('10', *prompt, item='C02', code=2))
+        self.approve('10', *prompt, '10_takes/C02/h3.prompt.txt.trace.json', '10_takes/C02/h3.src.md', item='C02')
+        plan = self.approve_takes()
         cut = edit.assemble(self.root)
         expected = sum(entry['editorial_frames'] for entry in plan)
         self.assertEqual(cut['frames'], expected)

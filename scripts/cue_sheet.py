@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 import sys
 
-from _production import CLIP, approvals, atomic, json_bytes, records, safe
+from _production import CLIP, approvals, atomic, json_bytes, output_path, records, safe
 from _schema import Refusal, parse_json, require, validate
 import clips
 import edit
@@ -78,9 +78,12 @@ def export(root, overrides=None, partial=False, cut=None, preview=False):
         if 'master_end' in cue:
             event['master_end'] = min(last, end)
         events.append(event)
-    target = safe(root, PREVIEW_SHEET if preview else CUE_SHEET)
+    target = output_path(root, PREVIEW_SHEET if preview else CUE_SHEET,
+                         official=None if preview else CUE_SHEET, suffix='.json')
     kept = kept_events(target)
     events = [kept.get((event['kind'], event['id']), event) for event in events]
+    # Seconds always follow the frame, so a measured correction never keeps a stale time.
+    events = [dict(event, seconds=round((event['master_start'] - start) / fps, 3)) for event in events]
     events.sort(key=lambda event: (event['master_start'], event['kind'] != 'cut', event['id']))
     locked = safe(root, cut)
     total = clips.frame_count(locked) if locked.is_file() else end - start + 1

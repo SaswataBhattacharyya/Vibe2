@@ -16,5 +16,5 @@ Rules that always apply:
 - Read approved revisions only. Write only the folder of the step you are on.
 - Never start an image, audio, video or GPU generation without the owner's Generate approval in chat.
 - Nothing in `vibe2/` may import, read or link to anything outside `vibe2/`, except the production folder and the tools named in `config/local.json`.
-- Blender work (step 08: brief, scene build, animation, cameras, renders) is done only by a strong model: Claude Opus, Neon or Astra. Sol and lighter models do not build or edit Blender scenes; they may run a finished render or script that one of those models wrote.
+- Blender work (step 08: brief, scene build, animation, cameras, renders, running any Blender script) is done only by Claude Opus, Neon or Astra (owner's rule). Other models never run Blender, not even a finished script.
 - If you are building Vibe2 itself rather than directing a production, read `core/specs/README.md` and stop for the owner's approval at the end of each build step.

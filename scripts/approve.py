@@ -16,6 +16,7 @@ from _production import (CLIP, PANEL, POSITIVE, SHEET, STEPS, TAKE, approvals, a
 from _schema import (FILE_SCHEMAS, approval_schema, SCHEMAS, Refusal, legacy_example_board, parse_json, require,
                      shotboard_beats, shotboard_profile, validate)
 from _changes import TRANSACTION
+from _trace_check import check_trace_file
 import route as routes
 from _slots import inspect_slots
 from build_log import build
@@ -168,13 +169,21 @@ def rebuild(root, rows, jobs):
     stale = []
     active_outputs = {file['path']: file['sha256'] for row in active.values()
                       for file in row['outputs']}
+    # A frozen file whose bytes no longer match its approval record makes that approval stale.
+    altered = set()
+    for key, row in active.items():
+        for file in row['outputs']:
+            path = safe(root, file['path'])
+            if not path.is_file() or digest(path.read_bytes()) != file['sha256']:
+                altered.add(key)
+                stale.append({'path': file['path'], 'reason': 'frozen file is missing or was changed after approval'})
     for key, row in current.items():
         step, item = key
         revisions = [entry['revision'] for entry in rows if entry['kind'] in POSITIVE
                      and (entry['step'], entry['item']) == key]
         status = 'open'
         if row['kind'] in POSITIVE:
-            status = 'approved' if key in active else 'stale'
+            status = 'approved' if key in active and key not in altered else 'stale'
             if status == 'stale':
                 for entry in row['inputs']:
                     if active_outputs.get(entry['path']) != entry['sha256']:
@@ -200,13 +209,22 @@ def rebuild(root, rows, jobs):
     # needs an approved take (10). Step 08 is skipped when no clip uses the Blender guide.
     route_data = routes.read(root)
     blender_clips = {clip for clip in expected_clips if routes.for_clip(route_data, clip) == 'blender'}
+    # A direct clip needs a generated first frame only when its approved refs_direct.json uses one.
+    first_frame_clips = set(blender_clips)
+    for (step, item), row in active.items():
+        if step == '07' and item in expected_clips - blender_clips:
+            for output in row['outputs']:
+                if PurePosixPath(output['path']).name == 'refs_direct.json':
+                    refs = parse_json(existing(root, output['path']).read_text(encoding='utf-8'))
+                    if any(ref['file'].startswith(f'09_first_frames/{item}/') for ref in refs['references']):
+                        first_frame_clips.add(item)
     for step, value in steps.items():
         items = value.get('items', {})
         statuses = {entry['status'] for entry in items.values()}
         revisions = [entry['revision'] for entry in items.values() if entry['revision']]
         if revisions:
             value['revision'] = max(filter(None, [value['revision'], *revisions]))
-        expected = {'09': blender_clips, '10': expected_clips}.get(step, set())
+        expected = {'09': first_frame_clips, '10': expected_clips}.get(step, set())
         covered = {item.partition('/')[0] for item, entry in items.items()
                    if step != '10' or ('/' in item and entry['status'] == 'approved')}
         if 'stale' in statuses or value['status'] == 'stale':
@@ -218,6 +236,10 @@ def rebuild(root, rows, jobs):
             value['status'] = 'approved'
         if step == '08' and expected_clips and not blender_clips and value['status'] == 'not_started':
             value['status'] = 'skipped'
+        if step == '09' and expected_clips and not first_frame_clips and value['status'] == 'not_started':
+            value['status'] = 'skipped'
+        if step == '09' and first_frame_clips and not first_frame_clips <= covered and value['status'] == 'approved':
+            value['status'] = 'open'
 
     pending = {job['job_id']: job for job in jobs}
     moment = max((row['time'] for row in rows + jobs),
@@ -332,6 +354,24 @@ def validate_shotboard(root, rows, board):
     brief = approved_file(root, active, '01', '00_brief/brief.md')
     require(brief is not None, 'shotboard: needs an approved brief')
     shotboard_beats(board, brief.read_text(encoding='utf-8'), direction.get('scope_beats'))
+    check_beat_genres(root, board)
+
+
+def check_beat_genres(root, board):
+    """Each beat's genre must be one of the genres mixed into that beat's scene (project.json)."""
+    genres = board.get('beat_genres', {})
+    if not genres:
+        return
+    path = safe(root, 'project.json')
+    require(path.is_file(), 'beat_genres needs a project.json with genre mixes')
+    project = parse_json(path.read_text(encoding='utf-8'))
+    require(project.get('preset_format') == 'library-1', 'beat_genres needs a library-1 production')
+    scenes = {shot['id']: shot['scene'] for shot in board['shots']}
+    for beat, genre in genres.items():
+        for scene in sorted({scenes[shot] for shot in board['beat_map'].get(beat, [])}):
+            mix = project.get('scenes', {}).get(scene, {}).get('genre_mix', project['default_genre_mix'])
+            require(mix.get(genre, 0) > 0, f'beat_genres: {beat} is {genre}, which is not in the {scene} mix '
+                    f'({", ".join(sorted(mix))})')
 
 
 def check_traces(root, entries):
@@ -340,8 +380,7 @@ def check_traces(root, entries):
         if name.endswith('.trace.json'):
             prompt = name.removesuffix('.trace.json')
             require(prompt in entries, f'{name} is approved only together with {prompt}')
-            require(parse_json(body.decode())['sha256'] == digest(entries[prompt]),
-                    f'{name} does not match {prompt}: rebuild the prompt with trace.py')
+            check_trace_file(root, prompt, entries[prompt], body)
         elif safe(root, name + '.trace.json').is_file():
             require(name + '.trace.json' in entries, f'{name} has a trace: approve {name}.trace.json with it')
 
@@ -375,6 +414,7 @@ def decision(root, args, rows, jobs, expected, *, settings_transaction=False):
     example = is_example(root) or any(row.get('example') for row in rows + jobs)
     moment = timestamp()
     if args.command == 'approve' and args.step in ('11', '12'):
+        rebuild(root, rows, jobs)  # prerequisites from the log and route as they are now, under the lock
         require_earlier_steps(root, args.step)
     if args.command == 'approve':
         for name in args.files:
@@ -505,7 +545,8 @@ def parser():
             command.add_argument('--step', required=True, choices=STEPS)
             command.add_argument('--question', required=True)
         if name not in ('job', 'rebuild'):
-            command.add_argument('--host', required=True, choices=host_choices)
+            # Studio records its own decisions in-process; a command line can never claim it.
+            command.add_argument('--host', required=True, choices=[h for h in host_choices if h != 'studio'])
             command.add_argument('--model', required=True)
         if name == 'approve':
             command.add_argument('--files', nargs='+', required=True)

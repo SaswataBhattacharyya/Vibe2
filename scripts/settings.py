@@ -395,7 +395,7 @@ def prepare_reopens(root, step, stale, who, transaction_id):
         new_revision = check_prior(row, row['revision'])
         validate({**row, 'kind': 'reopen', 'revision': new_revision,
                   'prior_revision': row['revision'], 'time': timestamp(),
-                  'host': 'other' if who['host'] == 'studio' else who['host'],
+                  'host': who['host'],
                   'model': who['model'], 'owner_note': reopen_note(who, transaction_id),
                   'inputs': decision_inputs(root, step, {}, approvals), 'outputs': []}, 'approval_line')
         reopen.append({'step': step, 'item': item, 'prior': row['revision']})
@@ -473,7 +473,7 @@ def finish_transaction(root):
         approvals = records(root, 'approvals')
         jobs = records(root, 'jobs')
         args = argparse.Namespace(command='reopen', step=item['step'], item=item['item'],
-                                  host='other' if who['host'] == 'studio' else who['host'],
+                                  host=who['host'],
                                   model=who['model'], owner_note=note)
         decision(root, args, approvals, jobs, item['prior'], settings_transaction=True)
     if reopens and not pending:
