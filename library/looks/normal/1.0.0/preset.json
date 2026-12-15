@@ -1,0 +1,58 @@
+{
+  "kind": "look",
+  "id": "normal",
+  "version": "1.0.0",
+  "name": "Normal (photoreal)",
+  "intent": "Photographic natural-history realism: real animals, real light, real lenses. The film should look as if it was shot, not drawn.",
+  "parent": null,
+  "fields": {
+    "palette": {
+      "rule": "Natural, motivated color. Warm key light, cooler shadows. No color the location could not produce.",
+      "saturation": "moderate"
+    },
+    "lighting": {
+      "rule": "Every light has a source in the scene: sun, sky, canopy gaps. Dappled light through leaves is the forest signature.",
+      "contrast": "medium-high outdoors, soft in shade"
+    },
+    "texture": {
+      "rule": "Fine fur, wet eyes, leaf litter with depth. Shallow depth of field at small scales.",
+      "lens_character": "Natural bokeh, slight vignetting, no lens flares unless the sun is in frame."
+    },
+    "character_design": {
+      "rule": "Real species, real anatomy, real proportions. Expression comes from posture, eyes, ears and breathing, never a human face.",
+      "identity_marks": "Give each character one or two visible marks that the image and video tools must hold (a scar, an ear notch, a fur pattern)."
+    },
+    "scale_rules": "Keep real relative sizes. A wood mouse is about 9 cm; an adult lion's paw is wider than the mouse is long.",
+    "image_prompt": {
+      "prefix": "Photorealistic film still, natural history cinematography,",
+      "suffix": "natural light, shallow depth of field, high detail, 16:9.",
+      "negative": "cartoon, illustration, anime, 3D render look, anthropomorphic, clothing, human expressions, text, watermark"
+    },
+    "h3_visual_words": "photorealistic, natural history film, real animal motion",
+    "anti_patterns": [
+      "Human facial expressions on animals.",
+      "Light with no source in the scene.",
+      "Animals at the wrong size relative to each other.",
+      "A strike, wake or turn faster than the action timing floor."
+    ],
+    "review_questions": [
+      "Could this frame be a still from a wildlife film?",
+      "Is every light motivated?",
+      "Do the animals keep their real relative sizes?"
+    ],
+    "action_timing_floor_frames": {
+      "rule": "Minimum on-screen duration for real animal motion at 24 fps.",
+      "eye_opening": 4,
+      "startled_head_lift": 8,
+      "paw_strike_lift_to_contact": 10,
+      "small_animal_freeze_reaction": 6
+    }
+  },
+  "evidence": [],
+  "created": "2026-12-15",
+  "created_by": {
+    "host": "claude-code",
+    "model": "Claude Opus 5.5 (medium)"
+  },
+  "learned_from": []
+}

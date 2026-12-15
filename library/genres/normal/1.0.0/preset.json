@@ -1,0 +1,65 @@
+{
+  "kind": "genre",
+  "id": "normal",
+  "version": "1.0.0",
+  "name": "Normal (straight drama)",
+  "intent": "The audience learns with the character. Feeling comes from wanting what the character wants and seeing what it costs.",
+  "parent": null,
+  "fields": {
+    "audience_knowledge": {
+      "default": "with",
+      "rule": "The audience learns each thing when the point-of-view character does. Step ahead of them only when the scene intention says so."
+    },
+    "pacing": {
+      "rule": "Let each beat finish before the next starts. Hold where the character decides."
+    },
+    "beat_devices": [
+      "want made visible",
+      "obstacle",
+      "choice",
+      "consequence held"
+    ],
+    "performance": {
+      "register": "Natural and readable: posture, eyes, breath. No mugging.",
+      "blocking_rule": "Block so the choice and its consequence can share a frame when they happen together."
+    },
+    "lighting_plan": {
+      "key": "Motivated by a source in the scene",
+      "contrast": "medium",
+      "rule": "Light follows time and place; it changes only when the story moves in time or place."
+    },
+    "sound": {
+      "ambience_rule": "Ambience true to the place, steady through the scene.",
+      "sfx_density": "medium",
+      "silence": "Silence is a choice: use it for a held breath, never as a gap left by missing sound.",
+      "music_function": "Supports the character's feeling; enters on a change of intention, not on a cut.",
+      "music_entry": "On a change of intention, not on a cut.",
+      "music_ducking_db_under_dialogue": [
+        -12,
+        -8
+      ]
+    },
+    "dialogue_delivery": {
+      "rule": "Spoken plainly, at the character's pace; a pause before a line that costs the speaker something."
+    },
+    "anti_patterns": [
+      "Music that tells the audience what to feel at the exact moment the picture already does."
+    ],
+    "review_questions": [
+      "At each beat, do we know what the character wants and whether they got it?"
+    ]
+  },
+  "evidence": [
+    {
+      "claim": "Music in minor mode and slower tempo reads as sad or tense, major and faster as happy, for Western listeners.",
+      "label": "Likely",
+      "source": "Music-emotion research; not checked for this plan"
+    }
+  ],
+  "created": "2026-12-15",
+  "created_by": {
+    "host": "claude-code",
+    "model": "Claude Opus 5.5 (medium)"
+  },
+  "learned_from": []
+}

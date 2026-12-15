@@ -9,6 +9,9 @@ You are working in Vibe2, a film-directing harness. Read these before doing anyt
 
 Rules that always apply:
 
+- **Start every turn on a production by reading what changed since your last turn**: `python3 scripts/changes.py since <production> --reader <your host>` (once that script exists; spec `core/specs/rev6.md` §4). The owner edits the same files in Vibe2 Studio. Say what you noticed in one or two sentences before continuing. Write working files through `scripts/changes.py write` (or `_changes.py`) with the hash you read, so neither you nor the Studio overwrites the other.
+- Settings, presets and feedback: `library/README.md`, `core/ownership.json`, `core/feedback.md`. Only the owner turns **Teach** on; you may suggest it. Nothing is learned into a `normal` preset.
+
 - Only the owner approves. Record every approval with `scripts/approve.py` in the same turn.
 - Read approved revisions only. Write only the folder of the step you are on.
 - Never start an image, audio, video or GPU generation without the owner's Generate approval in chat.

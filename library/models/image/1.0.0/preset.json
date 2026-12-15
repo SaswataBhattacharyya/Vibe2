@@ -1,0 +1,59 @@
+{
+  "kind": "model",
+  "id": "image",
+  "version": "1.0.0",
+  "name": "Image prompt rules (sheets and storyboard panels)",
+  "intent": "For GPT Image or any image model: character, prop and location sheets, and storyboard panels.",
+  "parent": null,
+  "fields": {
+    "rules": [
+      {
+        "id": "I1",
+        "text": "Open with subject, use and composition, then the aspect ratio.",
+        "shown": true
+      },
+      {
+        "id": "I2",
+        "text": "Use labelled sections: Subject, Composition, Light, Look, Must keep, Avoid.",
+        "shown": true
+      },
+      {
+        "id": "I3",
+        "text": "Start with the look's image prefix and end with its suffix; put its negative under Avoid.",
+        "shown": true
+      },
+      {
+        "id": "I4",
+        "text": "Ask for \"photorealistic\" explicitly when the look is photoreal.",
+        "shown": true
+      },
+      {
+        "id": "I5",
+        "text": "Number each reference image and give it exactly one role (\"Image 1: the mouse's identity, ear notch on its left ear\").",
+        "shown": true
+      },
+      {
+        "id": "I6",
+        "text": "No text, captions, labels or watermarks in the image.",
+        "shown": true
+      },
+      {
+        "id": "I7",
+        "text": "Panels state the shot board's scale, angle, lens feel and light direction for that exact frame, and cite the selected sheets by ID.",
+        "shown": true
+      },
+      {
+        "id": "I8",
+        "text": "Keep relative sizes from the look's scale rules in words (\"the mouse is smaller than the lion's paw\").",
+        "shown": true
+      }
+    ]
+  },
+  "evidence": [],
+  "created": "2026-12-15",
+  "created_by": {
+    "host": "claude-code",
+    "model": "Claude Opus 5.5 (medium)"
+  },
+  "learned_from": []
+}

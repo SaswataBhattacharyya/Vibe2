@@ -1,0 +1,59 @@
+{
+  "kind": "model",
+  "id": "blender",
+  "version": "1.0.0",
+  "name": "Blender guide rules",
+  "intent": "Gray-box guide clips for H3. Written and executed only by Claude Opus, Neon or Astra.",
+  "parent": null,
+  "fields": {
+    "rules": [
+      {
+        "id": "G1",
+        "text": "Gray boxes and primitives with simple articulated parts; contact and occlusion posed on the exact frame.",
+        "shown": false
+      },
+      {
+        "id": "G2",
+        "text": "Fixed landmarks stay in place across the whole scene.",
+        "shown": false
+      },
+      {
+        "id": "G3",
+        "text": "Camera: lens, path and easing as the shot board says; travel derived from subject growth in frame and scene scale.",
+        "shown": false
+      },
+      {
+        "id": "G4",
+        "text": "Outgoing tails rendered as continued action or a deliberate hold; never the next shot's first frames.",
+        "shown": false
+      },
+      {
+        "id": "G5",
+        "text": "24 fps, H3 output aspect and resolution, overlays and gizmos hidden, silent.",
+        "shown": false
+      },
+      {
+        "id": "G6",
+        "text": "Gray and colour-coded versions per character for the guide test.",
+        "shown": false
+      },
+      {
+        "id": "G7",
+        "text": "Any cut that had to move is reported, never changed silently.",
+        "shown": false
+      },
+      {
+        "id": "G8",
+        "text": "Fix a beat that feels late here, not in H3.",
+        "shown": false
+      }
+    ]
+  },
+  "evidence": [],
+  "created": "2026-12-15",
+  "created_by": {
+    "host": "claude-code",
+    "model": "Claude Opus 5.5 (medium)"
+  },
+  "learned_from": []
+}

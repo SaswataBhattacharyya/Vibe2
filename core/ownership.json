@@ -1,0 +1,304 @@
+{
+  "version": "1.0.0",
+  "about": "Which setting owns each directing decision (plan rev 6, 'What each setting is allowed to shape'). primary may set the field; modulate may move a number inside the primary's range or add to an accumulating list. feeds_steps: the first step whose output depends on the decision.",
+  "load_order": [
+    "type",
+    "style",
+    "genre",
+    "look",
+    "overrides",
+    "owner_edits"
+  ],
+  "any_kind_may_add": [
+    "anti_patterns",
+    "review_questions",
+    "examples",
+    "evidence_notes"
+  ],
+  "decisions": [
+    {
+      "id": "deliverable",
+      "label": "Length, aspect, structure, narration",
+      "fields": [
+        "format",
+        "story",
+        "narration"
+      ],
+      "primary": "type",
+      "modulate": [],
+      "feeds_steps": [
+        "01"
+      ]
+    },
+    {
+      "id": "scene_intention",
+      "label": "Scene intention and beat devices",
+      "fields": [
+        "scene_intention",
+        "beat_devices"
+      ],
+      "primary": "genre",
+      "modulate": [
+        "type",
+        "style"
+      ],
+      "feeds_steps": [
+        "02"
+      ]
+    },
+    {
+      "id": "info_release",
+      "label": "What the audience knows, when",
+      "fields": [
+        "audience_knowledge",
+        "pacing"
+      ],
+      "primary": "genre",
+      "modulate": [
+        "style"
+      ],
+      "feeds_steps": [
+        "02"
+      ]
+    },
+    {
+      "id": "shot_length",
+      "label": "Shot length and cutting rate",
+      "fields": [
+        "shot_length_frames",
+        "holds",
+        "cut_motivation_rules",
+        "limits"
+      ],
+      "primary": "style",
+      "modulate": [
+        "type",
+        "genre"
+      ],
+      "feeds_steps": [
+        "03"
+      ],
+      "numeric": [
+        "shot_length_frames.typical",
+        "holds.reaction_frames",
+        "holds.anticipation_frames",
+        "holds.end_of_scene_frames",
+        "holds.pre_payoff_pause_frames",
+        "holds.eye_line_to_reaction_frames"
+      ],
+      "type_limits": [
+        "shot_length_frames.min",
+        "shot_length_frames.max_without_reason",
+        "shot_length_frames.absolute_max"
+      ],
+      "limits_owner": "style"
+    },
+    {
+      "id": "shot_scale",
+      "label": "Shot-scale mix (how close)",
+      "fields": [
+        "shot_scale_mix",
+        "coverage"
+      ],
+      "primary": "style",
+      "modulate": [
+        "genre"
+      ],
+      "feeds_steps": [
+        "03"
+      ]
+    },
+    {
+      "id": "camera",
+      "label": "Camera movement and angle",
+      "fields": [
+        "camera"
+      ],
+      "primary": "style",
+      "modulate": [
+        "genre"
+      ],
+      "feeds_steps": [
+        "03"
+      ],
+      "genre_may_set": [
+        "camera.preferred_moves",
+        "camera.framing_rule"
+      ]
+    },
+    {
+      "id": "lens",
+      "label": "Lens and composition",
+      "fields": [
+        "lens",
+        "composition"
+      ],
+      "primary": "style",
+      "modulate": [
+        "look"
+      ],
+      "feeds_steps": [
+        "03"
+      ]
+    },
+    {
+      "id": "performance",
+      "label": "Blocking and performance register",
+      "fields": [
+        "performance"
+      ],
+      "primary": "genre",
+      "modulate": [
+        "type",
+        "style"
+      ],
+      "feeds_steps": [
+        "03"
+      ]
+    },
+    {
+      "id": "lighting_plan",
+      "label": "Lighting plan: key, contrast, motivation",
+      "fields": [
+        "lighting_plan"
+      ],
+      "primary": "genre",
+      "modulate": [
+        "style",
+        "look"
+      ],
+      "feeds_steps": [
+        "03"
+      ]
+    },
+    {
+      "id": "rendering",
+      "label": "Palette, texture, character design, light rendering",
+      "fields": [
+        "palette",
+        "lighting",
+        "texture",
+        "character_design",
+        "scale_rules",
+        "image_prompt",
+        "h3_visual_words",
+        "action_timing_floor_frames"
+      ],
+      "primary": "look",
+      "modulate": [
+        "genre"
+      ],
+      "feeds_steps": [
+        "04"
+      ]
+    },
+    {
+      "id": "sound",
+      "label": "Ambience, SFX density, use of silence",
+      "fields": [
+        "sound.ambience_rule",
+        "sound.sfx_density",
+        "sound.silence",
+        "sound.payoff_sound",
+        "sound.reaction_rule"
+      ],
+      "primary": "genre",
+      "modulate": [
+        "style"
+      ],
+      "feeds_steps": [
+        "02"
+      ]
+    },
+    {
+      "id": "sound_grammar",
+      "label": "How sound relates to the cut",
+      "fields": [
+        "sound.sound_leads_picture_frames",
+        "sound.cue_legend"
+      ],
+      "primary": "style",
+      "modulate": [
+        "genre"
+      ],
+      "feeds_steps": [
+        "03"
+      ]
+    },
+    {
+      "id": "music",
+      "label": "Music function and entry (BGM in audio post)",
+      "fields": [
+        "sound.music_function",
+        "sound.music_entry",
+        "sound.music_rule",
+        "sound.music_before_payoff",
+        "sound.music_ducking_db_under_dialogue"
+      ],
+      "primary": "genre",
+      "modulate": [
+        "type",
+        "style"
+      ],
+      "feeds_steps": [
+        "02"
+      ]
+    },
+    {
+      "id": "dialogue_delivery",
+      "label": "Dialogue delivery",
+      "fields": [
+        "dialogue_delivery"
+      ],
+      "primary": "genre",
+      "modulate": [
+        "style"
+      ],
+      "feeds_steps": [
+        "02"
+      ]
+    },
+    {
+      "id": "speed_effects",
+      "label": "Fast-forward, slow motion, reverse",
+      "fields": [
+        "speed_effects"
+      ],
+      "primary": "style",
+      "modulate": [
+        "genre"
+      ],
+      "feeds_steps": [
+        "03"
+      ]
+    }
+  ],
+  "model_rules": {
+    "image": {
+      "feeds_steps": [
+        "04",
+        "05"
+      ]
+    },
+    "first-frame": {
+      "feeds_steps": [
+        "09"
+      ]
+    },
+    "blender": {
+      "feeds_steps": [
+        "08"
+      ]
+    },
+    "h3": {
+      "feeds_steps": [
+        "10"
+      ]
+    },
+    "bgm": {
+      "feeds_steps": [
+        "12"
+      ]
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "kind": "model",
+  "id": "first-frame",
+  "version": "1.0.0",
+  "name": "First-frame edit rules",
+  "intent": "Image edit that turns a Blender frame or a storyboard panel into the clip's real first frame.",
+  "parent": null,
+  "fields": {
+    "rules": [
+      {
+        "id": "F1",
+        "text": "Say what to change and list what must stay: exact composition, camera height and angle, horizon, and the position, size and facing of every subject.",
+        "shown": true
+      },
+      {
+        "id": "F2",
+        "text": "Name each proxy or sketch shape as what it becomes, with the sheet image that shows it.",
+        "shown": true
+      },
+      {
+        "id": "F3",
+        "text": "Light from the shot board's lighting plan; keep the light side of the source frame.",
+        "shown": true
+      },
+      {
+        "id": "F4",
+        "text": "Use the approved lighting still as the continuity anchor for clips in the same scene.",
+        "shown": true
+      },
+      {
+        "id": "F5",
+        "text": "Never let the model reframe or \"improve\" the composition; a moved subject is a retake.",
+        "shown": false
+      },
+      {
+        "id": "F6",
+        "text": "A previous take's last frame is a source only for a true continuation of that take.",
+        "shown": false
+      }
+    ]
+  },
+  "evidence": [],
+  "created": "2026-12-15",
+  "created_by": {
+    "host": "claude-code",
+    "model": "Claude Opus 5.5 (medium)"
+  },
+  "learned_from": []
+}

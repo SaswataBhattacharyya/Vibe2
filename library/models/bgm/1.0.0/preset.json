@@ -1,0 +1,39 @@
+{
+  "kind": "model",
+  "id": "bgm",
+  "version": "1.0.0",
+  "name": "Background music brief rules",
+  "intent": "Music brief for audio post on the locked cut. The tool is not chosen yet; this file holds the brief grammar only.",
+  "parent": null,
+  "fields": {
+    "rules": [
+      {
+        "id": "M1",
+        "text": "One cue per piece: master start and end frames, hit points with frame numbers, function (from the lead genre), mood in plain words, tempo and instrumentation.",
+        "shown": true
+      },
+      {
+        "id": "M2",
+        "text": "Respect the genre's silences and drop-outs: name the frames where the music must be absent.",
+        "shown": true
+      },
+      {
+        "id": "M3",
+        "text": "Duck under dialogue by the genre's music_ducking_db_under_dialogue.",
+        "shown": false
+      },
+      {
+        "id": "M4",
+        "text": "No music under a comedy reaction hold or across a suspense payoff unless the owner asks.",
+        "shown": false
+      }
+    ]
+  },
+  "evidence": [],
+  "created": "2026-12-15",
+  "created_by": {
+    "host": "claude-code",
+    "model": "Claude Opus 5.5 (medium)"
+  },
+  "learned_from": []
+}
