@@ -36,6 +36,52 @@ def read_json_and_hash(path):
     return parse_json(text), h
 
 
+def _cached_read(root, rel, cache):
+    """Read an editable file's (text, sha256) at most once per collect() call."""
+    if cache is not None and rel in cache:
+        return cache[rel]
+    path = safe(root, rel)
+    if not path.is_file() or path.is_symlink():
+        return None
+    pair = read_text_and_hash(path)
+    if cache is not None:
+        cache[rel] = pair
+    return pair
+
+
+def production_identity(root):
+    """Canonical identity of a production from project.json/state.json plus its resolved path."""
+    root = Path(root).resolve()
+    pid = None
+    slug = root.name
+    name = root.name
+    try:
+        pfile = safe(root, 'project.json')
+        if pfile.is_file() and not pfile.is_symlink():
+            doc = parse_json(pfile.read_text(encoding='utf-8'))
+            pid = doc.get('id') or doc.get('slug')
+            slug = doc.get('slug') or slug
+            name = doc.get('name') or name
+    except (OSError, Refusal, ValueError):
+        pass
+    if not pid:
+        try:
+            sfile = safe(root, 'state.json')
+            if sfile.is_file() and not sfile.is_symlink():
+                sdoc = parse_json(sfile.read_text(encoding='utf-8'))
+                pid = sdoc.get('production') or slug
+        except (OSError, Refusal, ValueError):
+            pid = slug
+    pid = str(pid or slug)
+    return {
+        'id': pid,
+        'slug': str(slug),
+        'name': str(name),
+        'path': str(root),
+        'token': f'{pid}@{str(root)}',
+    }
+
+
 def beats(brief):
     return [{'id': ident, 'text': body.strip()} for ident, body in
             re.findall(r'^\|\s*(B[0-9]{2})\s*\|\s*(.+?)\s*\|\s*$', brief, re.MULTILINE)]
@@ -125,7 +171,7 @@ def _prompt_history(root, target, item):
     return out[:20]
 
 
-def collect_prompts(root):
+def collect_prompts(root, *, cache=None):
     root = Path(root).resolve()
     index = _read_json_if(safe(root, 'prompts/index.json'), {'items': []})
     items = []
@@ -136,14 +182,13 @@ def collect_prompts(root):
             continue
         seen.add(prompt_rel)
         try:
-            pfile = safe(root, prompt_rel)
+            safe(root, prompt_rel)
             trel = entry.get('trace') or (prompt_rel + '.trace.json')
             tfile = safe(root, trel)
         except Refusal:
             continue
-        text, h = ('', None)
-        if pfile.is_file() and not pfile.is_symlink():
-            text, h = read_text_and_hash(pfile)
+        cached = _cached_read(root, prompt_rel, cache)
+        text, h = cached if cached is not None else ('', None)
         raw_trace = _read_json_if(tfile, None)
         current_hex = h.removeprefix('sha256:') if h else None
         trace_sha = (raw_trace.get('sha256') or '').removeprefix('sha256:') if isinstance(raw_trace, dict) else None
@@ -219,16 +264,22 @@ def collect_learning(root):
     return {'pending': pending, 'pending_count': count, 'proposals': props}
 
 
-def _edited_steps(root, rows):
+def _edited_steps(root, rows, *, cache=None):
     edited = set()
     for (step, _item), row in latest(rows).items():
         if row['kind'] not in POSITIVE:
             continue
         for out in row.get('outputs', []):
             wrel = working(out['path'], row['kind'])
-            wpath = safe(root, wrel)
+            try:
+                wpath = safe(root, wrel)
+            except Refusal:
+                continue
             if wpath.is_file() and not wpath.is_symlink():
-                cur = changes.file_hash(wpath).removeprefix('sha256:')
+                if cache is not None and wrel in cache:
+                    cur = cache[wrel][1].removeprefix('sha256:')
+                else:
+                    cur = changes.file_hash(wpath).removeprefix('sha256:')
                 if cur != out['sha256']:
                     edited.add(step)
                     break
@@ -320,29 +371,30 @@ def collect(root, *, library=None):
         frozen = log.files.get(name)
         return log.read(frozen) if frozen else ''
 
-    # Read once, hash once for every working file Studio may edit (Finding 3).
+    # Read once, hash once, cached per collect() call for every editable file (Findings 3 & D).
+    read_cache = {}
     file_hashes = {}
 
     board = log.data('03_shotboard/shotboard.json')
     working_board = None
-    working_board_path = safe(root, '03_shotboard/shotboard.json')
-    if working_board_path.is_file() and not working_board_path.is_symlink():
+    cached_board = _cached_read(root, '03_shotboard/shotboard.json', read_cache)
+    if cached_board is not None:
         try:
-            working_board, h = read_json_and_hash(working_board_path)
-            file_hashes['03_shotboard/shotboard.json'] = h
-        except (OSError, ValueError):
+            working_board = parse_json(cached_board[0])
+            file_hashes['03_shotboard/shotboard.json'] = cached_board[1]
+        except ValueError:
             working_board = None
 
     working_script = approved_text('02_screenplay/screenplay.md')
-    working_script_path = safe(root, '02_screenplay/screenplay.md')
-    if working_script_path.is_file() and not working_script_path.is_symlink():
-        working_script, h = read_text_and_hash(working_script_path)
+    cached_script = _cached_read(root, '02_screenplay/screenplay.md', read_cache)
+    if cached_script is not None:
+        working_script, h = cached_script
         file_hashes['02_screenplay/screenplay.md'] = h
 
     brief_text = approved_text('00_brief/brief.md')
-    working_brief_path = safe(root, '00_brief/brief.md')
-    if working_brief_path.is_file() and not working_brief_path.is_symlink():
-        wb_text, h = read_text_and_hash(working_brief_path)
+    cached_brief = _cached_read(root, '00_brief/brief.md', read_cache)
+    if cached_brief is not None:
+        wb_text, h = cached_brief
         file_hashes['00_brief/brief.md'] = h
         if not brief_text:
             brief_text = wb_text
@@ -351,9 +403,9 @@ def collect(root, *, library=None):
     clips = [clip['clip'] for clip in active_board.get('clip_plan', [])]
 
     def working_or_approved_prompt(rel):
-        wpath = safe(root, rel)
-        if wpath.is_file() and not wpath.is_symlink():
-            txt, h = read_text_and_hash(wpath)
+        cached = _cached_read(root, rel, read_cache)
+        if cached is not None:
+            txt, h = cached
             file_hashes[rel] = h
             return txt
         return approved_text(rel)
@@ -410,17 +462,18 @@ def collect(root, *, library=None):
     except (OSError, Refusal, ValueError):
         fb_signals = []
 
-    prompts_data = collect_prompts(root)
+    prompts_data = collect_prompts(root, cache=read_cache)
     for pitem in prompts_data['items']:
         if pitem.get('hash'):
             file_hashes[pitem['prompt']] = pitem['hash']
 
     learning_data = collect_learning(root)
-    edited_steps = _edited_steps(root, rows)
+    edited_steps = _edited_steps(root, rows, cache=read_cache)
     scenes_mix = _scenes_mix(root, project, active_board, library=library)
     update_dots = _update_dots(root, project, library=library)
 
     return {
+        'production': production_identity(root),
         'state': state,
         'steps': list(STEPS),
         'project': project,

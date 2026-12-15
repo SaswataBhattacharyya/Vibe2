@@ -96,6 +96,10 @@ h3{font-size:14.5px;margin:16px 0 8px;color:var(--muted);text-transform:uppercas
 .callout small{display:block;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--c,var(--blue));margin-bottom:2px}
 .conflict-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;
   background:rgba(255,122,154,.16);border:1px solid rgba(255,122,154,.55);color:var(--ink);margin:10px 0}
+.prod-banner{display:none;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 18px;
+  background:linear-gradient(90deg,rgba(255,122,154,.24),rgba(255,190,85,.18));
+  border-bottom:1px solid rgba(255,122,154,.65);color:var(--ink);font-size:13.5px}
+.prod-banner.open{display:flex}
 /* Card sub-tabs (Content / Prompt / Feedback) */
 .ctabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap}
 .ctabs button{border:1px solid var(--line);background:var(--bg2);padding:4px 11px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--muted)}
@@ -232,6 +236,7 @@ th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:1px
 <body>
 <div class="shell">
   <header class="topbar" id="topbar"></header>
+  <div class="prod-banner" id="prod-banner"></div>
   <div class="app">
     <aside>
       <div class="brand"><div class="logo"></div><div><b>Vibe2 Studio</b><small id="mode-lbl">production reader</small></div></div>
@@ -258,6 +263,9 @@ th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:1px
 let D = JSON.parse(document.getElementById('vibe2-data').textContent);
 const LIVE = location.protocol.startsWith('http');
 let canWrite = false;
+let tabProd = D.production || null;
+let prodMismatch = null; // {expected, current} when server switched to another production
+let sse = null;
 let recentProjects = {current: '', recent: [], items: []};
 let libraryData = null;
 let learningData = D.pending_learning || {pending: {}, pending_count: 0, proposals: []};
@@ -337,19 +345,79 @@ function img(path, alt, cls = '') {
   return path ? `<img class="${cls}" src="${url(path)}" alt="${esc(alt)}" loading="lazy" data-zoom>` : `<div class="empty">Empty slot · ${esc(alt)}</div>`;
 }
 
-/* ---------- API helpers ---------- */
+/* ---------- API helpers & production identity (Item A) ---------- */
+function prodHeaders(extra = {}) {
+  const hdrs = Object.assign({}, extra);
+  if (tabProd && tabProd.token) hdrs['X-Vibe2-Production'] = tabProd.token;
+  return hdrs;
+}
+function renderProdBanner() {
+  const el = $('#prod-banner');
+  if (!el) return;
+  if (!prodMismatch) {
+    el.classList.remove('open');
+    el.innerHTML = '';
+    return;
+  }
+  const exp = prodMismatch.expected || tabProd || {};
+  const cur = prodMismatch.current || {};
+  const draftCount = Object.keys(dirtyCards).length;
+  const draftNote = draftCount ? ` Your ${draftCount} unsaved draft${draftCount > 1 ? 's are' : ' is'} preserved here and blocked from saving into the other production.` : '';
+  el.innerHTML = `<span><b>Different production open on server.</b> This tab belongs to <b>${esc(exp.name || exp.id || 'original')}</b> <span class="code">${esc(exp.path || '')}</span>, while the server is now serving <b>${esc(cur.name || cur.id || 'another production')}</b> <span class="code">${esc(cur.path || '')}</span>.${draftNote}</span>
+    <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn primary" data-prod-restore>Switch server back to ${esc(exp.name || exp.id || 'this production')}</button>
+      <button class="btn danger" data-prod-adopt>Discard drafts &amp; switch tab to ${esc(cur.name || cur.id || 'new production')}</button>
+    </span>`;
+  el.classList.add('open');
+}
+function markProductionMismatch(current) {
+  prodMismatch = {expected: tabProd, current: current || null};
+  renderProdBanner();
+}
+function connectSse() {
+  if (!LIVE) return;
+  if (sse) { try { sse.close(); } catch (_) {} sse = null; }
+  if (!tabProd || !tabProd.token) return;
+  try {
+    sse = new EventSource('/api/events?production=' + encodeURIComponent(tabProd.token));
+    sse.onmessage = ev => {
+      let msg = null;
+      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+      if (!msg) return;
+      if (msg.type === 'production_changed') {
+        markProductionMismatch(msg.current);
+        return;
+      }
+      if (msg.type === 'production_restored') {
+        prodMismatch = null;
+        renderProdBanner();
+        refreshState(true, null);
+        return;
+      }
+      refreshState(true, msg.files || null);
+    };
+  } catch (_) {}
+}
 async function apiGet(path) {
-  const res = await fetch(path, {cache: 'no-store'});
+  const res = await fetch(path, {cache: 'no-store', headers: prodHeaders()});
   const body = await res.json();
+  if (res.status === 409 && body && body.code === 'production_mismatch') {
+    markProductionMismatch(body.current);
+    throw new Error(body.error || 'Production mismatch');
+  }
   if (!res.ok) throw new Error(body.error || res.status);
   return body;
 }
 async function apiPost(path, payload) {
   const res = await fetch(path, {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
+    method: 'POST', headers: prodHeaders({'Content-Type': 'application/json'}),
     body: JSON.stringify(payload),
   });
   const body = await res.json();
+  if (res.status === 409 && body && body.code === 'production_mismatch') {
+    markProductionMismatch(body.current);
+    toast('Refused: this tab belongs to ' + ((tabProd && (tabProd.name || tabProd.id)) || 'another production'));
+  }
   return {ok: res.ok, status: res.status, body};
 }
 function fmtWhen(ts) {
@@ -1223,6 +1291,7 @@ document.addEventListener('change', async e => {
     const id = sm.dataset.shotMove, idx = +sm.dataset.shotIdx;
     const rel = '03_shotboard/shotboard.json';
     const res = await apiPost('/api/json', {path: rel, pointer: `/shots/${idx}/camera/move`, value: sm.value, base_hash: (D.file_hashes || {})[rel], reason: `Studio edit ${id} camera move`});
+    if (res.status === 409 && res.body && res.body.code === 'production_mismatch') return;
     if (res.status === 409) { cardConflict['shot:' + id] = {who: (res.body.who && res.body.who.host) || 'another editor', current_hash: res.body.current_hash}; render(); return; }
     if (!res.ok) { toast('Not saved: ' + (res.body.error || res.status)); return; }
     D.file_hashes[rel] = res.body.hash;
@@ -1250,13 +1319,38 @@ document.addEventListener('click', async e => {
   if (ls) { logSub = ls.dataset.logSub; renderDrawer(); return; }
   if (e.target.closest('[data-open-approve]')) { openApproveModal(); return; }
 
+  if (e.target.closest('[data-prod-restore]') && canWrite && tabProd && tabProd.path) {
+    const res = await apiPost('/api/projects/open', {path: tabProd.path});
+    if (!res.ok) { toast('Switch back failed: ' + (res.body.error || res.status)); return; }
+    prodMismatch = null;
+    renderProdBanner();
+    recentProjects = await apiGet('/api/projects');
+    toast('Server switched back to ' + (tabProd.name || tabProd.id) + ' — your drafts are ready to save');
+    return;
+  }
+  if (e.target.closest('[data-prod-adopt]') && canWrite && prodMismatch && prodMismatch.current) {
+    tabProd = prodMismatch.current;
+    prodMismatch = null;
+    dirtyCards = {}; cardConflict = {}; sliderDraft = {}; editScriptMode = false;
+    renderProdBanner();
+    connectSse();
+    recentProjects = await apiGet('/api/projects');
+    await refreshState();
+    toast('Switched tab to ' + (tabProd.name || tabProd.id));
+    return;
+  }
+
   const pa = e.target.closest('[data-proj-action]');
   if (pa) { openProjectModal(pa.dataset.projAction); return; }
   const op = e.target.closest('[data-open-proj]');
   if (op && canWrite) {
     const res = await apiPost('/api/projects/open', {path: op.dataset.openProj});
     if (!res.ok) { toast('Open failed: ' + (res.body.error || res.status)); return; }
-    D = res.body.state; recentProjects = await apiGet('/api/projects'); toast('Opened ' + D.state.production); render(); return;
+    dirtyCards = {}; cardConflict = {}; sliderDraft = {}; editScriptMode = false; prodMismatch = null;
+    D = res.body.state; tabProd = res.body.production || D.production || tabProd;
+    promptsData = D.prompts || {items: []}; learningData = D.pending_learning || {pending: {}, pending_count: 0, proposals: []};
+    renderProdBanner(); connectSse();
+    recentProjects = await apiGet('/api/projects'); toast('Opened ' + D.state.production); render(); return;
   }
   const pms = e.target.closest('[data-pm-submit]');
   if (pms) {
@@ -1267,7 +1361,12 @@ document.addEventListener('click', async e => {
     if (act === 'duplicate') payload = {to_slug: $('#pm-slug').value.trim(), name: $('#pm-name').value.trim()};
     const res = await apiPost('/api/projects/' + act, payload);
     if (!res.ok) { toast('Failed: ' + (res.body.error || res.status)); return; }
-    closeModal(); D = res.body.state; recentProjects = await apiGet('/api/projects'); toast('Switched to ' + D.state.production); render(); return;
+    closeModal();
+    dirtyCards = {}; cardConflict = {}; sliderDraft = {}; editScriptMode = false; prodMismatch = null;
+    D = res.body.state; tabProd = res.body.production || D.production || tabProd;
+    promptsData = D.prompts || {items: []}; learningData = D.pending_learning || {pending: {}, pending_count: 0, proposals: []};
+    renderProdBanner(); connectSse();
+    recentProjects = await apiGet('/api/projects'); toast('Switched to ' + D.state.production); render(); return;
   }
 
   const ct = e.target.closest('[data-ctab]');
@@ -1294,6 +1393,7 @@ document.addEventListener('click', async e => {
     const rel = '03_shotboard/shotboard.json';
     const base_hash = (dirtyCards['shot:' + id] && dirtyCards['shot:' + id].base_hash) || (D.file_hashes || {})[rel];
     const res = await apiPost('/api/json', {path: rel, pointer: `/shots/${idx}/intended_frames`, value: val, base_hash, reason: `Studio edit ${id} frames`});
+    if (res.status === 409 && res.body && res.body.code === 'production_mismatch') return;
     if (res.status === 409) {
       cardConflict['shot:' + id] = {who: (res.body.who && res.body.who.host) || 'another editor', when: fmtWhen(res.body.when), current_hash: res.body.current_hash};
       const slot = $(`[data-conflict-slot="${CSS.escape('shot:' + id)}"]`);
@@ -1315,6 +1415,7 @@ document.addEventListener('click', async e => {
     const ta = $(`[data-prompt-edit="${ckey}"]`);
     const base_hash = (dirtyCards[ckey] && dirtyCards[ckey].base_hash) || ta.dataset.hash || null;
     const res = await apiPost('/api/file', {path: rel, content: ta.value, base_hash, reason: 'Studio prompt edit'});
+    if (res.status === 409 && res.body && res.body.code === 'production_mismatch') return;
     if (res.status === 409) {
       cardConflict[ckey] = {who: (res.body.who && res.body.who.host) || 'another editor', when: fmtWhen(res.body.when), current_hash: res.body.current_hash};
       const slot = $(`[data-conflict-slot="${CSS.escape(ckey)}"]`);
@@ -1336,6 +1437,7 @@ document.addEventListener('click', async e => {
     const rel = '02_screenplay/screenplay.md';
     const base_hash = (dirtyCards['screenplay'] && dirtyCards['screenplay'].base_hash) || (D.file_hashes || {})[rel] || null;
     const res = await apiPost('/api/file', {path: rel, content: $('#script-editor').value, base_hash, reason: 'Studio screenplay edit'});
+    if (res.status === 409 && res.body && res.body.code === 'production_mismatch') return;
     if (res.status === 409) {
       cardConflict['screenplay'] = {who: (res.body.who && res.body.who.host) || 'another editor', when: fmtWhen(res.body.when), current_hash: res.body.current_hash};
       const slot = $('[data-conflict-slot="screenplay"]');
@@ -1364,6 +1466,7 @@ document.addEventListener('click', async e => {
       const text = ta ? ta.value : (info.draft || '');
       res = await apiPost('/api/file', {path: rel, content: text, base_hash: newBase, reason: 'Studio keep-mine edit'});
     }
+    if (res.status === 409 && res.body && res.body.code === 'production_mismatch') return;
     if (res.status === 409) {
       cardConflict[ckey] = {who: (res.body.who && res.body.who.host) || 'another editor', when: fmtWhen(res.body.when), current_hash: res.body.current_hash};
       const slot = $(`[data-conflict-slot="${CSS.escape(ckey)}"]`);
@@ -1495,17 +1598,11 @@ render();
 if (LIVE) {
   Promise.all([apiGet('/api/state'), apiGet('/api/projects')]).then(([st, pr]) => {
     canWrite = true; D = st; recentProjects = pr;
+    tabProd = D.production || pr.production || tabProd;
     promptsData = D.prompts || {items: []};
     learningData = D.pending_learning || {pending: {}, pending_count: 0, proposals: []};
     render();
-    try {
-      const es = new EventSource('/api/events');
-      es.onmessage = ev => {
-        let files = null;
-        try { files = (JSON.parse(ev.data) || {}).files || null; } catch (_) {}
-        refreshState(true, files);
-      };
-    } catch (_) {}
+    connectSse();
   }).catch(() => {});
 }
 })();
