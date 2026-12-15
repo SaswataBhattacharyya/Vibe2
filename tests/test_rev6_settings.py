@@ -209,3 +209,44 @@ class SettingsTests(Rev6Case):
             settings.recover(self.root)
         self.assertEqual(records(self.root, 'approvals'), before)
         self.assertTrue((self.root / settings.TRANSACTION).exists())
+
+    def test_invalid_frozen_traces_do_not_narrow_staleness(self):
+        from unittest.mock import patch
+        from _production import digest
+        import trace as provenance
+
+        library = self.setup_style()
+        prompt = '05_storyboard/P001.prompt.md'
+        source = '05_storyboard/P001.src.md'
+        (self.root / source).write_text(
+            'Cut. ⟦style.normal@1.0.0#shot_length_frames.typical⟧\n')
+        trace = provenance.build(self.root, source, prompt, 'image')
+        change = {'kind': 'style', 'to': 'riki-classic@1.1.0', 'library': library}
+        valid_line = dict(trace['lines'][0])
+        for mode in ('valid', 'fabricated citation', 'corrupt line hash'):
+            with self.subTest(mode=mode):
+                line = dict(valid_line)
+                if mode == 'fabricated citation':
+                    line['sources'] = ['genre.invented@9.9.9#unknown', *line['sources']]
+                elif mode == 'corrupt line hash':
+                    line['text_sha256'] = digest(b'Forged text.')
+                trace['lines'] = [line]
+                body = json_bytes(trace)
+                frozen = '05_storyboard/rev/001/P001.prompt.md'
+                atomic(self.root / frozen, (self.root / prompt).read_bytes())
+                atomic(self.root / (frozen + '.trace.json'), body)
+                row = {'outputs': [{'path': rel, 'sha256': digest((self.root / rel).read_bytes())}
+                                   for rel in (frozen, frozen + '.trace.json')]}
+                with patch.object(provenance, 'approved', return_value={('05', None): row}):
+                    preview = settings.impact(self.root, **change)
+                stale, = [entry for entry in preview['stale'] if entry['step'] == '05']
+                if mode == 'valid':
+                    self.assertEqual(stale['item'], 'P001')
+                    self.assertEqual(preview['untraced'], [])
+                else:
+                    self.assertIsNone(stale['item'])
+                    self.assertEqual(stale['reason'], 'resolved setting changed')
+                    untraced, = preview['untraced']
+                    self.assertTrue(untraced['untraced'])
+                    self.assertIn('unpinned preset' if mode == 'fabricated citation' else 'trace line 1',
+                                  untraced['reason'])

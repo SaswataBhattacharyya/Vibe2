@@ -19,7 +19,7 @@ from _changes import (TRANSACTION, append, current_hash, locked, make_row, requi
                       timestamp, working_file, write_file)
 from _production import POSITIVE, atomic, digest, json_bytes, records, safe, latest
 from _schema import Refusal, require, validate
-from trace import approved_traces, item_for
+from trace import approved_traces, item_for, trace_sources
 
 STALE = 'settings/stale.json'
 PROJECT = 'project.json'
@@ -277,10 +277,12 @@ def _impact(root, old, new, *, kind=None, to=None, scene=None, library=None):
                 effects.append((set(table['model_rules'][model]['feeds_steps']),
                                 {f'{model}@{before_version}#{rule}' for rule in fields}, None))
     old_info, info = infos[scene] if scene in infos else next(iter(infos.values()))
-    traces = {}
+    traces, untraced = {}, []
     for row, trace in approved_traces(root):
-        sources = {ref for line in trace['lines'] for ref in line['sources']} | set(trace['applied_rules'])
-        traces.setdefault((row['step'], row['item']), {})[row['prompt']] = sources
+        if trace is None:
+            untraced.append(row)
+            continue
+        traces.setdefault((row['step'], row['item']), {})[row['prompt']] = trace_sources(trace)
     traced_steps = {step for step, _ in traces}
     stale = {}
     for key, row in lib.approved(root).items():
@@ -317,7 +319,7 @@ def _impact(root, old, new, *, kind=None, to=None, scene=None, library=None):
     return {'earliest_step': earliest, 'changed_fields': sorted(changed), 'stale': stale_items,
             'no_impact': None if stale_items else ('no approved items use the changed settings' if effects
                                                     else 'no resolved settings changed'),
-            'rule_diff': rule_diff,
+            'rule_diff': rule_diff, 'untraced': untraced,
             'requires_choice': not (scene and old_info.get('lead') == info.get('lead')), 'info': info}
 
 

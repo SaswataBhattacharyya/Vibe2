@@ -13,10 +13,11 @@ import tempfile
 sys.dont_write_bytecode = True
 
 import _library as lib
-from _changes import current_hash, get_value, index, pointer_tokens, require_agent_host, timestamp, write_file
-from _production import atomic, json_bytes, safe
+from _changes import current_hash, get_value, index, pointer_tokens, require_agent_host, rows, timestamp, write_file
+from _production import atomic, json_bytes, safe, working
 from _schema import Refusal, require, validate
 from feedback import effective, feedback_lock, target
+from trace import approved_traces, inspect_trace, item_for, trace_sources
 
 
 def proposals(root):
@@ -25,10 +26,60 @@ def proposals(root):
             sorted(safe(root, 'feedback/proposals').glob('PRP-*/proposal.json'))]
 
 
+def evidence(root):
+    """Verify cited Teach signals before exposing or applying them as evidence."""
+    root = Path(root).resolve()
+    signals = effective(root, teach_only=True)
+    cited = [signal for signal in signals if signal['trace']]
+    if not cited:
+        return {signal['id']: signal for signal in signals}, {}
+
+    approved = [(working(info['prompt']), trace) for info, trace in approved_traces(root)
+                if trace is not None]
+    log = {change['seq']: change for change in rows(root)}
+    valid, untraced = {}, {}
+    for signal in signals:
+        refs = set(signal['trace'])
+        if not refs:
+            valid[signal['id']] = signal
+            continue
+        item = signal['item']
+        if item['type'] == 'prompt':
+            prompt = item['id']
+            trace, reason = inspect_trace(root, prompt)
+            candidates = [trace] if trace is not None else []
+            candidates.extend(trace for name, trace in approved if name == prompt)
+            # For edits, the evidence is the prompt before the save. A verified
+            # history copy with the recorded before hash remains usable.
+            change = log.get(signal.get('change_seq'))
+            if change and change['file'] == prompt:
+                item_id = item_for(Path(prompt))
+                for target_ in lib.MODELS:
+                    folder = safe(root, f'prompts/history/{target_}/{item_id}')
+                    for file in folder.glob('*.txt'):
+                        copy, _ = inspect_trace(root, prompt, prompt_file=file.relative_to(root).as_posix())
+                        if copy and 'sha256:' + copy['sha256'] == change['before']:
+                            candidates.append(copy)
+        else:
+            candidates = [trace for _, trace in approved]
+            reason = None
+        if refs <= {source for trace in candidates for source in trace_sources(trace)}:
+            valid[signal['id']] = signal
+        else:
+            untraced[signal['id']] = reason or 'citations are absent from verified prompt traces'
+    return valid, untraced
+
+
+def require_evidence(untraced, ids):
+    for id_ in ids:
+        require(id_ not in untraced, f'{id_} is untraced: {untraced.get(id_)}')
+
+
 def pending(root):
     used = {id_ for proposal in proposals(root) for id_ in proposal['evidence']}
     result = {}
-    for signal in effective(root, teach_only=True):
+    valid, _ = evidence(root)
+    for signal in valid.values():
         if signal['id'] not in used:
             key = '{kind}:{id}'.format(**signal['teach']['target'])
             result.setdefault(key, []).append(signal)
@@ -93,7 +144,8 @@ def draft(root, selection, signals, bump, changes, *, who, library=None, project
     require(id_ != 'normal', 'fork first with a name')
     require(signals and len(set(signals)) == len(signals) and changes, 'provide unique signals and changes')
     with feedback_lock(root):
-        active = {row['id']: row for row in effective(root, teach_only=True)}
+        active, untraced = evidence(root)
+        require_evidence(untraced, signals)
         require(all(id_ in active and active[id_]['teach']['target'] == selection for id_ in signals),
                 'all signals must be Teach-on for the selected target')
         used = {id_ for row in proposals(root) for id_ in row['evidence']}
@@ -185,9 +237,11 @@ def decide(proposal, decision, *, owner_note, host, model, library=None):
         row = lib.read(path)
         require(row['status'] in {'draft', 'fixture_ready'}, 'proposal is already decided')
         require(row['target']['id'] != 'normal', 'fork first with a name')
-        votes = {signal['id']: signal['teach']['target'] for signal in effective(root, teach_only=True)}
         selection = {k: row['target'][k] for k in ('kind', 'id')}
         if decision != 'reject':
+            active, untraced = evidence(root)
+            require_evidence(untraced, row['evidence'])
+            votes = {signal['id']: signal['teach']['target'] for signal in active.values()}
             require(all(votes.get(id_) == selection for id_ in row['evidence']),
                     'all signals must still be Teach-on for the selected target')
         if decision == 'approve':

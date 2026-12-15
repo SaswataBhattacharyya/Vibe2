@@ -155,7 +155,8 @@ def capture_edit(root, change, before=None, after=None):
         return
     shot = get_value(parse_json(before.decode()), parts[:2])
     prefix = shot['id'] + '.' + '.'.join(parts[2:])
-    found = {ref for _, trace in approved_traces(root) for line in trace['lines'] for ref in line['sources']
+    found = {ref for _, trace in approved_traces(root) if trace is not None
+             for line in trace['lines'] for ref in line['sources']
              if ref == prefix or ref.startswith(prefix + '.') or prefix.startswith(ref + '.')}
     if found:
         add(root, {'kind': 'edit', 'who': change['who'], 'item': {
