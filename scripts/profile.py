@@ -8,7 +8,7 @@ sys.dont_write_bytecode = True
 
 from _production import POSITIVE, approved_file, latest, records
 import _library as library
-from _profiles import resolve_layers
+from _profiles import catalog as catalog, resolve_layers
 from _schema import Refusal, parse_json, require
 from approve import DecisionParser, report_error
 
