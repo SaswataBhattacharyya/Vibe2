@@ -29,7 +29,7 @@ Read the approved screenplay, its scene intentions and the resolved profile. Des
 
 ## Output
 
-- `shotboard.json`, valid against the schema. Fields per shot as in the S03 example, plus `beats` (list of beat IDs). Top level adds `beat_map` (each beat ID → its shot IDs), covering every brief beat, or exactly the beats in `direction.json` `scope_beats` when that is set.
+- `shotboard.json`, valid against the schema. Fields per shot as in the S03 example, plus `beats` (list of beat IDs). Top level adds `beat_map` (each beat ID → its shot IDs), covering every brief beat, or exactly the beats in `direction.json` `scope_beats` when that is set. When a scene mixes genres, add `beat_genres` (beat ID → the genre that drives it), aiming at the scene's `beat_targets` from `profile.py resolve --scene`; an unlisted beat follows the lead genre.
 - `shotboard.md` from the template: the read-through table with the cut test, the beat map, then one section per shot, then the clip grouping.
 
 ## Common mistakes

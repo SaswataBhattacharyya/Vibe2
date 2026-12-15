@@ -189,6 +189,8 @@ def shotboard_beats(board, brief, scope=None):
         require(not unknown, 'direction: scope_beats contains unknown brief beats ' + ', '.join(sorted(unknown)))
         beats = set(scope)
         require('beat_map' in board, 'shotboard: scope_beats requires a beat_map')
+    require(set(board.get('beat_genres', {})) <= set(beat_map),
+            'shotboard: beat_genres names beats that are not in beat_map')
     missing = beats - beat_map.keys()
     extra = beat_map.keys() - beats
     coverage = 'scoped' if scope is not None else 'brief'
