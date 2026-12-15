@@ -215,7 +215,8 @@
       "label": "How sound relates to the cut",
       "fields": [
         "sound.sound_leads_picture_frames",
-        "sound.cue_legend"
+        "sound.cue_legend",
+        "sound.continuity"
       ],
       "primary": "style",
       "modulate": [
