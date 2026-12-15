@@ -158,7 +158,29 @@ def ask(root, args, rows, jobs):
 
 def rebuild(root, rows, jobs):
     current = latest(rows)
-    active = approvals(rows)
+    stale = []
+    # First, every approval's frozen files: one that is missing or changed makes the approval stale,
+    # and nothing below reads it, so the state is always rebuilt and saved.
+    altered = set()
+    for key, row in approvals(rows).items():
+        for file in row['outputs']:
+            path = safe(root, file['path'])
+            if not path.is_file() or digest(path.read_bytes()) != file['sha256']:
+                altered.add(key)
+                stale.append({'path': file['path'], 'reason': 'frozen file is missing or was changed after approval'})
+    route_data = routes.read(root)
+    # A take approved for one route is not valid after the clip's route changed.
+    for (step, item), row in approvals(rows).items():
+        if step == '10' and item and '/' in item and (step, item) not in altered:
+            for file in row['outputs']:
+                if PurePosixPath(file['path']).name == 'request.json':
+                    request = parse_json(existing(root, file['path']).read_text(encoding='utf-8'))
+                    current_route = routes.for_clip(route_data, item.partition('/')[0])
+                    if request['route'] != current_route:
+                        altered.add((step, item))
+                        stale.append({'path': file['path'], 'reason': f"take was made for the {request['route']} "
+                                      f"route; the clip is now {current_route}"})
+    active = {key: row for key, row in approvals(rows).items() if key not in altered}
     report, expected_slots = inspect_slots(root, active)
     slots = [{'step': step, 'path': path}
              for step, issues in report.items() for path in issues['empty']]
@@ -166,24 +188,15 @@ def rebuild(root, rows, jobs):
                       if step in ('06', '09') for file in row['outputs']}
     incomplete = {step for step, _ in expected_slots - approved_slots}
     steps = {step: {'status': 'not_started', 'revision': None} for step in STEPS}
-    stale = []
     active_outputs = {file['path']: file['sha256'] for row in active.values()
                       for file in row['outputs']}
-    # A frozen file whose bytes no longer match its approval record makes that approval stale.
-    altered = set()
-    for key, row in active.items():
-        for file in row['outputs']:
-            path = safe(root, file['path'])
-            if not path.is_file() or digest(path.read_bytes()) != file['sha256']:
-                altered.add(key)
-                stale.append({'path': file['path'], 'reason': 'frozen file is missing or was changed after approval'})
     for key, row in current.items():
         step, item = key
         revisions = [entry['revision'] for entry in rows if entry['kind'] in POSITIVE
                      and (entry['step'], entry['item']) == key]
         status = 'open'
         if row['kind'] in POSITIVE:
-            status = 'approved' if key in active and key not in altered else 'stale'
+            status = 'approved' if key in active else 'stale'
             if status == 'stale':
                 for entry in row['inputs']:
                     if active_outputs.get(entry['path']) != entry['sha256']:
@@ -207,7 +220,6 @@ def rebuild(root, rows, jobs):
 
     # Route requirements: Blender clips need step 08 and an approved first frame (09); every clip
     # needs an approved take (10). Step 08 is skipped when no clip uses the Blender guide.
-    route_data = routes.read(root)
     blender_clips = {clip for clip in expected_clips if routes.for_clip(route_data, clip) == 'blender'}
     # A direct clip needs a generated first frame only when its approved refs_direct.json uses one.
     first_frame_clips = set(blender_clips)
@@ -227,6 +239,11 @@ def rebuild(root, rows, jobs):
         expected = {'09': first_frame_clips, '10': expected_clips}.get(step, set())
         covered = {item.partition('/')[0] for item, entry in items.items()
                    if step != '10' or ('/' in item and entry['status'] == 'approved')}
+        if step == '09':
+            # Only an approved first_frame.png covers a clip; a prompt or notes file does not.
+            covered = {item for item in items if ('09', item) in active and any(
+                working(file['path']) == f'09_first_frames/{item}/first_frame.png'
+                for file in active[('09', item)]['outputs'])}
         if 'stale' in statuses or value['status'] == 'stale':
             value['status'] = 'stale'
         elif 'open' in statuses or step in incomplete or (
@@ -265,7 +282,12 @@ def rebuild(root, rows, jobs):
                     state['production'] = direction['production']
     validate(state, 'state')
     atomic(safe(root, 'state.json'), json_bytes(state))
-    build(root)
+    try:
+        build(root)
+    except Refusal as error:
+        # state.json is already honest (the broken approval is stale); a view that cannot render
+        # around a missing frozen file must not hide that.
+        return {'rebuilt': True, 'next_step': state['next_step'], 'views_not_rebuilt': str(error)}
     return {'rebuilt': True, 'next_step': state['next_step']}
 
 

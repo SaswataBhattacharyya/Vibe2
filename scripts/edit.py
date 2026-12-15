@@ -27,6 +27,7 @@ from pathlib import PurePosixPath
 from _production import CLIP, TAKE, approvals, digest, existing, output_path, records, safe
 from _schema import Refusal, parse_json, require
 import clips
+import route
 from timing import SAMPLE_RATE, audio_tool
 
 VIDEO = ('.mp4', '.mov', '.webm')
@@ -51,6 +52,12 @@ def approved_take(root, active, clip, take=None):
             return None
         take = max(rows)
     require(take in rows, f'{clip}/{take} is not an approved take')
+    requests = [entry for entry in rows[take]['outputs'] if PurePosixPath(entry['path']).name == 'request.json']
+    if requests:
+        made_for = parse_json(frozen(root, requests[0]).read_text(encoding='utf-8'))['route']
+        now = route.for_clip(route.read(root), clip)
+        require(made_for == now, f'{clip}/{take} was made for the {made_for} route; {clip} is now {now}: '
+                'approve a take for the new route, or switch the route back')
     videos = [entry for entry in rows[take]['outputs'] if PurePosixPath(entry['path']).suffix.lower() in VIDEO]
     require(len(videos) == 1, f'{clip}/{take}: the approval must hold exactly one video')
     return frozen(root, videos[0])

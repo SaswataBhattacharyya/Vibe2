@@ -87,11 +87,14 @@ class Log:
                                 (parts[2], parts[3]), {})[parts[-1]] = entry['path']
 
     def read(self, frozen):
-        return existing(self.root, frozen).read_text(encoding='utf-8')
+        # A missing frozen file is reported stale in state.json; the log still renders without it.
+        path = safe(self.root, frozen)
+        return path.read_text(encoding='utf-8') if path.is_file() else ''
 
     def data(self, name):
         frozen = self.files.get(name)
-        return parse_json(self.read(frozen)) if frozen else {}
+        text = self.read(frozen) if frozen else ''
+        return parse_json(text) if text else {}
 
     def media(self, name, *, image=False, video=False, frozen=False, title=None):
         title = title or name

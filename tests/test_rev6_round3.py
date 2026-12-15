@@ -149,5 +149,37 @@ class RoundThreeTest(FreshProductionTest):
         board['beat_genres'] = {'B01': 'normal'}
         approve.check_beat_genres(self.root, board)
 
+    # Astra's fourth review: O, P and R.
+    def test_o_only_an_approved_first_frame_image_covers_step_09(self):
+        self.direct_production(with_first_frame=True)
+        notes = self.root / '09_first_frames/C02/notes.md'
+        notes.write_text('the first frame will follow')
+        self.approve('09', '09_first_frames/C02/notes.md', item='C02')
+        self.assertEqual(self.state()['steps']['09']['status'], 'open')
+        self.approve('09', '09_first_frames/C02/notes.md', '09_first_frames/C02/first_frame.png', item='C02')
+        self.assertEqual(self.state()['steps']['09']['status'], 'approved')
+
+    def test_p_route_change_makes_takes_for_the_old_route_stale(self):
+        self.through_step_11()
+        route.set_route(self.root, 'direct_h3', clip='C02', owner_note='try direct', host='claude-code',
+                        model='test')
+        state = self.state()
+        self.assertEqual(state['steps']['10']['status'], 'stale')
+        self.assertTrue(any('made for the blender route' in entry['reason'] for entry in state['stale']))
+        with self.assertRaisesRegex(_schema.Refusal, 'made for the blender route'):
+            edit.assemble(self.root)
+        self.assertIn('10 stale', self.approve('11', edit.LOCKED_CUT, cue_sheet.CUE_SHEET, code=2))
+
+    def test_r_missing_frozen_files_still_rebuild_an_honest_state(self):
+        self.through_step_11()
+        for name in ('03_shotboard/rev/001/shotboard.json',
+                     '04_bible/rev/001/character/CHR_lion/prompt.md'):
+            (self.root / name).unlink()
+        self.cli('rebuild')
+        state = self.state()
+        self.assertEqual((state['steps']['03']['status'], state['steps']['04']['status']), ('stale', 'stale'))
+        self.assertEqual(state['next_step'], '03')
+        self.assertIn('03_shotboard/rev/001/shotboard.json', [entry['path'] for entry in state['stale']])
+
 if __name__ == '__main__':
     unittest.main()
