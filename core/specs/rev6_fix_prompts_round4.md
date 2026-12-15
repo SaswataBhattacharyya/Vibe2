@@ -2,7 +2,7 @@
 
 `origin/claude/build-step-4` now holds Sol's `codex/rev6-fixes-3` and Claude's fixes for O, P and R, each with a regression test in `tests/test_rev6_round3.py`.
 
-This is the final round. Neon fixes Q, then Astra does one closing check. If Astra finds only P2 items, we merge into `main` and log those P2s as follow-ups instead of starting another round.
+This is the final round. Neon fixes Q. Astra then does the closing pass: it checks and fixes any remaining P0/P1 itself and pushes `codex/rev6-final`, which Claude merges into `main`. P2 items become follow-ups. No more review-only rounds.
 
 ---
 
@@ -19,8 +19,13 @@ Run python3 -m unittest discover -q tests and python3 scripts/check_relocation.p
 
 ---
 
-## Prompt 2 · Astra (Codex) · closing check
+## Prompt 2 · Astra (Codex) · closing check and fix
 
 ```
-Review only; do not commit. In your own scratch worktree of the vibe2 repo, merge origin/claude/build-step-4 with origin/antigravity/rev6-fixes-4. This is the closing check, not a new open-ended review. Check findings O, P, Q and R (tests/test_rev6_round3.py has test_o_*, test_p_*, test_r_* and Neon added Q tests), then try your own reproduction for each. Run the full suite and check_relocation.py, and repeat one fresh Normal production through step 12. Mark each fixed or open. Report only P0/P1 items as blockers; list any P2 as follow-ups. End with a clear yes or no on merging into main.
+This is the closing pass: check and fix, not review only. Work in your own git worktree of the vibe2 repo (never switch branches in the owner's vibe2 checkout). Fetch, create branch codex/rev6-final from origin/claude/build-step-4, and merge origin/antigravity/rev6-fixes-4 into it.
+
+1. Check findings O, P, Q and R (tests/test_rev6_round3.py has test_o_*, test_p_*, test_r_*; Neon added Q tests) and try your own reproduction for each. Run the full suite, check_relocation.py, and one fresh Normal production through step 12.
+2. Fix every P0/P1 problem you find yourself, in any file, with a regression test for each. Keep the standing rules: only the owner approves; no image, audio, video or GPU generation; nothing in vibe2/ imports from outside it; Blender only by Opus, Neon or Astra; do not change GPU clocks or guards.
+3. Do not fix P2 items. List them as follow-ups.
+4. Run python3 -m unittest discover -q tests and python3 scripts/check_relocation.py until both pass. Commit, push codex/rev6-final, and report: what you fixed (with the tests), the P2 follow-ups, and whether the branch is ready for main.
 ```
