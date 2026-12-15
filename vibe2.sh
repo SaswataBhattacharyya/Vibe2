@@ -247,10 +247,13 @@ start() {
     [ -t 0 ] || die "No production given and no terminal to ask. Use: ./vibe2.sh start <production folder>"
     read -r -p "Choose [1]: " reply; reply="${reply:-1}"
     if [[ "$reply" =~ ^[Nn] ]]; then
+      local start_mode="brief" mode_reply
       read -r -p "Short name for the new production (lowercase-words-with-hyphens): " slug
-      production="$("$PY" "$HERE/scripts/new_production.py" "$slug" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["production"])')" ||
+      read -r -p "Start from (b)rief or (i)mport existing clips? [b/i]: " mode_reply
+      [[ "$mode_reply" =~ ^[Ii] ]] && start_mode="import"
+      production="$("$PY" "$HERE/scripts/new_production.py" "$slug" --start "$start_mode" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["production"])')" ||
         die "could not create the production"
-      ok "created $production"
+      ok "created $production ($start_mode)"
     elif [[ "$reply" =~ ^[0-9]+$ ]] && [ "$reply" -ge 1 ] && [ "$reply" -le "${#found[@]}" ]; then
       production="${found[$((reply - 1))]}"
     else die "no production chosen (there are ${#found[@]}; choose a number or n)"; fi

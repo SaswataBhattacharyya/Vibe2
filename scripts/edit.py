@@ -24,6 +24,7 @@ import sys
 
 from _production import CLIP, TAKE, approvals, digest, existing, output_path, records, safe
 from _schema import Refusal, parse_json, require
+import _slots_import as slots_import
 import clips
 import route
 from timing import SAMPLE_RATE, audio_tool
@@ -113,16 +114,73 @@ def edit_settings(root):
     return settings
 
 
-def choose_takes(root, overrides, partial=False, preview=False):
-    """The take per clip, in clip order, and the clips with no take."""
+def _approved_edit_video(root, active, ed, preview=False):
+    eid = ed['id']
+    row = active.get(('11', eid))
+    if row is not None:
+        prefix = f"11_edit/edits/{eid}/rev/{row['revision']}"
+        outputs = {entry['path']: entry for entry in row['outputs']}
+        video = outputs.get(prefix + '/edit.mp4')
+        require(video is not None, f'edit {eid} approval is missing edit.mp4')
+        return frozen(root, video)
+    require(preview, f'edit {eid} is not approved')
+    return existing(root, ed['file'])
+
+
+def choose_takes(root, overrides, partial=False, preview=False, use_edits=True):
+    """The take (or covering approved edit) per clip, in clip order, and the clips with no take."""
     require(preview or not (overrides or partial), '--take and --partial make a preview: pass --preview')
     active = approvals(records(root, 'approvals'))
     require(preview or ('07', None) in active, 'the locked cut needs the approved step 07 clip timing')
     plan = clips.plan(root)
+    order = [entry['clip'] for entry in plan['clips']]
     selected = selected_takes(root, active)
+
+    # §5: Approved edits replace the contiguous clips they cover; stale edits are refused in official cut.
+    edits_by_start = {}
+    covered_by_edit = {}
+    alone_covered = set()
+    if use_edits:
+        for ed in slots_import.list_edits(root):
+            eid = ed['id']
+            is_app = (('11', eid) in active) or (ed.get('status') == 'approved')
+            if not is_app:
+                continue
+            st = slots_import.edit_status(ed, order, active)
+            if st == 'stale':
+                require(preview, f'edit {eid} is stale: re-approve or replace it before assembling the cut')
+                continue
+            if st != 'approved':
+                continue
+            epath = _approved_edit_video(root, active, ed, preview=preview)
+            covers = list(ed['covers'])
+            for cid in covers:
+                require(cid not in covered_by_edit, f'overlapping approved edits cover {cid}')
+                covered_by_edit[cid] = eid
+                if ed.get('alone'):
+                    alone_covered.add(cid)
+            edits_by_start[covers[0]] = (ed, epath)
+
     chosen, missing = [], []
     for entry in plan['clips']:
         clip = entry['clip']
+        if clip in covered_by_edit:
+            if clip not in alone_covered and not overrides.get(clip):
+                tpath = approved_take(root, active, clip, selected.get(clip))
+                if tpath is None or not tpath.is_file():
+                    missing.append(clip)
+                    continue
+            if clip in edits_by_start:
+                ed, epath = edits_by_start[clip]
+                eframes = ed.get('decoded_frames') or clips.frame_count(epath)
+                edit_entry = {
+                    'clip': ed['id'],
+                    'covers': list(ed['covers']),
+                    'master_start': entry['master_start'],
+                    'editorial_frames': max(1, int(eframes)),
+                }
+                chosen.append((edit_entry, epath))
+            continue
         path = overrides.get(clip)
         if path:
             path = Path(path).expanduser().resolve()
@@ -135,10 +193,9 @@ def choose_takes(root, overrides, partial=False, preview=False):
     require(chosen, 'no takes to assemble')
     require(partial or not missing, f'no take for {", ".join(missing)}; pass --partial to assemble the rest')
     # Clips must form one run on the master timeline, so later audio post maps without gaps.
-    included = [entry['clip'] for entry, _ in chosen]
-    order = [entry['clip'] for entry in plan['clips']]
-    first = order.index(included[0])
-    require(included == order[first:first + len(included)], 'assembled clips must be consecutive')
+    included_slots = [cid for entry, _ in chosen for cid in (entry.get('covers') or [entry['clip']])]
+    first = order.index(included_slots[0])
+    require(included_slots == order[first:first + len(included_slots)], 'assembled clips must be consecutive')
     return plan, chosen, missing
 
 

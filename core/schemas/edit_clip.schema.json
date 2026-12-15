@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An edit clip record under 11_edit/edits/E##/edit.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "label", "covers", "file", "status"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^E[0-9]{2}$"},
+    "label": {"type": "string"},
+    "covers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "pattern": "^C[0-9]{2}$"}
+    },
+    "file": {"type": "string"},
+    "origin": {"type": ["string", "null"]},
+    "duration_s": {"type": ["number", "null"]},
+    "decoded_frames": {"type": ["integer", "null"]},
+    "status": {"enum": ["filled", "approved", "stale"]},
+    "cover_takes": {
+      "type": "object",
+      "additionalProperties": {"type": ["string", "null"]}
+    },
+    "alone": {"type": "boolean"},
+    "approved_at": {"type": ["string", "null"]},
+    "owner_note": {"type": ["string", "null"]}
+  }
+}

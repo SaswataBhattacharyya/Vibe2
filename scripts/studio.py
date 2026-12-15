@@ -25,6 +25,7 @@ import _changes as changes
 import _library as lib
 from _production import atomic, digest, json_bytes, records, safe
 from _schema import Refusal, SCHEMAS, parse_json, require
+import _slots_import as slots_import
 import approve as approvals
 import build_studio
 import feedback as feedbacks
@@ -528,15 +529,70 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
         def do_HEAD(self):
             return self.send_error(HTTPStatus.METHOD_NOT_ALLOWED)
 
+        def handle_slot_upload(self, query):
+            root, _ = self.resolve_production(query=query)
+            if root is None:
+                return
+            slot_id = (query.get('slot') or [''])[0].strip()
+            image_id = (query.get('image') or [''])[0].strip() or None
+            raw_name = unquote((self.headers.get('X-Filename') or '').strip())
+            fname = Path(raw_name).name if raw_name else ''
+            ext = Path(fname).suffix.lower() if fname else ''
+            allowed_exts = slots_import.IMAGE_EXTS if image_id else slots_import.VIDEO_EXTS
+            if ext not in allowed_exts:
+                return self.send_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {'error': f'unsupported file extension {ext or "(none)"}: expected {", ".join(allowed_exts)}'},
+                )
+            try:
+                length = int(self.headers.get('Content-Length') or 0)
+            except ValueError:
+                return self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'bad Content-Length'})
+            if not 0 < length <= slots_import.MAX_UPLOAD_BYTES:
+                return self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'upload size out of range'})
+            tmp_dir = safe(root, 'log')
+            tmp_dir.mkdir(parents=True, exist_ok=True)
+            import tempfile
+            fd, tmp_name = tempfile.mkstemp(dir=tmp_dir, prefix='.upload-', suffix=ext)
+            tmp_path = Path(tmp_name)
+            try:
+                remaining = length
+                with os.fdopen(fd, 'wb') as out:
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        remaining -= len(chunk)
+                if remaining != 0:
+                    return self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'incomplete upload'})
+                result = slots_import.fill_slot(
+                    root, slot_id, tmp_path,
+                    image_id=image_id, origin=fname, who=STUDIO_WHO,
+                )
+                return self.send_json(HTTPStatus.OK, result)
+            except (Refusal, ValueError, KeyError, UnicodeError) as error:
+                return self.send_json(HTTPStatus.BAD_REQUEST, {'error': str(error)})
+            except OSError as error:
+                return self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {'error': str(error)})
+            finally:
+                tmp_path.unlink(missing_ok=True)
+
         def do_POST(self):
             if not self.trusted():
                 return self.send_error(HTTPStatus.FORBIDDEN)
-            path = unquote(urlsplit(self.path).path)
+            split = urlsplit(self.path)
+            path = unquote(split.path)
+            query = parse_qs(split.query)
+            if path == '/api/slots/upload':
+                return self.handle_slot_upload(query)
             allowed_post = {
                 '/api/route', '/api/projects/open', '/api/projects/new', '/api/projects/duplicate',
                 '/api/file', '/api/json', '/api/library/fork', '/api/settings/impact',
                 '/api/settings/apply', '/api/stale/dismiss', '/api/feedback', '/api/feedback/teach',
                 '/api/learning/decide', '/api/approve',
+                '/api/slots/insert', '/api/slots/remove', '/api/slots/image',
+                '/api/slots/fill', '/api/slots/prompt', '/api/slots/approve', '/api/edits/add',
             }
             if path not in allowed_post:
                 return self.send_error(HTTPStatus.FORBIDDEN)
@@ -566,6 +622,7 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                     created = new_production.create(
                         slug, path=dest, name=body.get('name') or None,
                         presets=body.get('presets') or None,
+                        start=body.get('start') or 'brief',
                     )
                     opened = self.switch_root(Path(created['production']))
                     return self.send_json(HTTPStatus.OK, {
@@ -765,6 +822,62 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                             'teach': {'on': False},
                         })
                     return self.send_json(HTTPStatus.OK, {'approval': result, 'feedback': fb_row})
+
+                if path == '/api/slots/insert':
+                    after = body.get('after')
+                    count = body.get('count', 1)
+                    result = slots_import.insert_slots(
+                        root, after=after, count=count,
+                        who=STUDIO_WHO, host=_approval_host(), model=STUDIO_MODEL,
+                    )
+                    return self.send_json(HTTPStatus.OK, result)
+
+                if path == '/api/slots/remove':
+                    result = slots_import.remove_slot(
+                        root, body.get('slot'),
+                        who=STUDIO_WHO, host=_approval_host(), model=STUDIO_MODEL,
+                    )
+                    return self.send_json(HTTPStatus.OK, result)
+
+                if path == '/api/slots/image':
+                    result = slots_import.add_image_slot(
+                        root, body.get('slot'), role=body.get('role') or 'first_frame',
+                        who=STUDIO_WHO,
+                    )
+                    return self.send_json(HTTPStatus.OK, result)
+
+                if path == '/api/slots/fill':
+                    result = slots_import.fill_slot(
+                        root, body.get('slot'), body.get('path'),
+                        image_id=body.get('image') or None,
+                        who=STUDIO_WHO,
+                    )
+                    return self.send_json(HTTPStatus.OK, result)
+
+                if path == '/api/slots/prompt':
+                    result = slots_import.request_prompt(
+                        root, body.get('slot'), body.get('kind'),
+                        image_id=body.get('image') or None,
+                        who=STUDIO_WHO, host=_approval_host(), model=STUDIO_MODEL,
+                    )
+                    return self.send_json(HTTPStatus.OK, result)
+
+                if path == '/api/slots/approve':
+                    result = slots_import.approve_slot_or_edit(
+                        root,
+                        slot_id=body.get('slot') or None,
+                        edit_id=body.get('edit') or None,
+                        owner_note=body.get('owner_note') or 'Approved in Vibe2 Studio',
+                        host=_approval_host(), model=STUDIO_MODEL,
+                    )
+                    return self.send_json(HTTPStatus.OK, result)
+
+                if path == '/api/edits/add':
+                    result = slots_import.add_edit(
+                        root, body.get('path'), body.get('covers'), body.get('label') or '',
+                        who=STUDIO_WHO,
+                    )
+                    return self.send_json(HTTPStatus.OK, result)
 
             except changes.Conflict as error:
                 rel = body.get('path', '')

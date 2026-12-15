@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Import-mode clip slot order and slot metadata (07_clips/slots.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mode", "order", "slots"],
+  "properties": {
+    "mode": {"enum": ["import"]},
+    "fps": {"type": "integer", "minimum": 1},
+    "order": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^C[0-9]{2}$"}
+    },
+    "slots": {
+      "type": "object",
+      "propertyNames": {"type": "string", "pattern": "^C[0-9]{2}$"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "images", "route"],
+        "properties": {
+          "label": {"type": "string"},
+          "route": {"enum": ["imported", "direct_h3", "blender"]},
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "role", "file", "status"],
+              "properties": {
+                "id": {"type": "string", "pattern": "^C[0-9]{2}-I[1-9][0-9]*$"},
+                "role": {"enum": ["first_frame", "reference"]},
+                "file": {"type": ["string", "null"]},
+                "status": {"enum": ["empty", "filled", "approved"]},
+                "origin": {"type": ["string", "null"]}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

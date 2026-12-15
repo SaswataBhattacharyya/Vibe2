@@ -35,7 +35,7 @@ def take_folders(root, clip):
     return found
 
 
-def file_take(root, clip, video, seed=None, job_id=None):
+def file_take(root, clip, video, seed=None, job_id=None, origin=None):
     require(re.fullmatch(CLIP, clip), 'invalid clip ID')
     entry = next((row for row in clips.plan(root)['clips'] if row['clip'] == clip), None)
     require(entry is not None, f'{clip} is not in the clip plan')
@@ -51,16 +51,21 @@ def file_take(root, clip, video, seed=None, job_id=None):
     (folder / 'h3.prompt.txt').write_bytes(prompt.read_bytes() if prompt.is_file() else b'')
     (folder / 'seed.txt').write_text(f'{seed if seed is not None else "unknown"}\n', encoding='utf-8')
     decoded = clips.frame_count(folder / 'take.mp4')
+    is_imported = entry['route'] == 'imported'
+    ed_frames = max(1, decoded) if is_imported else entry['editorial_frames']
+    req_frames = max(1, decoded) if is_imported else entry['request_frames']
     request = {'clip': clip, 'take': take, 'route': entry['route'], 'job_id': job_id,
-               'request_frames': entry['request_frames'], 'editorial_frames': entry['editorial_frames'],
+               'request_frames': req_frames, 'editorial_frames': ed_frames,
                'decoded_frames': decoded, 'source_name': source.name}
+    if origin is not None:
+        request['origin'] = origin
     atomic(folder / 'request.json', json_bytes(request))
     report = {'take': f'{clip}/{take}', 'folder': folder.relative_to(root).as_posix(),
-              'decoded_frames': decoded, 'request_frames': entry['request_frames']}
-    if decoded < entry['editorial_frames']:
+              'decoded_frames': decoded, 'request_frames': req_frames}
+    if not is_imported and decoded < entry['editorial_frames']:
         report['problem'] = (f'take is {decoded} frames, shorter than the {entry["editorial_frames"]} '
                              'the edit keeps; it cannot be used without a retake')
-    elif decoded != entry['request_frames']:
+    elif not is_imported and decoded != entry['request_frames']:
         report['note'] = 'decoded length differs from the request; the edit trims to the editorial length'
     return report
 

@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 import _library as library
+import _slots_import as slots_import
 from migrate_rev6 import initialize
 from settings import all_pins, library_project
 from _config import load_config
@@ -55,9 +56,11 @@ def seed_files(example, steps):
     return files
 
 
-def create(slug, path=None, example=None, steps=(), *, name=None, presets=None):
+def create(slug, path=None, example=None, steps=(), *, name=None, presets=None, start='brief'):
     require(re.fullmatch(SLUG, slug), 'slug must be lowercase words joined by hyphens')
+    require(start in ('brief', 'import'), 'start must be brief or import')
     require(bool(example) == bool(steps), '--from-example and --steps must be used together')
+    require(not (start == 'import' and example), 'start=import cannot be combined with --from-example')
     require(all(step in STEPS for step in steps), 'seed steps must be 01 through 12')
     if path is None:
         path = Path(load_config()['productions_root']) / slug
@@ -86,12 +89,17 @@ def create(slug, path=None, example=None, steps=(), *, name=None, presets=None):
     for kind, id_, version in pins:
         library.pin(root, kind, id_, version)
     initialize(root)
+    if start == 'import':
+        slots_import.init_import_slots(root)
     atomic(safe(root, 'project.json'), json_bytes(project))
     result = subprocess.run([sys.executable, str(REPO / 'scripts' / 'approve.py'),
                              str(root), 'rebuild'], capture_output=True, text=True)
     if result.returncode:
         raise OSError(f'initial rebuild failed: {result.stderr.strip()}')
-    return {'production': str(root), 'seeded_steps': sorted(set(steps))}
+    out = {'production': str(root), 'seeded_steps': sorted(set(steps))}
+    if start == 'import':
+        out['start'] = 'import'
+    return out
 
 
 def main():
@@ -100,6 +108,7 @@ def main():
     cli.add_argument('--path', type=Path)
     cli.add_argument('--from-example')
     cli.add_argument('--name')
+    cli.add_argument('--start', choices=('brief', 'import'), default='brief')
     for kind in library.KINDS:
         cli.add_argument('--' + kind)
     cli.add_argument('--steps', type=lambda value: value.split(','), default=())
@@ -107,7 +116,7 @@ def main():
     try:
         presets = {kind: getattr(args, kind) for kind in library.KINDS if getattr(args, kind)}
         print(json.dumps(create(args.slug, args.path, args.from_example, args.steps,
-                                name=args.name, presets=presets)))
+                                name=args.name, presets=presets, start=args.start)))
         return 0
     except (Refusal, json.JSONDecodeError) as error:
         return report_error(error, 2)

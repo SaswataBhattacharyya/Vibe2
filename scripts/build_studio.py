@@ -14,6 +14,7 @@ import _changes as changes
 import _library as lib
 from _production import POSITIVE, STEPS, atomic, digest, existing, latest, records, safe, working
 from _schema import Refusal, parse_json
+import _slots_import as slots_import
 from build_log import Log
 import feedback as feedbacks
 import learn as learning
@@ -505,6 +506,9 @@ def collect(root, *, library=None):
                 entry['prompt'] = working_or_approved_prompt(prel)
 
     route = routes.read(root)
+    slots_data = slots_import.collect_slots_data(root, route_data=route)
+    if not clips and slots_data['slots']:
+        clips = [s['id'] for s in slots_data['slots']]
     refs = {}
     for clip in clips:
         refs[clip] = {'blender': log.data(f'10_takes/{clip}/refs.json') or None,
@@ -563,6 +567,7 @@ def collect(root, *, library=None):
                   'log': route_log[-20:]},
         'refs': refs,
         'media': {clip: clip_media(root, clip) for clip in clips},
+        'slots': slots_data,
         'approvals': rows[-60:],
         'jobs': jobs[-40:],
         'stale': stale,

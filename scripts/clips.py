@@ -23,6 +23,7 @@ import sys
 
 from _production import approvals, approved_file, atomic, existing, json_bytes, records, safe
 from _schema import Refusal, parse_json, request_length, require, validate
+import _slots_import as slots_import
 import route as routes
 from timing import BOARD, CUT_LIST, TIMING, audio_tool
 
@@ -38,7 +39,51 @@ def approved_json(root, active, step, name):
 
 def plan(root):
     active = approvals(records(root, 'approvals'))
-    board = approved_json(root, active, '03', BOARD)
+    info = slots_import.clip_order(root, active)
+    route = routes.read(root)
+    if info['mode'] == 'import':
+        import takes as takes_mod
+        slots_doc = info['slots']
+        fps = int(slots_doc.get('fps') or 24)
+        approved_takes = slots_import._approved_take_ids(active)
+        result, master = [], 0
+        for cid in info['order']:
+            folders = takes_mod.take_folders(root, cid)
+            chosen_dir = None
+            app_tid = approved_takes.get(cid)
+            if app_tid and app_tid in folders:
+                chosen_dir = folders[app_tid][1]
+            else:
+                cands = [(tid, fp) for tid, (st, fp) in folders.items() if st in ('approved', 'review')]
+                if cands:
+                    chosen_dir = max(cands, key=lambda x: x[0])[1]
+            length = fps * 5
+            if chosen_dir is not None:
+                rfile = chosen_dir / 'request.json'
+                if rfile.is_file():
+                    rdoc = parse_json(rfile.read_text(encoding='utf-8'))
+                    length = max(1, int(rdoc.get('decoded_frames') or rdoc.get('editorial_frames') or length))
+                elif (chosen_dir / 'take.mp4').is_file():
+                    _, frames = slots_import.probe_video(chosen_dir / 'take.mp4')
+                    if frames:
+                        length = max(1, frames)
+            c_route = routes.for_clip(route, cid)
+            req_len = length if c_route == 'imported' else request_length(length)
+            result.append({
+                'clip': cid,
+                'route': c_route,
+                'master_start': master,
+                'shots': [],
+                'cut_offsets': [],
+                'editorial_frames': length,
+                'request_frames': req_len,
+                'pad_tail_frames': max(0, req_len - length),
+                'seconds': round(length / fps, 3),
+            })
+            master += length
+        return {'timing_source': 'slots', 'fps': fps, 'default_route': route['default'], 'clips': result}
+
+    board = info['board']
     require(board is not None, 'no approved shot board')
     timing = approved_json(root, active, '07', TIMING)
     if timing is None and safe(root, TIMING).is_file():
@@ -50,7 +95,6 @@ def plan(root):
     for ident in board['order']:
         starts[ident] = start
         start += frames[ident]
-    route = routes.read(root)
     result = []
     for clip in board['clip_plan']:
         rows, local = [], 0

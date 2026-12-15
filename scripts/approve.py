@@ -22,6 +22,7 @@ from audio_post import FINAL, MIX, SETTINGS
 from cue_sheet import CUE_SHEET
 import route as routes
 from _slots import inspect_slots
+import _slots_import as slots_import
 from build_log import build
 from timing import CUT_LIST, TIMING, check_cut_list, check_timing
 
@@ -71,6 +72,8 @@ def scope(step, item):
                                                    item), f'step {step}: invalid or missing item')
     elif step == '06':
         require(item is None or re.fullmatch(f'(?:{PANEL}|{SHEET})', item), 'step 06: invalid item')
+    elif step == '11':
+        require(item is None or re.fullmatch(slots_import.EDIT_ID, item), 'step 11: invalid item')
     else:
         require(item is None, f'step {step} has no per-item approvals')
 
@@ -105,6 +108,10 @@ def freeze_file(step, item, kind, name, body):
             parent /= item or 'panels'
     if step == '06' and item and re.fullmatch(SHEET, item):
         parent = source = PurePosixPath(*path.parts[:3])
+    if step == '11' and item and re.fullmatch(slots_import.EDIT_ID, item):
+        require(len(path.parts) >= 4 and path.parts[1] == 'edits' and path.parts[2] == item,
+                f'{name} is outside edit {item}')
+        parent = source = PurePosixPath('11_edit', 'edits', item)
     suffix = path.relative_to(source)
     require(suffix.parts, f'{name} must name a file')
     return parent, suffix, body
@@ -262,15 +269,20 @@ def rebuild(root, rows, jobs):
             steps[step].update(value)
         else:
             steps[step].setdefault('items', {})[item] = value
-    expected_clips = set()
-    for (step, _), row in active.items():
-        if step == '03':
-            for output in row['outputs']:
-                if PurePosixPath(output['path']).name == 'shotboard.json':
-                    board = parse_json(existing(root, output['path']).read_text(encoding='utf-8'))
-                    detailed = {shot['id'] for shot in board['shots'] if not shot.get('outline_only')}
-                    expected_clips.update(clip['clip'] for clip in board['clip_plan']
-                                          if detailed.intersection(clip['shots']))
+    order_info = slots_import.clip_order(root, active)
+    expected_clips = set(order_info['order'])
+    if order_info['mode'] == 'import':
+        for num in ('01', '02', '03', '04', '05', '06'):
+            if steps[num]['status'] == 'not_started':
+                steps[num] = {'status': 'skipped', 'revision': None, 'reason': 'imported'}
+        for ed in slots_import.list_edits(root):
+            eid = ed['id']
+            if ('11', eid) in active and slots_import.edit_status(ed, order_info['order'], active) == 'stale':
+                steps['11'].setdefault('items', {})[eid] = {
+                    **steps['11'].get('items', {}).get(eid, {'revision': active[('11', eid)]['revision']}),
+                    'status': 'stale',
+                }
+                stale.append({'path': ed['file'], 'reason': f'edit {eid} is stale after covered slots changed'})
 
     # Route requirements: Blender clips need step 08 and an approved first frame (09); every clip
     # needs an approved take (10). Step 08 is skipped when no clip uses the Blender guide.
@@ -309,7 +321,7 @@ def rebuild(root, rows, jobs):
         elif 'open' in statuses or step in incomplete or (
                 items and not expected <= covered):
             value['status'] = 'open'
-        elif statuses == {'approved'} and value['status'] != 'open':
+        elif statuses == {'approved'} and value['status'] != 'open' and step != '11':
             value['status'] = 'approved'
         if step == '08' and expected_clips and not blender_clips and value['status'] == 'not_started':
             value['status'] = 'skipped'
@@ -507,7 +519,8 @@ def decision(root, args, rows, jobs, expected, *, settings_transaction=False):
     entries = {}
     example = is_example(root) or any(row.get('example') for row in rows + jobs)
     moment = timestamp()
-    if args.command == 'approve' and args.step in ('11', '12'):
+    is_edit_item = (args.step == '11' and args.item is not None)
+    if args.command == 'approve' and args.step in ('11', '12') and not is_edit_item:
         rebuild(root, rows, jobs)  # prerequisites from the log and route as they are now, under the lock
         require_earlier_steps(root, args.step)
     if args.command == 'approve':
@@ -516,7 +529,10 @@ def decision(root, args, rows, jobs, expected, *, settings_transaction=False):
             relative = path.relative_to(root).as_posix()
             body = path.read_bytes()
             if path.suffix == '.json':
-                schema = approval_schema(path.name)
+                if is_edit_item and relative == f'11_edit/edits/{args.item}/edit.json':
+                    schema = 'edit_clip'
+                else:
+                    schema = approval_schema(path.name)
                 require(schema is not None, f'no approval schema for {relative}')
                 require(path.name != 'project.json' or (args.step == '01' and relative == 'project.json'),
                         'project.json is approved with step 01, at the production root')
@@ -539,11 +555,20 @@ def decision(root, args, rows, jobs, expected, *, settings_transaction=False):
             request = entries.get(prefix + '/request.json')
             require(request and prefix + '/take.mp4' in entries, f'{args.item} requires request.json and take.mp4')
             edit.check_request(parse_json(request.decode()), clip, take, routes.read(root))
-        check_deliverables(args.step, entries)
-        if args.step == '11':
-            edit.check_cut_takes(root, parse_json(entries[CUE_SHEET].decode()))
+        if not is_edit_item:
+            check_deliverables(args.step, entries)
+            if args.step == '11':
+                edit.check_cut_takes(root, parse_json(entries[CUE_SHEET].decode()))
         check_traces(root, entries)
-        required = {'07': TIMING, '08': CUT_LIST}.get(args.step) if args.item is None else None
+        if args.item is None:
+            if args.step == '07':
+                required = slots_import.SLOTS_FILE if slots_import.is_import_mode(root) else TIMING
+            elif args.step == '08':
+                required = CUT_LIST
+            else:
+                required = None
+        else:
+            required = None
         if required:
             require(required in entries, f'step {args.step} approval requires {required}')
     elif args.command == 'select':

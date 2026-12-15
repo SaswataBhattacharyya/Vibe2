@@ -7,7 +7,7 @@ from pathlib import Path
 SCHEMAS = Path(__file__).resolve().parents[1] / 'core' / 'schemas'
 FILE_SCHEMAS = {name + '.json': name for name in
                 ('direction', 'shotboard', 'timing', 'cut_list', 'refs', 'refs_direct',
-                 'selected', 'clip_plan', 'cue_sheet', 'audio_post', 'edit', 'project')}
+                 'selected', 'clip_plan', 'cue_sheet', 'audio_post', 'edit', 'project', 'slots')}
 FILE_SCHEMAS['request.json'] = 'take_request'
 
 

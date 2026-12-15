@@ -9,7 +9,7 @@ import sys
 from _production import CLIP, atomic, json_bytes, safe
 from _schema import Refusal, parse_json, require, validate
 
-ROUTES = ('blender', 'direct_h3')
+ROUTES = ('blender', 'direct_h3', 'imported')
 DEFAULT = 'blender'
 FILE = '07_clips/route.json'
 LEGACY = 'route.json'  # before plan revision 6; migrate_rev6.py moves it

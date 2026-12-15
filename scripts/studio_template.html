@@ -787,7 +787,8 @@ function overview() {
   const track = D.steps.map(n => {
     const e = steps[n] || {status: 'not_started'};
     const stItems = staleFor(n);
-    let cls = e.status, label = e.status === 'approved' ? 'approved rev ' + e.revision : e.status.replace('_', ' ');
+    let cls = e.status, label = e.status === 'approved' ? 'approved rev ' + e.revision
+      : (e.status === 'skipped' && e.reason ? 'skipped · ' + e.reason : e.status.replace('_', ' '));
     if (stItems.some(x => x.choice !== 'keep')) { cls = 'stale'; label = 'stale'; }
     else if (editedSet.has(n) && e.status === 'approved') { cls = 'edited'; label = 'edited since rev ' + e.revision; }
     if (n === '08' && allDirect && e.status !== 'approved') { cls = 'skipped'; label = 'skipped · direct H3'; }
@@ -1240,6 +1241,12 @@ function openProjectModal(action) {
     const parentGuess = recentProjects.current ? recentProjects.current.replace(/\/[^/]+$/, '') : '';
     openModal(`<h2>New production</h2>
       <div style="display:flex;flex-direction:column;gap:10px">
+        <label>Start from
+          <select id="pm-start" style="width:100%">
+            <option value="brief">Start from brief (steps 01–12)</option>
+            <option value="import">Start from existing clips (Slots &amp; Timeline)</option>
+          </select>
+        </label>
         <label>Parent folder <input id="pm-parent" style="width:100%" value="${esc(parentGuess)}"></label>
         <label>Slug <input id="pm-slug" style="width:100%" placeholder="my-film"></label>
         <label>Name <input id="pm-name" style="width:100%" placeholder="My Film"></label>
@@ -1755,7 +1762,7 @@ document.addEventListener('click', async e => {
     const act = pms.dataset.pmSubmit;
     let payload = {};
     if (act === 'open') payload = {path: $('#pm-path').value.trim()};
-    if (act === 'new') payload = {parent_dir: $('#pm-parent').value.trim(), slug: $('#pm-slug').value.trim(), name: $('#pm-name').value.trim()};
+    if (act === 'new') payload = {parent_dir: $('#pm-parent').value.trim(), slug: $('#pm-slug').value.trim(), name: $('#pm-name').value.trim(), start: ($('#pm-start') && $('#pm-start').value) || 'brief'};
     if (act === 'duplicate') payload = {to_slug: $('#pm-slug').value.trim(), name: $('#pm-name').value.trim()};
     const res = await apiPost('/api/projects/' + act, payload);
     if (!res.ok) { toast('Failed: ' + (res.body.error || res.status)); return; }
