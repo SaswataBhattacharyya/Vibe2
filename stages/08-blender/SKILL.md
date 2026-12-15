@@ -5,6 +5,8 @@ description: Vibe2 step 8, Blender animation. Write the Blender brief from the a
 
 # Step 8 · Blender animation
 
+> **Route.** Build only the clips whose route is `blender` (`scripts/route.py show`). Direct-H3 clips skip this step.
+
 | | |
 | --- | --- |
 | **Reads** | Approved step 07 `timing.json` (the timing revision), steps 03, 05 and 06 (shot board, panels, selected sheets), the stems in `07_audio/rev/<NNN>/`. The resolved profile (camera movement scale, look's action timing floor). |

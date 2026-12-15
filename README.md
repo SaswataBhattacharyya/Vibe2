@@ -29,6 +29,13 @@ A production is a folder (for example `productions/lion-and-mouse/`) laid out as
 - `state.json` says which step is next and what question is open.
 - `log/approvals.jsonl` is the history of every approval.
 - `movie_log.html` is a read-only page you can open in a browser to see every approved step.
+- `studio.html` is **Vibe2 Studio**: the same production as a colourful, slide-style reader (story beats, screenplay, one slide per shot with its panels, storyboard, cast, clips with their videos). Open it directly to read, or run it live to switch how clips are made:
+
+  ```bash
+  python3 vibe2/scripts/studio.py <production>      # then open http://127.0.0.1:8765/
+  ```
+
+  Live, the Clips page has a switch per clip: **Blender guide** (gray-box animation, then first frame, then H3) or **Direct H3** (H3 straight from the storyboard and sheets, with the pictures the director proposes and you confirm). It listens on this computer only.
 
 Approvals are always given by the owner in chat. The agent records them with `scripts/approve.py`.
 

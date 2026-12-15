@@ -6,7 +6,8 @@ from pathlib import Path
 
 SCHEMAS = Path(__file__).resolve().parents[1] / 'core' / 'schemas'
 FILE_SCHEMAS = {name + '.json': name for name in
-                ('direction', 'shotboard', 'timing', 'cut_list', 'refs', 'selected')}
+                ('direction', 'shotboard', 'timing', 'cut_list', 'refs', 'refs_direct',
+                 'selected')}
 TYPES = {'object': dict, 'array': list, 'string': str, 'integer': int,
          'number': (int, float), 'boolean': bool, 'null': type(None)}
 
@@ -269,7 +270,42 @@ def refs(data):
                 'refs: paired audio needs Video 1 with its soundtrack enabled')
 
 
+def request_length(editorial):
+    """Local H3 compile length: at least 120 frames, rounded up to 17n+5."""
+    minimum = max(120, editorial)
+    return minimum + (5 - minimum) % 17
+
+
+def refs_direct(data):
+    """A direct-H3 clip: no Blender guide, only pictures the owner confirms."""
+    require(data['editorial_frames'] == sum(shot['frames'] for shot in data['shots']),
+            'refs_direct: editorial length does not match shots')
+    start = 0
+    for shot in data['shots']:
+        require(shot['clip_local_start'] == start, 'refs_direct: shots must be contiguous from 0')
+        start += shot['frames']
+    require(data['request_frames'] == request_length(data['editorial_frames']) <= 345,
+            'refs_direct: request length must be 17n+5, at least 120 and at most 345')
+    labels = [entry['label'] for entry in data['references']]
+    require(labels == [f'<Picture {n}>' for n in range(1, len(labels) + 1)],
+            'refs_direct: labels must be <Picture 1> onwards, in order')
+    first = [entry for entry in data['references'] if entry['kind'] == 'first_frame']
+    require(len(first) <= 1, 'refs_direct: at most one first frame')
+    require(not first or data['references'][0]['kind'] == 'first_frame',
+            'refs_direct: the first frame must be <Picture 1>')
+    for entry in data['references']:
+        if entry['kind'] == 'first_frame':
+            require(entry['file'].startswith(('05_storyboard/', f"09_clips/{data['clip']}/")),
+                    'refs_direct: a first frame comes from a storyboard panel or this clip folder')
+        else:
+            require(entry['file'].startswith('04_bible/') and not entry['source'].startswith('P'),
+                    'refs_direct: character, location and prop pictures come from selected sheets')
+    sources = [entry['source'] for entry in data['references']]
+    require(len(sources) == len(set(sources)), 'refs_direct: the same source is attached twice')
+
+
 SEMANTIC = {'direction': direction, 'shotboard': shotboard, 'timing': timing, 'refs': refs,
+            'refs_direct': refs_direct,
             'profile_type': profile_ranges, 'profile_style': profile_ranges}
 
 

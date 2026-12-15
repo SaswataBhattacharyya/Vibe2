@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__ · Vibe2 Studio</title>
+<style>
+:root{
+  --bg:#0d1020;--bg2:#12162b;--card:#181d36;--card2:#1f2544;--line:#2c3459;--ink:#eef0fb;
+  --muted:#a3a9c9;--faint:#6d7499;--blue:#6aa8ff;--teal:#3fd6c6;--amber:#ffbe55;--rose:#ff7a9a;
+  --green:#5fd68a;--violet:#a98bff;--ochre:#e3a447;--cyan:#41d3ea;--radius:18px;
+  --shadow:0 18px 40px -18px rgba(0,0,0,.65);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(1200px 700px at 85% -10%,#2a2160 0%,transparent 60%),
+  radial-gradient(900px 600px at -10% 110%,#0f3b4a 0%,transparent 55%),var(--bg);
+  color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}
+a{color:var(--blue)}
+button{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:270px 1fr;min-height:100vh}
+aside{position:sticky;top:0;height:100vh;overflow:auto;padding:22px 18px;border-right:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(18,22,43,.92),rgba(13,16,32,.92));backdrop-filter:blur(6px)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.logo{width:36px;height:36px;border-radius:11px;background:conic-gradient(from 200deg,var(--rose),var(--amber),var(--teal),var(--violet),var(--rose));
+  box-shadow:0 0 24px -4px rgba(169,139,255,.7)}
+.brand b{font-size:17px;letter-spacing:.2px}.brand small{display:block;color:var(--muted);font-size:12px}
+.prod{font-size:20px;font-weight:700;margin:4px 0 8px;line-height:1.2}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;
+  background:var(--card2);border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+.chip.soft{background:transparent;color:var(--muted)}
+nav.tabs{margin:20px 0;display:flex;flex-direction:column;gap:4px}
+nav.tabs button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;
+  border:1px solid transparent;background:transparent;cursor:pointer;color:var(--muted);font-weight:600}
+nav.tabs button .k{margin-left:auto;font-size:11px;color:var(--faint);border:1px solid var(--line);border-radius:6px;padding:0 6px}
+nav.tabs button:hover{background:var(--card)}
+nav.tabs button.on{background:linear-gradient(90deg,rgba(106,168,255,.18),rgba(169,139,255,.08));color:var(--ink);border-color:rgba(106,168,255,.35)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.side-h{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--faint);margin:18px 0 8px}
+main{padding:28px 36px 60px;min-width:0}
+h1{font-size:34px;margin:0 0 6px;letter-spacing:-.5px}
+h2{font-size:24px;margin:0 0 14px;letter-spacing:-.3px}
+h3{font-size:16px;margin:18px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.lead{color:var(--muted);max-width:70ch;margin:0 0 22px}
+.grid{display:grid;gap:16px}
+.card{background:linear-gradient(180deg,var(--card),#151a31);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.stat b{display:block;font-size:30px;line-height:1.1}.stat span{color:var(--muted);font-size:13px}
+.track{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;margin:10px 0 4px}
+.step{border-radius:12px;padding:10px 8px;text-align:center;background:var(--card2);border:1px solid var(--line);font-size:12px;min-height:76px}
+.step b{display:block;font-size:18px}.step i{display:block;font-style:normal;color:var(--muted);font-size:11px;line-height:1.25}
+.step.approved{background:linear-gradient(180deg,rgba(95,214,138,.25),rgba(95,214,138,.06));border-color:rgba(95,214,138,.5)}
+.step.open{background:linear-gradient(180deg,rgba(255,190,85,.25),rgba(255,190,85,.06));border-color:rgba(255,190,85,.55)}
+.step.stale{background:linear-gradient(180deg,rgba(255,122,154,.25),rgba(255,122,154,.06));border-color:rgba(255,122,154,.55)}
+.step.skipped{opacity:.45;border-style:dashed}
+.step.next{outline:2px solid var(--amber);outline-offset:2px}
+.callout{border-left:4px solid var(--c,var(--blue));background:rgba(255,255,255,.03);border-radius:10px;padding:10px 14px;margin:8px 0}
+.callout small{display:block;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--c,var(--blue));margin-bottom:2px}
+/* Story */
+.beats{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.beat{position:relative;padding:16px 16px 14px 18px;border-radius:16px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.beat:before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:var(--c)}
+.beat .id{font-weight:800;color:var(--c);font-size:13px}.beat.out{opacity:.38}
+.beat .shots{margin-top:8px;display:flex;gap:5px;flex-wrap:wrap}
+.btag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:800;color:#0d1020;background:var(--c);margin-right:4px;vertical-align:1px}
+.code{display:inline-block;padding:0 7px;border-radius:6px;font:600 12px ui-monospace,monospace;background:#2a3157;color:#cfd6ff}
+.code.q{background:rgba(255,190,85,.18);color:var(--amber)}.code.l{background:rgba(63,214,198,.16);color:var(--teal)}
+/* Screenplay */
+.script{max-width:860px;margin:0 auto;background:#f6f1e6;color:#1d1b16;border-radius:14px;padding:46px 60px;box-shadow:var(--shadow);
+  font:17px/1.7 Georgia,"Iowan Old Style","Palatino Linotype",serif}
+.script h1{font-size:30px;text-align:center;color:#1d1b16;margin-bottom:4px}
+.script h2{font:700 15px/1.4 ui-monospace,"Courier New",monospace;text-transform:uppercase;background:#1d1b16;color:#f6f1e6;padding:8px 12px;border-radius:6px;margin:30px 0 12px}
+.script h3{color:#7a6a4f}
+.script p{margin:0 0 14px}.script em{color:#5b5446}
+.script blockquote{margin:14px 0 18px 12%;padding:10px 16px;border-left:4px solid var(--teal);background:#e9f3ef;border-radius:0 10px 10px 0;font-family:ui-monospace,"Courier New",monospace;font-size:15px}
+.script blockquote strong{letter-spacing:.5px}
+.script .code{background:#e2dccb;color:#5c4d2e}.script .code.q{background:#fbe3b8;color:#7a4b00}.script .code.l{background:#cdeee7;color:#0b5c52}
+.script hr{border:0;border-top:1px dashed #b9ad92;margin:28px 0}
+/* Slides */
+.deckbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.deckbar .sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--card2);padding:7px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--blue)}.btn:disabled{opacity:.4;cursor:default}
+.thumbs{display:flex;gap:6px;overflow:auto;padding-bottom:6px;margin-bottom:12px}
+.thumbs button{flex:none;border:2px solid transparent;border-radius:10px;padding:4px 8px;background:var(--card);cursor:pointer;font-weight:700;font-size:12px}
+.thumbs button.on{border-color:var(--c,var(--blue));background:var(--card2)}
+.slide{border-radius:22px;overflow:hidden;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow)}
+.slide-head{display:flex;align-items:center;gap:12px;padding:16px 22px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 38%,transparent),transparent 70%)}
+.slide-head .sid{font-size:30px;font-weight:900;letter-spacing:-1px}
+.slide-head .title{font-size:21px;font-weight:700}
+.slide-head .meta{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.slide-body{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;padding:20px 22px 22px}
+.panel-main{position:relative;border-radius:14px;overflow:hidden;background:#0a0c18;aspect-ratio:16/9;border:1px solid var(--line)}
+.panel-main img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.panel-main .cap{position:absolute;left:10px;bottom:10px;background:rgba(10,12,24,.75);padding:3px 10px;border-radius:8px;font-size:12px;font-weight:700}
+.empty{display:flex;align-items:center;justify-content:center;height:100%;color:var(--faint);font-size:13px;border:2px dashed var(--line);border-radius:14px}
+.panel-row{display:flex;gap:8px;margin-top:8px}
+.panel-row img{width:110px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;border:2px solid transparent;cursor:pointer;opacity:.75}
+.panel-row img.on{border-color:var(--c);opacity:1}
+.cam{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.cam div{background:var(--card2);border-radius:10px;padding:8px 10px;border:1px solid var(--line)}
+.cam small{display:block;color:var(--faint);font-size:10.5px;text-transform:uppercase;letter-spacing:1px}
+.cam b{font-size:14px}
+.timebar{position:relative;height:34px;border-radius:10px;background:var(--card2);border:1px solid var(--line);margin:8px 0 6px}
+.timebar .mk{position:absolute;top:5px;width:22px;height:22px;margin-left:-11px;border-radius:50%;border:2px solid var(--bg);font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;color:#0d1020;cursor:default}
+.timebar .ql{position:absolute;top:0;bottom:0;width:3px;background:var(--amber);border-radius:2px}
+.timebar .fr{position:absolute;bottom:-18px;font-size:10px;color:var(--faint)}
+.blk{display:grid;grid-template-columns:56px 74px 1fr;gap:6px 10px;margin-top:22px;font-size:14px}
+.blk .f{font:700 12px ui-monospace,monospace;color:var(--muted);padding-top:2px}
+.actor{font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+.line{background:rgba(63,214,198,.08);border:1px solid rgba(63,214,198,.3);border-radius:12px;padding:10px 14px;margin:8px 0}
+.line b{color:var(--teal)}
+/* Board */
+.board{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.pcard{border-radius:16px;overflow:hidden;background:var(--card);border:1px solid var(--line);cursor:pointer;transition:transform .15s}
+.pcard:hover{transform:translateY(-3px);border-color:var(--c)}
+.pcard .img{aspect-ratio:16/9;background:#0a0c18}
+.pcard img{width:100%;height:100%;object-fit:cover;display:block}
+.pcard .txt{padding:10px 12px;font-size:13px;border-top:4px solid var(--c)}
+.pcard .txt b{font-size:14px}
+/* Sheets */
+.sheets{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))}
+.sheet img{width:100%;border-radius:12px;display:block;cursor:zoom-in;margin:8px 0}
+details summary{cursor:pointer;color:var(--blue);font-weight:600;font-size:13px}
+details pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;color:var(--muted);background:var(--bg2);padding:12px;border-radius:10px;max-height:340px;overflow:auto}
+/* Clips */
+.clip{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px}
+.switch{display:inline-flex;border-radius:12px;background:var(--bg2);border:1px solid var(--line);padding:3px}
+.switch button{border:0;background:transparent;padding:7px 14px;border-radius:9px;cursor:pointer;font-weight:700;color:var(--muted)}
+.switch button.on.blender{background:linear-gradient(90deg,#3a5bd9,#6aa8ff);color:#fff}
+.switch button.on.direct_h3{background:linear-gradient(90deg,#d24d84,#ff9a5a);color:#fff}
+.switch button:disabled{cursor:not-allowed}
+.switch button{white-space:nowrap}aside .switch button{padding:6px 9px;font-size:13px}
+.switch.big button{padding:10px 20px;font-size:15px}
+.note{font-size:12.5px;color:var(--faint)}
+.vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.vid{background:var(--bg2);border-radius:12px;padding:8px;border:1px solid var(--line)}
+.vid video,.vid img{width:100%;border-radius:8px;display:block;background:#000}
+.vid .st{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px}
+.ref{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:start;padding:8px;border-radius:12px;background:var(--bg2);margin:6px 0}
+.ref img{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:1px}
+.toast{position:fixed;right:22px;bottom:22px;background:var(--card2);border:1px solid var(--line);padding:12px 16px;border-radius:12px;box-shadow:var(--shadow);display:none;max-width:380px}
+.lightbox{position:fixed;inset:0;background:rgba(5,6,14,.92);display:none;align-items:center;justify-content:center;z-index:9;cursor:zoom-out;padding:3vh 3vw}
+.lightbox img{max-width:100%;max-height:100%;border-radius:12px}
+.present aside{display:none}.present .app{grid-template-columns:1fr}.present main{padding:16px 26px}
+.present .slide-body{min-height:calc(100vh - 220px)}
+@media (max-width:1100px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.slide-body,.clip{grid-template-columns:1fr}.track{grid-template-columns:repeat(6,1fr)}.cam{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><div class="logo"></div><div><b>Vibe2 Studio</b><small>production reader</small></div></div>
+    <div class="prod" id="prod"></div>
+    <div class="chips" id="profile"></div>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="side-h">How clips are made</div>
+    <div id="side-route"></div>
+    <div class="side-h">Keys</div>
+    <div class="note">1–7 switch tabs · ← → move between slides · P presentation mode · Esc closes</div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div class="lightbox" id="lightbox"><img alt=""></div>
+<div class="toast" id="toast"></div>
+<script type="application/json" id="vibe2-data">__DATA__</script>
+<script>
+(() => {
+'use strict';
+const D = JSON.parse(document.getElementById('vibe2-data').textContent);
+const board = D.shotboard || {};
+const shots = Object.fromEntries((board.shots || []).map(s => [s.id, s]));
+const order = board.order || [];
+const clipPlan = board.clip_plan || [];
+const shotClip = {}; clipPlan.forEach(c => c.shots.forEach(s => shotClip[s] = c.clip));
+const fps = board.fps || 24;
+const scope = (D.direction && D.direction.scope_beats) || null;
+const LIVE = location.protocol.startsWith('http');
+let canWrite = false;
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const url = p => p ? encodeURI(p) : '';
+const secs = f => (f / fps).toFixed(1) + ' s';
+const $ = (sel, el = document) => el.querySelector(sel);
+
+// One colour per beat, spaced round the wheel so neighbours never look alike.
+const beatIds = (D.beats.length ? D.beats.map(b => b.id) : [...new Set((board.shots||[]).flatMap(s => s.beats || []))]);
+const beatColor = {}; beatIds.forEach((id, i) => beatColor[id] = `hsl(${(i * 137.5 + 200) % 360} 78% 64%)`);
+const sceneIds = (board.scenes || []).map(s => s.id);
+const actorColor = name => {
+  const known = {lion: 'var(--ochre)', mouse: 'var(--cyan)'};
+  const key = String(name).toLowerCase();
+  for (const k in known) if (key.includes(k)) return known[k];
+  let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return `hsl(${h} 70% 62%)`;
+};
+const shotColor = s => beatColor[(shots[s] && shots[s].beats || [])[0]] || 'var(--blue)';
+const btag = id => `<span class="btag" style="--c:${beatColor[id] || 'var(--blue)'}">${esc(id)}</span>`;
+
+// Dialogue text from the screenplay: a speaker line with `Lnnn`, then the quoted line.
+const lines = {};
+(D.screenplay || '').replace(/>\s*\*\*(.+?)\*\*.*?`(L\d{3})`\s*(\*\(.+?\)\*)?\s*\n>\s*(.+)/g, (m, who, id, how, text) => {
+  lines[id] = {who: who.trim(), how: (how || '').replace(/[*()]/g, ''), text: text.trim()}; return m;
+});
+
+function inline(text) {
+  return esc(text)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/`(Q\d{3})`/g, '<span class="code q">$1</span>')
+    .replace(/`(L\d{3})`/g, '<span class="code l">$1</span>')
+    .replace(/`(.+?)`/g, '<span class="code">$1</span>')
+    .replace(/\[(B\d{2})\]/g, (m, id) => btag(id));
+}
+function markdown(md) {
+  const out = []; let para = [], quote = [];
+  const flush = () => {
+    if (para.length) out.push('<p>' + inline(para.join(' ')) + '</p>');
+    if (quote.length) out.push('<blockquote>' + quote.map(inline).join('<br>') + '</blockquote>');
+    para = []; quote = [];
+  };
+  for (const raw of md.split('\n')) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim()) { flush(); continue; }
+    if ((m = line.match(/^(#{1,4})\s+(.*)/))) { flush(); const n = Math.min(m[1].length, 3); out.push(`<h${n}>${inline(m[2])}</h${n}>`); continue; }
+    if (/^---+$/.test(line)) { flush(); out.push('<hr>'); continue; }
+    if (line.startsWith('>')) { if (para.length) { out.push('<p>' + inline(para.join(' ')) + '</p>'); para = []; } quote.push(line.replace(/^>\s?/, '')); continue; }
+    if (quote.length) flush();
+    if ((m = line.match(/^\s*[-*]\s+(.*)/))) { flush(); out.push('<p>• ' + inline(m[1]) + '</p>'); continue; }
+    para.push(line.trim());
+  }
+  flush();
+  return out.join('');
+}
+
+function img(path, alt, cls = '') {
+  return path ? `<img class="${cls}" src="${url(path)}" alt="${esc(alt)}" loading="lazy" data-zoom>` : `<div class="empty">Empty slot · ${esc(alt)}</div>`;
+}
+
+/* ---------- route ---------- */
+const ROUTE_NAME = {blender: 'Blender guide', direct_h3: 'Direct H3'};
+function switchHtml(clip, mode, big) {
+  const dis = canWrite ? '' : 'disabled';
+  return `<div class="switch ${big ? 'big' : ''}" data-clip="${clip || ''}">` +
+    ['blender', 'direct_h3'].map(m => `<button class="${m} ${mode === m ? 'on' : ''}" data-mode="${m}" ${dis}>${ROUTE_NAME[m]}</button>`).join('') + '</div>';
+}
+function routeNote() {
+  return canWrite ? '<div class="note">Changes are saved to route.json and logged with the time.</div>'
+    : `<div class="note">Read-only here. To switch, run <span class="code">python3 vibe2/scripts/studio.py &lt;production&gt;</span> and open the address it prints.</div>`;
+}
+async function setRoute(clip, mode) {
+  const res = await fetch('/api/route', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({clip: clip || null, mode})});
+  const body = await res.json();
+  if (!res.ok) { toast('Not saved: ' + (body.error || res.status)); return; }
+  D.route = body; toast(`${clip || 'All clips'} → ${ROUTE_NAME[mode]}`); render();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.switch button');
+  if (b && !b.disabled) { setRoute(b.parentElement.dataset.clip, b.dataset.mode); return; }
+  const z = e.target.closest('[data-zoom]');
+  if (z) { const lb = $('#lightbox'); $('img', lb).src = z.src; lb.style.display = 'flex'; return; }
+  if (e.target.closest('#lightbox')) $('#lightbox').style.display = 'none';
+});
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3200); }
+
+/* ---------- views ---------- */
+const stepNames = {'01':'Brief','02':'Screenplay','03':'Shot board','04':'Sheets','05':'Storyboard','06':'Fill slots',
+  '07':'Sound','08':'Blender','09':'Clips','10':'First frames','11':'H3 takes','12':'Edit'};
+function allDirect() { return clipPlan.length && clipPlan.every(c => D.route.per_clip[c.clip] === 'direct_h3'); }
+
+function overview() {
+  const st = D.state, steps = st.steps;
+  const dir = D.direction || {};
+  const total = order.reduce((a, s) => a + (shots[s].intended_frames || 0), 0);
+  const panelsFilled = Object.values(D.panels).filter(p => p.image).length;
+  const sheetsSel = Object.values(D.sheets).filter(s => s.file).length;
+  const track = D.steps.map(n => {
+    const e = steps[n] || {status: 'not_started'};
+    let cls = e.status, label = e.status === 'approved' ? 'approved rev ' + e.revision : e.status.replace('_', ' ');
+    if ((n === '07' || n === '08') && allDirect() && e.status !== 'approved') { cls = 'skipped'; label = 'skipped · direct H3'; }
+    return `<div class="step ${cls} ${st.next_step === n ? 'next' : ''}"><b>${n}</b>${esc(stepNames[n])}<i>${esc(label)}</i></div>`;
+  }).join('');
+  const beatsIn = scope ? scope.length : D.beats.length;
+  return `<h1>${esc(st.production)}</h1>
+  <p class="lead">${esc((dir.type||{}).id || '')} · ${esc((dir.style||{}).id || '')} · ${esc((dir.look||{}).id || '')} — ${esc(dir.aspect_ratio || '')} at ${fps} fps.
+  ${scope ? `Directing beats ${esc(scope[0])}–${esc(scope[scope.length-1])} of ${D.beats.length} for now.` : ''}</p>
+  <div class="grid stats">
+    <div class="card stat"><b>${beatsIn}</b><span>story beats in scope</span></div>
+    <div class="card stat"><b>${order.length}</b><span>shots · ${secs(total)}</span></div>
+    <div class="card stat"><b>${clipPlan.length}</b><span>clips for H3</span></div>
+    <div class="card stat"><b>${sheetsSel}/${Object.keys(D.sheets).length}</b><span>sheets selected</span></div>
+    <div class="card stat"><b>${panelsFilled}/${Object.keys(D.panels).length}</b><span>storyboard panels</span></div>
+  </div>
+  <h3>Pipeline</h3><div class="track">${track}</div>
+  <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:18px">
+    <div class="card"><h2 style="font-size:18px">Next</h2>
+      <div class="callout" style="--c:var(--amber)"><small>Step ${esc(st.next_step || '—')}</small>${esc(stepNames[st.next_step] || 'All steps approved')}</div>
+      ${st.open_question ? `<div class="callout" style="--c:var(--rose)"><small>Open question</small>${esc(st.open_question)}</div>` : ''}
+      ${(st.pending_jobs || []).map(j => `<div class="callout" style="--c:var(--violet)"><small>Pending job</small>${esc(j.provider)} · ${esc(j.item)} · ${esc(j.status)}</div>`).join('')}
+    </div>
+    <div class="card"><h2 style="font-size:18px">How clips are made</h2>
+      <p class="note" style="margin-top:0">After the storyboard, each clip goes either through a Blender guide (gray-box animation → first frame → H3) or straight to H3 with the pictures the director proposes and you confirm.</p>
+      ${switchHtml(null, D.route.default, true)}
+      <div style="margin-top:10px" class="chips">${clipPlan.map(c => `<span class="chip">${c.clip} · ${ROUTE_NAME[D.route.per_clip[c.clip]]}</span>`).join('')}</div>
+      ${routeNote()}
+    </div>
+  </div>`;
+}
+
+function story() {
+  const map = board.beat_map || {};
+  return `<h2>Story beats</h2><p class="lead">Every beat the brief promises, in order. Coloured beats are being directed now; each colour follows the beat through the screenplay and the shots.</p>
+  <div class="grid beats">${D.beats.map(b => {
+    const out = scope && !scope.includes(b.id);
+    return `<div class="beat ${out ? 'out' : ''}" style="--c:${beatColor[b.id]}"><div class="id">${b.id}${out ? ' · later' : ''}</div>${inline(b.text)}
+      <div class="shots">${(map[b.id] || []).map(s => `<span class="chip" style="cursor:pointer" data-goto="${s}">${s}</span>`).join('')}</div></div>`;
+  }).join('')}</div>`;
+}
+
+function screenplay() {
+  return D.screenplay ? `<div class="script">${markdown(D.screenplay)}</div>` : '<div class="empty" style="height:200px">No approved screenplay yet</div>';
+}
+
+let slideIndex = 0, panelPick = {};
+function shotSlide(id) {
+  const s = shots[id]; const c = shotColor(id);
+  const panels = s.panels || [];
+  const pick = panelPick[id] || panels[0];
+  const p = D.panels[pick] || {};
+  const fr = s.framing || {}, cam = s.camera || {};
+  const frames = s.intended_frames || 1;
+  const growth = cam.growth_pct ? (cam.growth_pct > 0 ? '+' : '') + cam.growth_pct + '%' : '0%';
+  const marks = (s.blocking || []).map((b, i) => `<div class="mk" title="f${b.frame} · ${esc(b.actor)}: ${esc(b.action)}" style="left:${Math.min(98, Math.max(2, b.frame / frames * 100))}%;background:${actorColor(b.actor)}">${i + 1}</div>`).join('');
+  const legend = board.sound_cues || {};
+  const hard = (s.cues || []).filter(q => legend[q] && legend[q].kind === 'hard' && legend[q].shot === id)
+    .map(q => `<div class="ql" title="${q} · ${esc(legend[q].description)}" style="left:${legend[q].frame / frames * 100}%"></div>`).join('');
+  return `<div class="slide" style="--c:${c}">
+    <div class="slide-head"><div class="sid">${id}</div><div><div class="title">${esc(s.title || '')}</div>
+      <div class="note">${esc(s.scene)} · clip ${esc(shotClip[id] || '—')} · setup ${esc(fr.setup || '—')} · ${s.transition_in ? esc(s.transition_in) + ' in' : ''}</div></div>
+      <div class="meta">${(s.beats || []).map(btag).join('')}<span class="chip">${frames} fr · ${secs(frames)}</span></div></div>
+    <div class="slide-body">
+      <div>
+        <div class="panel-main">${p.image ? img(p.image, pick) + `<div class="cap">${esc(pick)}</div>` : `<div class="empty">Panel ${esc(pick || '—')} not filled</div>`}</div>
+        ${panels.length > 1 ? `<div class="panel-row">${panels.map(q => D.panels[q] && D.panels[q].image ? `<img class="${q === pick ? 'on' : ''}" src="${url(D.panels[q].image)}" alt="${q}" data-panel="${q}" data-shot="${id}">` : '').join('')}</div>` : ''}
+        ${p.prompt ? `<details style="margin-top:8px"><summary>Panel prompt</summary><pre>${esc(p.prompt)}</pre></details>` : ''}
+        <h3>Timing and blocking</h3>
+        <div class="timebar">${hard}${marks}<span class="fr" style="left:0">0</span><span class="fr" style="right:0">${frames - 1}</span></div>
+        <div class="blk">${(s.blocking || []).map((b, i) => `<div class="f">${i + 1} · f${b.frame}</div><div class="actor" style="color:${actorColor(b.actor)}">${esc(b.actor)}</div><div>${esc(b.action)}</div>`).join('')}</div>
+      </div>
+      <div>
+        <div class="callout" style="--c:var(--blue)"><small>Purpose</small>${esc(s.purpose)}</div>
+        <div class="callout" style="--c:var(--amber)"><small>The cut reveals</small>${esc(s.reveal)}</div>
+        <div class="callout" style="--c:var(--rose)"><small>Why it ends</small>${esc(s.why_it_ends)}</div>
+        <div class="cam">
+          <div><small>Size</small><b>${esc(fr.size)}</b></div><div><small>Lens</small><b>${esc(fr.lens_mm)} mm</b></div>
+          <div><small>Move</small><b>${esc(cam.move)}</b></div><div><small>Growth</small><b>${growth}</b></div>
+        </div>
+        <div class="callout" style="--c:var(--violet)"><small>Angle and composition</small>${esc(fr.angle)}. ${esc(fr.composition)}</div>
+        ${s.light ? `<div class="callout" style="--c:var(--ochre)"><small>Light</small>${esc(s.light)}</div>` : ''}
+        ${(s.dialogue || []).map(l => { const x = lines[l] || {}; return `<div class="line"><span class="code l">${l}</span> <b>${esc(x.who || '')}</b> <span class="note">${esc(x.how || '')}</span><br>${esc(x.text || '')}</div>`; }).join('')}
+        ${(s.cues || []).length ? `<div style="margin:8px 0">${s.cues.map(q => `<div class="note" style="margin:3px 0"><span class="code q">${q}</span> ${esc((legend[q] || {}).description || '')}</div>`).join('')}</div>` : ''}
+        ${s.cut_test ? `<div class="callout" style="--c:var(--green)"><small>Cut test</small><b>Gain:</b> ${esc(s.cut_test.gain)}<br><b>Staying would lose:</b> ${esc(s.cut_test.loss)}</div>` : ''}
+        ${s.continuity ? `<div class="note" style="margin-top:8px"><b>Continuity:</b> ${esc(s.continuity)}</div>` : ''}
+        ${s.review_question ? `<div class="callout" style="--c:var(--teal)"><small>Ask yourself</small>${esc(s.review_question)}</div>` : ''}
+      </div>
+    </div></div>`;
+}
+function shotsView() {
+  if (!order.length) return '<div class="empty" style="height:200px">No approved shot board yet</div>';
+  slideIndex = Math.max(0, Math.min(slideIndex, order.length - 1));
+  const id = order[slideIndex];
+  return `<div class="deckbar"><h2 style="margin:0">Shots</h2><span class="sp"></span>
+    <button class="btn" data-nav="-1" ${slideIndex ? '' : 'disabled'}>← Previous</button>
+    <span class="chip">${slideIndex + 1} / ${order.length}</span>
+    <button class="btn" data-nav="1" ${slideIndex < order.length - 1 ? '' : 'disabled'}>Next →</button>
+    <button class="btn" data-present>Present (P)</button></div>
+    <div class="thumbs">${order.map((s, i) => `<button class="${i === slideIndex ? 'on' : ''}" style="--c:${shotColor(s)}" data-goto="${s}"><span class="dot" style="display:inline-block;background:${shotColor(s)};margin-right:5px"></span>${s}</button>`).join('')}</div>
+    ${shotSlide(id)}`;
+}
+
+function storyboard() {
+  const items = [];
+  order.forEach(s => (shots[s].panels || []).forEach(p => items.push([p, s])));
+  return `<h2>Storyboard</h2><p class="lead">The comic-book read of the film, in edit order. Click a panel to open its shot.</p>
+  <div class="grid board">${items.map(([p, s]) => {
+    const d = D.panels[p] || {};
+    const head = (d.prompt.match(/^#\s*(.+)$/m) || [, p])[1];
+    return `<div class="pcard" style="--c:${shotColor(s)}" data-goto="${s}" data-pick="${p}"><div class="img">${d.image ? `<img src="${url(d.image)}" alt="${p}" loading="lazy">` : '<div class="empty">Empty slot</div>'}</div>
+      <div class="txt"><b>${esc(head)}</b><div class="note">${(shots[s].beats || []).map(btag).join('')} clip ${esc(shotClip[s] || '')}</div></div></div>`;
+  }).join('')}</div>`;
+}
+
+function sheets() {
+  const items = Object.entries(D.sheets).sort();
+  return `<h2>Cast and world</h2><p class="lead">The selected sheet for each character and place. These are the pictures H3 and the first frames refer to.</p>
+  <div class="grid sheets">${items.map(([id, s]) => `<div class="card sheet"><div style="display:flex;align-items:center;gap:8px">
+    <b style="font-size:18px">${esc(id)}</b><span class="chip soft">${esc(s.kind)}</span>${s.file ? '<span class="chip" style="color:var(--green)">selected</span>' : '<span class="chip" style="color:var(--amber)">not selected</span>'}</div>
+    ${s.file ? img(s.file, id) : '<div class="empty" style="height:180px;margin:8px 0">No selection yet</div>'}
+    ${s.prompt ? `<details><summary>Sheet prompt</summary><pre>${esc(s.prompt)}</pre></details>` : ''}</div>`).join('')}</div>`;
+}
+
+function refList(refs) {
+  if (!refs) return '';
+  return refs.references.map(r => {
+    const isImg = r.file && /\.(png|jpe?g|webp)$/i.test(r.file);
+    return `<div class="ref">${isImg ? img(r.file, r.label) : `<div class="empty" style="height:68px">${esc((r.file || '').split('/').pop())}</div>`}
+      <div><b>${esc(r.label)}</b> <span class="chip soft">${esc(r.kind || r.retention || '')}</span> <span class="note">${esc(r.source || '')}</span><br>${esc(r.role)}${r.why ? `<div class="note">${esc(r.why)}</div>` : ''}</div></div>`;
+  }).join('');
+}
+function clips() {
+  return `<h2>Clips</h2><p class="lead">Each clip is one H3 generation. Pick how it is made; the director then prepares what that route needs and asks you before anything is generated.</p>
+  <div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><b>All clips</b>${switchHtml(null, D.route.default, true)}${routeNote()}</div>
+  <div class="grid">${clipPlan.map(c => {
+    const mode = D.route.per_clip[c.clip];
+    const frames = c.shots.reduce((a, s) => a + (shots[s].intended_frames || 0), 0);
+    const r = D.refs[c.clip] || {};
+    const refs = mode === 'direct_h3' ? r.direct : r.blender;
+    const media = D.media[c.clip] || [];
+    const stColor = {approved: 'var(--green)', discarded: 'var(--rose)', take: 'var(--amber)', guide: 'var(--blue)', clip: 'var(--violet)', still: 'var(--faint)'};
+    return `<div class="card"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+      <b style="font-size:22px">${c.clip}</b>${c.shots.map(s => `<span class="chip" style="cursor:pointer;border-color:${shotColor(s)}" data-goto="${s}">${s}</span>`).join('')}
+      <span class="chip soft">${frames} fr · ${secs(frames)}</span><span style="margin-left:auto">${switchHtml(c.clip, mode, false)}</span></div>
+      <div class="clip"><div>
+        <div class="note" style="margin-bottom:6px">${esc(c.note || '')}</div>
+        <h3 style="margin-top:6px">${mode === 'direct_h3' ? 'Pictures for H3' : 'Guide references'}</h3>
+        ${refs ? (refs.proposal ? '<div class="callout" style="--c:var(--amber)"><small>Proposal</small>Waiting for your confirmation in chat (step 09).</div>' : '') + refList(refs)
+          : `<div class="note">${mode === 'direct_h3' ? 'The director has not proposed pictures for this clip yet.' : 'Prepared at step 09 from the Blender cut list.'}</div>`}
+      </div><div><h3 style="margin-top:6px">Media</h3>
+        ${media.length ? `<div class="vids">${media.map(m => `<div class="vid"><div class="st" style="color:${stColor[m.state] || 'var(--muted)'}">${esc(m.state)}</div>
+          ${/\.png$/i.test(m.file) ? img(m.file, m.name) : `<video src="${url(m.file)}" controls preload="metadata"></video>`}<div class="note">${esc(m.name)}</div></div>`).join('')}</div>` : '<div class="note">Nothing rendered yet.</div>'}
+      </div></div></div>`;
+  }).join('')}</div>`;
+}
+
+function decisions() {
+  const rows = [...(D.approvals || [])].reverse();
+  const rlog = [...(D.route.log || [])].reverse();
+  return `<h2>Decisions</h2><div class="card"><table><thead><tr><th>When</th><th>Step</th><th>Item</th><th>Kind</th><th>Rev</th><th>Host</th><th>Owner note</th></tr></thead><tbody>
+  ${rows.map(r => `<tr><td>${esc((r.time || '').slice(0, 16).replace('T', ' '))}</td><td>${esc(r.step)}</td><td>${esc(r.item || '')}</td><td>${esc(r.kind)}</td><td>${esc(r.revision || '')}</td><td>${esc(r.host || '')}</td><td>${esc(r.owner_note || r.question || '')}</td></tr>`).join('')}
+  </tbody></table></div>
+  ${rlog.length ? `<h3>Route changes</h3><div class="card"><table><tbody>${rlog.map(r => `<tr><td>${esc(r.time.slice(0, 16).replace('T', ' '))}</td><td>${esc(r.clip || 'all clips')}</td><td>${esc(ROUTE_NAME[r.from])} → ${esc(ROUTE_NAME[r.to])}</td><td>${esc(r.host)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+}
+
+const TABS = [['overview', 'Overview', overview, 'var(--violet)'], ['story', 'Story beats', story, 'var(--rose)'],
+  ['screenplay', 'Screenplay', screenplay, 'var(--amber)'], ['shots', 'Shots', shotsView, 'var(--blue)'],
+  ['board', 'Storyboard', storyboard, 'var(--teal)'], ['sheets', 'Cast and world', sheets, 'var(--ochre)'],
+  ['clips', 'Clips', clips, 'var(--green)'], ['history', 'Decisions', decisions, 'var(--faint)']];
+let tab = (location.hash.slice(1).split('/')[0]) || 'overview';
+if (!TABS.some(t => t[0] === tab)) tab = 'overview';
+{ const s = location.hash.split('/')[1]; if (s && order.includes(s)) slideIndex = order.indexOf(s); }
+
+function render() {
+  $('#prod').textContent = D.state.production;
+  const dir = D.direction || {};
+  $('#profile').innerHTML = ['type', 'style', 'look'].filter(k => dir[k]).map(k => `<span class="chip">${esc(dir[k].id)} <span class="note">${esc(dir[k].version)}</span></span>`).join('')
+    + (D.state.example ? '<span class="chip" style="color:var(--amber)">example data</span>' : '');
+  $('#tabs').innerHTML = TABS.map(([id, name, , col], i) => `<button class="${tab === id ? 'on' : ''}" data-tab="${id}"><span class="dot" style="background:${col}"></span>${name}<span class="k">${i + 1}</span></button>`).join('');
+  $('#side-route').innerHTML = switchHtml(null, D.route.default, false) +
+    `<div class="chips" style="margin-top:8px">${clipPlan.map(c => `<span class="chip" title="${ROUTE_NAME[D.route.per_clip[c.clip]]}"><span class="dot" style="background:${D.route.per_clip[c.clip] === 'direct_h3' ? 'var(--rose)' : 'var(--blue)'}"></span>${c.clip}</span>`).join('')}</div>`;
+  const view = TABS.find(t => t[0] === tab);
+  $('#main').innerHTML = view[2]();
+  const hash = '#' + tab + (tab === 'shots' && order.length ? '/' + order[slideIndex] : '');
+  if (location.hash !== hash) window.history.replaceState(null, '', hash);
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; render(); scrollTo(0, 0); return; }
+  const g = e.target.closest('[data-goto]');
+  if (g && !e.target.closest('.switch')) { slideIndex = order.indexOf(g.dataset.goto); if (g.dataset.pick) panelPick[g.dataset.goto] = g.dataset.pick; tab = 'shots'; render(); scrollTo(0, 0); return; }
+  const n = e.target.closest('[data-nav]'); if (n) { slideIndex += +n.dataset.nav; render(); return; }
+  const p = e.target.closest('[data-panel]'); if (p) { panelPick[p.dataset.shot] = p.dataset.panel; render(); return; }
+  if (e.target.closest('[data-present]')) document.body.classList.toggle('present');
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea')) return;
+  if (e.key === 'Escape') { $('#lightbox').style.display = 'none'; document.body.classList.remove('present'); }
+  else if (/^[1-8]$/.test(e.key)) { tab = TABS[+e.key - 1][0]; render(); }
+  else if (tab === 'shots' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+    slideIndex = Math.max(0, Math.min(order.length - 1, slideIndex + (e.key === 'ArrowRight' ? 1 : -1))); render();
+  } else if (e.key.toLowerCase() === 'p') { tab = 'shots'; document.body.classList.toggle('present'); render(); }
+});
+
+render();
+if (LIVE) fetch('/api/route').then(r => r.ok ? r.json() : null).then(body => {
+  if (body && body.per_clip) { canWrite = true; D.route = body; render(); }
+}).catch(() => {});
+})();
+</script>
+</body>
+</html>

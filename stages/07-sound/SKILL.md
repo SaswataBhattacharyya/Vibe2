@@ -5,6 +5,8 @@ description: Vibe2 step 7, Sound first (audio book). Cast the voices, get dialog
 
 # Step 7 · Sound first (audio book)
 
+> **Route and sound (owner, 2026-12-15).** This step runs only while at least one clip uses the Blender guide (`scripts/route.py show`). The owner has decided that H3 generates dialogue and effects itself; music and sound edits come at the edit (step 12). Until this pack is rewritten for that, use it only to lock shot timing for Blender, and generate no voices.
+
 | | |
 | --- | --- |
 | **Reads** | Approved steps 01–03 (screenplay lines and delivery, shot board frames and cue legend), selected character sheets (for voice casting). The resolved profile's `sound` rules. |

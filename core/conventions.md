@@ -10,6 +10,9 @@ Every agent, in every host, reads and writes a production the same way. This fil
   log/approvals.jsonl        one line per owner decision (see approvals.md)
   log/jobs.jsonl             provider jobs: submitted, running, finished, failed
   movie_log.html             static, rebuilt after each approval
+  studio.html                Vibe2 Studio reader, rebuilt with the log (scripts/studio.py serves it)
+  route.json                 how each clip is made after the storyboard: blender | direct_h3 (scripts/route.py)
+  log/route.jsonl            one line per route change
   00_brief/brief.md
   01_direction/direction.json
   02_screenplay/screenplay.md
@@ -20,6 +23,7 @@ Every agent, in every host, reads and writes a production the same way. This fil
   08_blender/blender_brief.md, master.blend, rough_cut.mp4, cut_list.json
   09_clips/<CLIP_ID>/clip.mp4, clip_audio.wav, first_frame_blender.png,
                      first_frame.prompt.md, first_frame.png, h3.prompt.txt, refs.json
+                     (direct-H3 clips: refs_direct.json, h3.prompt.txt)
   10_takes/<CLIP_ID>/approved/<TAKE_ID>/  discarded/<TAKE_ID>/
   11_edit/
   <step folder>/rev/<NNN>/   frozen copy of each approved revision of that step

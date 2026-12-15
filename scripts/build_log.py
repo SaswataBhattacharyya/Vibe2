@@ -253,6 +253,8 @@ def build(root):
     state = parse_json(existing(root, 'state.json').read_text(encoding='utf-8'))
     content = Log(root, state, records(root, 'approvals'), records(root, 'jobs')).render()
     atomic(safe(root, 'movie_log.html'), content.encode())
+    import build_studio  # imported here: build_studio reuses this module's Log
+    build_studio.build(root)
 
 
 def main():
