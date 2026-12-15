@@ -63,9 +63,13 @@ class StudioRev6Test(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.base = f'http://127.0.0.1:{self.port}'
+        self.prod_token = build_studio.production_identity(self.root)['token']
 
-    def call(self, path, body=None, headers=None):
+    def call(self, path, body=None, headers=None, production=...):
         hdrs = dict(headers or {})
+        tok = self.prod_token if production is ... else production
+        if tok is not None:
+            hdrs.setdefault('X-Vibe2-Production', tok)
         data = None
         if body is not None:
             if isinstance(body, (dict, list)):
@@ -169,8 +173,9 @@ class StudioRev6Test(unittest.TestCase):
         self.assertEqual(st, 200, dup)
         dup_path = Path(dup['current'])
         self.assertTrue((dup_path / 'project.json').is_file())
+        dup_token = dup['production']['token']
         # Duplicate again to same slug fails
-        self.assertEqual(self.call('/api/projects/duplicate', {'to_slug': 'lm-copy'})[0], 400)
+        self.assertEqual(self.call('/api/projects/duplicate', {'to_slug': 'lm-copy'}, production=dup_token)[0], 400)
 
         # Create new production
         parent = self.env_dir / 'prods'
@@ -322,7 +327,10 @@ class StudioRev6Test(unittest.TestCase):
         received = []
 
         def reader():
-            req = urllib.request.Request(self.base + '/api/events')
+            req = urllib.request.Request(
+                self.base + '/api/events',
+                headers={'X-Vibe2-Production': self.prod_token},
+            )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 self.assertEqual(resp.headers.get('Content-Type'), 'text/event-stream')
                 for raw in resp:
@@ -431,6 +439,208 @@ class StudioRev6Test(unittest.TestCase):
         sc01 = state_body['scenes_mix']['SC01']
         self.assertEqual(sc01['lead'], 'suspense')
         self.assertEqual(sc01['actual_beats'], {'suspense': 2, 'comedy': 1})
+
+    def test_item_a_cross_production_write_read_sse_refused(self):
+        # Missing production identity is refused on production-scoped reads/writes/SSE.
+        st, err = self.call('/api/state', production=None)
+        self.assertEqual(st, 400, err)
+        self.assertEqual(err['code'], 'production_required')
+        st, err = self.call('/api/json', {
+            'path': '03_shotboard/shotboard.json',
+            'pointer': '/shots/2/intended_frames',
+            'value': 96,
+            'base_hash': None,
+        }, production=None)
+        self.assertEqual(st, 400, err)
+        self.assertEqual(err['code'], 'production_required')
+        st, err = self.call('/api/events?once=1', production=None)
+        self.assertEqual(st, 400, err)
+        self.assertEqual(err['code'], 'production_required')
+
+        # Tab B reads S03 hash on original production and opens an SSE stream bound to it.
+        st, sb_info = self.call('/api/file?path=03_shotboard/shotboard.json')
+        self.assertEqual(st, 200)
+        orig_hash = sb_info['hash']
+        orig_frames = json.loads(sb_info['content'])['shots'][2]['intended_frames']
+        orig_token = self.prod_token
+
+        sse_events = []
+
+        def sse_reader():
+            req = urllib.request.Request(
+                self.base + '/api/events',
+                headers={'X-Vibe2-Production': orig_token},
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                for raw in resp:
+                    line = raw.decode('utf-8').strip()
+                    if line.startswith('data: '):
+                        sse_events.append(json.loads(line[6:]))
+                        break
+
+        t = threading.Thread(target=sse_reader, daemon=True)
+        t.start()
+        time.sleep(0.12)
+
+        # Tab A duplicates the production -> server switches to lm-dup (same file hashes!).
+        st, dup = self.call('/api/projects/duplicate', {'to_slug': 'lm-dup', 'name': 'LM Dup'})
+        self.assertEqual(st, 200, dup)
+        dup_path = Path(dup['current'])
+        t.join(timeout=3)
+
+        # Tab B's SSE stream must report production_changed (not silently follow lm-dup).
+        self.assertTrue(sse_events, 'Expected SSE production_changed event')
+        self.assertEqual(sse_events[0]['type'], 'production_changed')
+        self.assertEqual(sse_events[0]['expected']['token'], orig_token)
+        self.assertEqual(sse_events[0]['current']['path'], str(dup_path))
+
+        # Tab B tries to save S03 frames, read state/file, leave feedback, or reconnect SSE
+        # using its original production identity -> ALL must be refused with 409 production_mismatch.
+        st, w_err = self.call('/api/json', {
+            'path': '03_shotboard/shotboard.json',
+            'pointer': '/shots/2/intended_frames',
+            'value': 132,
+            'base_hash': orig_hash,
+            'reason': 'Tab B stale-production write',
+        }, production=orig_token)
+        self.assertEqual(st, 409, w_err)
+        self.assertEqual(w_err['code'], 'production_mismatch')
+
+        st, f_err = self.call('/api/file', {
+            'path': '02_screenplay/screenplay.md',
+            'content': 'should not land in dup\n',
+            'base_hash': None,
+        }, production=orig_token)
+        self.assertEqual(st, 409, f_err)
+        self.assertEqual(f_err['code'], 'production_mismatch')
+
+        self.assertEqual(self.call('/api/state', production=orig_token)[0], 409)
+        self.assertEqual(self.call('/api/file?path=03_shotboard/shotboard.json', production=orig_token)[0], 409)
+        self.assertEqual(self.call('/api/events?once=1', production=orig_token)[0], 409)
+
+        # Duplicate production must be completely untouched.
+        dup_board = json.loads((dup_path / '03_shotboard/shotboard.json').read_text(encoding='utf-8'))
+        self.assertEqual(dup_board['shots'][2]['intended_frames'], orig_frames)
+
+        # Switching server back to original allows Tab B's pending edit to save into original only.
+        st, reopened = self.call('/api/projects/open', {'path': str(self.root)})
+        self.assertEqual(st, 200, reopened)
+        st, saved = self.call('/api/json', {
+            'path': '03_shotboard/shotboard.json',
+            'pointer': '/shots/2/intended_frames',
+            'value': 132,
+            'base_hash': orig_hash,
+            'reason': 'Tab B save after switch back',
+        }, production=orig_token)
+        self.assertEqual(st, 200, saved)
+        orig_board = json.loads((self.root / '03_shotboard/shotboard.json').read_text(encoding='utf-8'))
+        self.assertEqual(orig_board['shots'][2]['intended_frames'], 132)
+        dup_board_after = json.loads((dup_path / '03_shotboard/shotboard.json').read_text(encoding='utf-8'))
+        self.assertEqual(dup_board_after['shots'][2]['intended_frames'], orig_frames)
+
+    def test_item_c_trusted_studio_payload_field_has_no_effect(self):
+        # Payload field trusted_studio=True cannot bypass validation or turn Teach on by itself.
+        st, err = self.call('/api/feedback', {
+            'item': {'type': 'shot', 'id': 'S03', 'step': '03'},
+            'verdict': 'needs_change',
+            'what': [],
+            'note': 'missing category',
+            'trusted_studio': True,
+        })
+        self.assertEqual(st, 400, err)
+
+        st, row1 = self.call('/api/feedback', {
+            'item': {'type': 'shot', 'id': 'S03', 'step': '03'},
+            'verdict': 'needs_change',
+            'what': ['timing'],
+            'note': 'payload tries trusted_studio=True',
+            'trusted_studio': True,
+        })
+        self.assertEqual(st, 200, row1)
+        self.assertFalse(row1['teach']['on'])
+        self.assertNotIn('trusted_studio', row1)
+
+        # Payload field trusted_studio=False cannot override server-side trusted_studio=True.
+        st, row2 = self.call('/api/feedback', {
+            'item': {'type': 'shot', 'id': 'S03', 'step': '03'},
+            'verdict': 'needs_change',
+            'what': ['camera'],
+            'note': 'owner turns teach on with decoy trusted_studio=False',
+            'teach': {'on': True, 'target': 'genre:suspense'},
+            'trusted_studio': False,
+        })
+        self.assertEqual(st, 200, row2)
+        self.assertTrue(row2['teach']['on'])
+        self.assertNotIn('trusted_studio', row2)
+
+        st, trow = self.call('/api/feedback/teach', {
+            'signal': row1['id'],
+            'target': 'genre:suspense',
+            'trusted_studio': False,
+        })
+        self.assertEqual(st, 200, trow)
+        self.assertTrue(trow['teach']['on'])
+        self.assertNotIn('trusted_studio', trow)
+
+    def test_item_d_collect_reads_each_editable_file_once(self):
+        # Pick an existing approved panel so it is collected in BOTH panels AND prompts/index.json.
+        baseline = build_studio.collect(self.root, library=self.lib_copy)
+        panel_id = next(iter(baseline['panels']))
+        panel_rel = baseline['panels'][panel_id]['prompt_path']
+        panel_path = self.root / panel_rel
+        panel_path.parent.mkdir(parents=True, exist_ok=True)
+        panel_path.write_text('Wide establishing shot of sunlit clearing.\n', encoding='utf-8')
+        pindex = self.root / 'prompts/index.json'
+        pindex.parent.mkdir(parents=True, exist_ok=True)
+        pindex.write_text(json.dumps({
+            'items': [{'target': 'image', 'item': panel_id, 'prompt': panel_rel}],
+        }), encoding='utf-8')
+
+        counts = {}
+        real_read = build_studio.read_text_and_hash
+
+        def counted_read(path):
+            key = str(Path(path).resolve())
+            counts[key] = counts.get(key, 0) + 1
+            return real_read(path)
+
+        build_studio.read_text_and_hash = counted_read
+        try:
+            data = build_studio.collect(self.root, library=self.lib_copy)
+        finally:
+            build_studio.read_text_and_hash = real_read
+
+        self.assertEqual(counts.get(str(panel_path.resolve()), 0), 1,
+                         f'Expected {panel_rel} to be read once per collect(), got {counts}')
+        p_item = next(p for p in data['prompts']['items'] if p['prompt'] == panel_rel)
+        self.assertEqual(data['panels'][panel_id]['prompt'], p_item['text'])
+        self.assertEqual(data['file_hashes'][panel_rel], p_item['hash'])
+
+    def test_item_p2_project_summary_refuses_symlinked_project_json(self):
+        secret = self.env_dir / 'outside_project.json'
+        secret.write_text(json.dumps({
+            'name': 'LEAKED_NAME', 'slug': 'leaked-slug', 'preset_format': 'library-1',
+        }), encoding='utf-8')
+
+        # Directory with ONLY a symlinked project.json is not a valid production and is never read.
+        fake_only = self.env_dir / 'symlink-only-prod'
+        fake_only.mkdir()
+        (fake_only / 'project.json').symlink_to(secret)
+        self.assertFalse(studio._is_production(fake_only))
+        summary = studio._project_summary(fake_only)
+        self.assertEqual(summary['name'], 'symlink-only-prod')
+        self.assertEqual(summary['slug'], 'symlink-only-prod')
+        self.assertIsNone(summary['preset_format'])
+        self.assertEqual(self.call('/api/projects/open', {'path': str(fake_only)})[0], 400)
+
+        # Directory with real state.json + symlinked project.json still refuses symlinked project.json.
+        mixed = self.env_dir / 'mixed-symlink-prod'
+        mixed.mkdir()
+        (mixed / 'state.json').write_text('{"production": "mixed"}\n', encoding='utf-8')
+        (mixed / 'project.json').symlink_to(secret)
+        summary_mixed = studio._project_summary(mixed)
+        self.assertNotEqual(summary_mixed['name'], 'LEAKED_NAME')
+        self.assertIsNone(summary_mixed['preset_format'])
 
 
 if __name__ == '__main__':
