@@ -148,11 +148,31 @@ class StepFourTest(unittest.TestCase):
                                           L002={'shot': 'S02', 'local_frame': 28, 'continues_into': 'S03'})
         self.assertEqual(code, 3)
         self.assertIn('S01: moved cut (36 to 40 frames): Hold for the reaction', issues)
-        self.assertIn('L001: board line has no chosen stem', issues)
-        self.assertIn('Q001: hard cue has no chosen stem', issues)
+        lines = {row['id']: row for row in result['lines']}
+        cues = {row['id']: row for row in result['cues']}
+        # No stem means H3 makes the sound: an estimated slot, no file.
+        self.assertEqual((lines['L001']['source'], lines['L001'].get('estimated')), ('h3', True))
+        self.assertNotIn('file', lines['L001'])
+        self.assertEqual((cues['Q001']['source'], cues['Q001']['kind']), ('h3', 'sfx'))
         self.assertIn('07_audio/sfx/Q999.wav: stem ID is absent from the shot board', issues)
         self.assertEqual(result['shots'][0]['reason'], 'Hold for the reaction')
         self.assertEqual(result['shots'][1]['master_start'], 40)
+
+    def test_timing_without_any_stems_can_be_approved(self):
+        # H3 speaks the lines and makes the effects; step 07 only locks the frames.
+        self.prepare()
+        for path in (self.root / '07_audio').rglob('*.wav'):
+            path.unlink()
+        code, issues, result = self.draft(L001={'local_frame': 0, 'continues_into': 'S02'},
+                                          L002={'shot': 'S02', 'local_frame': 0, 'continues_into': 'S03'})
+        self.assertTrue(all(row['source'] == 'h3' for row in result['lines']), result['lines'])
+        self.assertFalse(any('file' in row for row in result['lines'] + result['cues']))
+        self.assertEqual((code, issues), (0, []))
+        self.approve('07', timing.TIMING)
+        self.assertTrue((self.root / '07_audio/rev/001/timing.json').is_file())
+        code, issues, _ = self.draft()
+        self.assertEqual(code, 3)
+        self.assertIn('L001: line overruns S01 by 21 frames', issues)
 
     def test_check_refuses_wrong_shot_order_and_profile_maximum(self):
         self.prepare()

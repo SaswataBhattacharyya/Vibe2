@@ -1,5 +1,7 @@
 # Spec · build step 4 · timing revisions (`scripts/timing.py`)
 
+> **Amended 2026-12-15.** The owner decided H3 makes dialogue and effects, so stems are optional. A line or cue with no stem is drafted with `source: "h3"` (lines get an estimated slot, `estimated: true`) or `source: "edit"` (music) and no `file`; `check` and approval accept them, and `mix` skips them. Stage 07 is now the timing lock and sound plan.
+
 Build step 4 adds stages 07 (sound) and 08 (Blender). Sol's part is one tool that turns chosen audio into a timing revision, checks it, mixes the radio play, and checks Blender's cut list against it. The directing text it serves is `stages/07-sound/SKILL.md` and `stages/08-blender/SKILL.md`.
 
 Use `ffprobe` and `ffmpeg` from `config/local.json` (`tools.ffmpeg`). No other dependency.

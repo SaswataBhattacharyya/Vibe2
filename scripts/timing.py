@@ -173,8 +173,11 @@ def draft_line(line_id, metadata, relative, duration, home, board_shots, shots, 
                 if re.search(rf'\b{line_id}\b', row['action']))
     start = local_master(shots, shot_id, placement.get('local_frame', min(blocking, default=0)))
     end = start + duration - 1
-    row = {'id': line_id, **metadata, 'shot': shot_id, 'file': relative,
-           'master_start': start, 'master_end': end}
+    row = {'id': line_id, **metadata, 'shot': shot_id, 'master_start': start, 'master_end': end}
+    if relative is None:
+        row.update(source='h3', estimated=True)
+    else:
+        row.update(file=relative, source='stem')
     continuation = placement.get('continues_into')
     if continuation is not None:
         require(isinstance(continuation, str) and re.fullmatch(r'S[0-9]{2}', continuation),
@@ -190,8 +193,11 @@ def draft_line(line_id, metadata, relative, duration, home, board_shots, shots, 
 
 
 def draft_cue(cue_id, cue, kind, relative, duration, shots, placement, issues):
-    row = {'id': cue_id, 'kind': kind, 'description': cue.get('description', ''),
-           'file': relative, 'sync': cue['kind']}
+    row = {'id': cue_id, 'kind': kind, 'description': cue.get('description', ''), 'sync': cue['kind']}
+    if relative is None:
+        row['source'] = 'edit' if kind == 'music' else 'h3'
+    else:
+        row.update(file=relative, source='stem')
     if cue['kind'] == 'hard':
         shot = placement.get('shot', cue['shot'])
         frame = placement.get('local_frame', cue['frame'])
@@ -211,6 +217,12 @@ def draft_cue(cue_id, cue, kind, relative, duration, shots, placement, issues):
         row.update(master_start=start, master_end=min(end, start + duration - 1),
                    duck_under_dialogue=duck)
     return row
+
+
+def estimated_line_frames(text, fps):
+    """Room for a line H3 will speak: about 2.6 words a second plus a breath."""
+    words = len(re.findall(r"[\w']+", text))
+    return math.ceil((0.4 + words / 2.6) * fps)
 
 
 def draft(root, active):
@@ -237,14 +249,15 @@ def draft(root, active):
         result['example'] = True
 
     for line_id, home in starts.items():
-        if line_id not in stems or line_id not in dialogue:
-            if line_id not in stems:
-                issues.append(f'{line_id}: board line has no chosen stem')
-            if line_id not in dialogue:
-                issues.append(f'{line_id}: board line is missing from the approved screenplay')
+        if line_id not in dialogue:
+            issues.append(f'{line_id}: board line is missing from the approved screenplay')
             continue
-        _, relative = stems[line_id]
-        duration = measured_frames(probe, existing(root, relative), board['fps'])
+        if line_id in stems:
+            _, relative = stems[line_id]
+            duration = measured_frames(probe, existing(root, relative), board['fps'])
+        else:
+            # No recorded take: H3 speaks the line. Reserve an estimated slot for it.
+            relative, duration = None, estimated_line_frames(dialogue[line_id]['text'], board['fps'])
         try:
             row = draft_line(line_id, dialogue[line_id], relative, duration, home, board_shots,
                              shots, placement.get(line_id, {}), next_shot, issues)
@@ -257,12 +270,16 @@ def draft(root, active):
         if cue is None:
             issues.append(f'{cue_id}: approved shot board has no cue legend entry')
             continue
-        if cue_id not in stems:
-            if cue['kind'] == 'hard':
-                issues.append(f'{cue_id}: hard cue has no chosen stem')
-            continue
-        kind, relative = stems[cue_id]
-        duration = measured_frames(probe, existing(root, relative), board['fps'])
+        if cue_id in stems:
+            kind, relative = stems[cue_id]
+            duration = measured_frames(probe, existing(root, relative), board['fps'])
+        elif cue['kind'] == 'soft' and cue_id not in placement:
+            continue  # ambience comes from H3's prompt, music from the edit; nothing to time
+        else:
+            # No stem: H3 makes effects and ambience; music is laid in at the edit.
+            music = 'music' in cue.get('description', '').lower()
+            kind = 'sfx' if cue['kind'] == 'hard' else 'music' if music else 'ambience'
+            relative, duration = None, (1 if cue['kind'] == 'hard' else 10 ** 6)
         try:
             row = draft_cue(cue_id, cue, kind, relative, duration, shots,
                             placement.get(cue_id, {}), issues)
@@ -314,7 +331,8 @@ def check_timing(root, active, timing, *, example=False):
         if entry['kind'] == 'hard':
             require(cue_id in cues, f'{cue_id}: hard cue is missing from timing')
     for cue_id, cue in cues.items():
-        safe(root, cue['file'])
+        if 'file' in cue:
+            safe(root, cue['file'])
         if not legacy:
             require(cue_id in legend and legend[cue_id]['kind'] == cue['sync'],
                     f'{cue_id}: timing cue does not match the board legend')
@@ -333,7 +351,8 @@ def check_timing(root, active, timing, *, example=False):
                     f'{cue_id}: hard cue must be within one frame of '
                     f'{target["shot"]} frame {target["frame"]}')
     for line in lines.values():
-        safe(root, line['file'])
+        if 'file' in line:
+            safe(root, line['file'])
     return profile
 
 
@@ -390,7 +409,7 @@ def mix(root, active, timing):
 
     command = [audio_tool('path'), '-nostdin', '-v', 'error', '-y', '-filter_complex_threads', '1']
     graph = [f'anullsrc=r={SAMPLE_RATE}:cl=stereo,atrim=end_sample={total_samples}[base]']
-    tracks = [*lines, *timing['cues']]
+    tracks = [track for track in (*lines, *timing['cues']) if 'file' in track]
     for index, track in enumerate(tracks):
         path = existing(root, track['file'])
         command.extend(('-f', 'wav', '-i', str(path)))

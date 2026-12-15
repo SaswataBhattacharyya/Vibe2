@@ -1,6 +1,6 @@
 ---
 name: vibe2-stage-08-blender
-description: Vibe2 step 8, Blender animation. Write the Blender brief from the approved timing, shot board and storyboard, build the gray-box master against the sound in Blender, render the rough cut with sound, and report any cut that had to move.
+description: Vibe2 step 8, Blender animation. Write the Blender brief from the approved timing, shot board and storyboard, build the gray-box master on the approved frames in Blender, render the silent rough cut and each clip with its tail, and report any cut that had to move.
 ---
 
 # Step 8 · Blender animation
@@ -9,12 +9,12 @@ description: Vibe2 step 8, Blender animation. Write the Blender brief from the a
 
 | | |
 | --- | --- |
-| **Reads** | Approved step 07 `timing.json` (the timing revision), steps 03, 05 and 06 (shot board, panels, selected sheets), the stems in `07_audio/rev/<NNN>/`. The resolved profile (camera movement scale, look's action timing floor). |
+| **Reads** | Approved step 07 `timing.json` (the timing revision), steps 03, 05 and 06 (shot board, panels, selected sheets), the sound plan `07_audio/rev/<NNN>/sound_plan.md`. The resolved profile (camera movement scale, look's action timing floor). |
 | **Writes** | `08_blender/blender_brief.md`, `master.blend`, `rough_cut.mp4` (gray), `rough_cut_color.mp4` (color-coded), `cut_list.json` |
 | **Who** | A strong model only: Claude Opus, Neon or Astra (owner's rule). Sol and lighter models may run a finished script, never build or edit the scene. |
 | **Template** | `templates/blender_brief.md`; `cut_list.json` shape in `core/schemas/cut_list.schema.json` |
 | **Tools** | Blender through the MCP server or a `bpy` script, as named in `config/local.json`; `scripts/timing.py check` |
-| **Owner's review question** | Watch the rough cut with sound at normal speed: does every cut, move and contact land where the radio play put it? |
+| **Owner's review question** | Watch the rough cut at normal speed: does every cut, move and contact land on the approved frame? |
 | **Example** | `examples/lion-and-mouse/08_blender/blender_brief.md` (S03 in full) |
 
 The master is built for H3: it is a guide for camera, blocking, timing and contact, not a finished look. Fix timing here, in gray boxes, never later in H3.
@@ -30,9 +30,9 @@ The master is built for H3: it is a guide for camera, blocking, timing and conta
    - **Sound sync**: every line and hard cue with its master frame, and what must be on screen then.
    - **Tails**: for each clip in the shot board's clip plan, the extra frames its padding will need (Step 9 rounds each clip up to the next 17n + 5 frames). Render them as a continuation of the outgoing action, or a hold where the action allows. Never the next shot's frames.
 2. **Show the owner the brief** and get a yes before building. It is cheap to change words, expensive to change keyframes.
-3. **Build** in Blender: one scene, one timeline at 24 fps, one camera per shot bound to markers at the approved master frames; stems on separate VSE channels (dialogue, sfx, ambience, music) from master frame 0. Overlays, gizmos and text hidden. One render setting for everything: the H3 output's resolution and aspect.
-4. **Render** `rough_cut.mp4` (gray) and `rough_cut_color.mp4` (color-coded), both with the mixed sound. A viewport playblast is enough.
-5. **Watch it yourself first**, with sound, at normal speed. For every hard cue and contact, step to the frame and check it. If a beat feels late in gray boxes, fix the keyframes. If it can only be fixed by moving a cut, do it, record the shot's old and new master frames in `cut_list.json` `moved_cuts`, and tell the owner. Never move a cut silently.
+3. **Build** in Blender: one scene, one timeline at 24 fps, one camera per shot bound to markers at the approved master frames. Add a marker at the master frame of every line and hard cue (named by its ID) so contacts and speech can be checked without audio. Overlays, gizmos and text hidden. One render setting for everything: the H3 output's resolution and aspect.
+4. **Render** `rough_cut.mp4` (gray) and `rough_cut_color.mp4` (color-coded), silent (H3 makes the sound). A viewport playblast or Workbench render is enough. For each clip in the step 03 clip plan, also render the clip on its own with its outgoing-action tail to the H3 length (17n + 5 frames) and its first frame as a still: `08_blender/clips/<CLIP_ID>_color.mp4` and `<CLIP_ID>_first_frame_blender.png`.
+5. **Watch it yourself first**, at normal speed, with the line and cue markers visible. For every hard cue and contact, step to the frame and check it. If a beat feels late in gray boxes, fix the keyframes. If it can only be fixed by moving a cut, do it, record the shot's old and new master frames in `cut_list.json` `moved_cuts`, and tell the owner. Never move a cut silently.
 6. **Write `cut_list.json`**: each shot's master range and camera, each clip's tail frames, and `moved_cuts`. `scripts/timing.py check` must pass against the approved timing revision.
 
 ## Common mistakes
@@ -43,8 +43,8 @@ The master is built for H3: it is a guide for camera, blocking, timing and conta
 - Contact "about" the right frame. The paw lands on the cue's frame, exactly.
 - A landmark that drifts between shots, so H3 rebuilds the set each clip.
 - Padding a clip with the next shot's frames.
-- Fixing timing by changing playback speed or by trimming sound.
-- Rendering without sound, or reviewing only stills.
+- Fixing timing by changing playback speed.
+- Reviewing only stills; watch the motion at normal speed.
 
 ## Approval
 

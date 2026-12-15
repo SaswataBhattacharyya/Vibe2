@@ -102,6 +102,18 @@
           "file": {
             "type": "string",
             "pattern": "^(?!/|[A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "source": {
+            "enum": [
+              "stem",
+              "h3",
+              "edit"
+            ]
+          },
+          "estimated": {
+            "enum": [
+              true
+            ]
           }
         },
         "required": [
@@ -111,8 +123,7 @@
           "text",
           "master_start",
           "master_end",
-          "shot",
-          "file"
+          "shot"
         ],
         "additionalProperties": true
       }
@@ -168,14 +179,25 @@
           "shot": {
             "type": "string",
             "pattern": "^S[0-9]{2}$"
+          },
+          "source": {
+            "enum": [
+              "stem",
+              "h3",
+              "edit"
+            ]
+          },
+          "estimated": {
+            "enum": [
+              true
+            ]
           }
         },
         "required": [
           "id",
           "kind",
           "description",
-          "sync",
-          "file"
+          "sync"
         ],
         "additionalProperties": true
       }

@@ -225,6 +225,10 @@ def timing(data):
     require(end == data['total_frames'], 'timing: total_frames does not match shots')
     shot_ids = list(shots)
     next_shot = dict(zip(shot_ids, shot_ids[1:]))
+    for row in data['lines'] + data['cues']:
+        source = row.get('source', 'stem')
+        require(('file' in row) == (source == 'stem'),
+                f"{row['id']}: a stem needs its file; sound made by H3 or at the edit has none")
     for line in data['lines']:
         shot = line['shot']
         start, stop = shots.get(shot, (0, 0))

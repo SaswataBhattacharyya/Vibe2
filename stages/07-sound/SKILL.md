@@ -1,54 +1,59 @@
 ---
 name: vibe2-stage-07-sound
-description: Vibe2 step 7, Sound first (audio book). Cast the voices, get dialogue, picture-synced effects, ambience and music, lay them on the shot board's timeline as a radio play, and approve the timing revision every later step builds against.
+description: Vibe2 step 7, Timing lock and sound plan. Lock every shot's frames, reserve room for each line H3 will speak and each effect it will make, and write the sound plan the H3 prompts and the edit follow. No voices are recorded; H3 makes the dialogue and effects, and music comes at the edit.
 ---
 
-# Step 7 · Sound first (audio book)
-
-> **Route and sound (owner, 2026-12-15).** This step runs only while at least one clip uses the Blender guide (`scripts/route.py show`). The owner has decided that H3 generates dialogue and effects itself; music and sound edits come at the edit (step 12). Until this pack is rewritten for that, use it only to lock shot timing for Blender, and generate no voices.
+# Step 7 · Timing lock and sound plan
 
 | | |
 | --- | --- |
-| **Reads** | Approved steps 01–03 (screenplay lines and delivery, shot board frames and cue legend), selected character sheets (for voice casting). The resolved profile's `sound` rules. |
-| **Writes** | `07_audio/casting.md`, `07_audio/dialogue/L###.wav`, `sfx/Q###.wav`, `ambience/Q###.wav`, `music/Q###.wav`, `07_audio/timing.json`, `07_audio/radio_play.wav` |
-| **Templates** | `templates/casting.md`; `timing.json` shape in `core/schemas/timing.schema.json` |
-| **Tools** | the `audio` entries in `config/local.json`; `scripts/timing.py` (draft, check, mix) |
-| **Owner's review question** | Listen to the radio play with your eyes closed: is every line, pause and sound where you want it, and does the scene play? |
-| **Example** | `examples/lion-and-mouse/07_audio/timing.json` |
+| **Reads** | Approved steps 01–03 (screenplay lines and delivery, shot board frames and cue legend). `route.json`. The resolved profile's `sound` rules. |
+| **Writes** | `07_audio/timing.json`, `07_audio/sound_plan.md`, optional `07_audio/placement.json`. Stems only if the owner supplies a recording. |
+| **Templates** | `templates/sound_plan.md`; `timing.json` shape in `core/schemas/timing.schema.json` |
+| **Tools** | `scripts/timing.py` (draft, check) |
+| **Owner's review question** | Does every line have room to be said at its pace, and is every sound, silence and music change where you want it? |
 
-The radio play is the first time the film is heard. Picture follows it: Blender builds against the approved `timing.json`, not against the shot board.
+## Why this step exists
+
+The owner's decision (2026-12-15): **H3 generates dialogue and sound effects itself**, from the prompt. Text-to-speech is not used, because timing each line, pause and emotion by hand is slower than letting H3 perform it. Music and any sound fixes are done at the edit (step 12).
+
+So this step records no audio. It does two things:
+
+1. **Locks the frames** every later step builds against: Blender (Blender-guide clips) and the clip grouping and H3 lengths (all clips).
+2. **Plans the sound**: what each clip's H3 prompt must ask for, and what the edit adds.
+
+When every clip is on the direct-H3 route, the frame lock still matters: it sets each clip's length and where each line falls.
 
 ## Procedure
 
-1. **Casting** (`templates/casting.md`). For each speaking character: age, size, register, pace, texture, and one sentence on how they sound to the audience. Name the voice tool and voice preset or reference you propose. A big animal does not need a deep cartoon voice; match the look (realistic looks get natural, unforced voices). Show the owner the casting before generating anything.
-2. **List what to generate.** From the screenplay and the shot board's cue legend: every line `L###` with its delivery note, every hard cue (picture-synced effect), every soft cue (ambience, music) with where it starts, changes and stops. Name the tool and the number of takes per item.
-3. **Ask for the owner's Generate approval** for that list, by tool and count. Record each provider job with `approve.py job` before waiting. Never generate past the approved list.
-4. **Choose takes with the owner.** Play alternatives for each line side by side. The owner picks. A line take is judged on delivery first, length second.
-5. **Draft the timing** with `python3 scripts/timing.py draft <production>`. It starts from the shot board's frames, measures every chosen file, places each line at the frame the blocking gives, and reports where a real take does not fit: a line longer than its shot, a cue past the end of its shot, a hard cue off its frame.
-6. **Resolve each misfit as a director**, in this order of preference:
-   - move the line inside its shot (start earlier in a pause);
+1. **Draft the timing** with `python3 scripts/timing.py draft <production>`. With no recordings, every line gets an estimated slot (`source: "h3"`, about 2.6 words a second plus a breath), placed at the blocking row that names it, or at frame 0 of its shot. Hard cues are placed at their legend frame (`source: "h3"`). Soft cues need no timing unless placed: ambience is described in the H3 prompt, and music (`source: "edit"`) is added at the edit.
+2. **Resolve each overrun as a director**, in this order:
+   - start the line earlier, in a pause;
    - let it carry over the cut as an L-cut (`continues_into`, next shot only);
    - lengthen the shot, within the profile's ranges;
-   - ask for a faster take.
-   Never speed up audio to fit, and never shorten a reaction hold the style requires. List every shot whose length changed: that is a **moved cut**, and the owner must see it.
-7. **Mix the radio play** with `python3 scripts/timing.py mix <production>`: every stem at its master frame, music ducked under dialogue by the profile's `music_ducking_db_under_dialogue`, silences where the cue legend says.
-8. **Check before showing**: `python3 scripts/timing.py check <production>` passes; every line and hard cue from the shot board is placed; shot lengths still inside the profile's ranges.
+   - mark the delivery faster in the sound plan ("quick, breathless"), if the character would say it that way.
+   Write the choices in `placement.json` and draft again. Never shorten a reaction hold the style requires. Every shot whose length changed is a **moved cut**; the owner sees it.
+3. **Write the sound plan** (`templates/sound_plan.md`). Per clip, in clip seconds:
+   - **Dialogue for H3**: each line with its speaker tag `(S1)`, text, delivery and start second.
+   - **Effects for H3**: each hard cue with its second, and what makes the sound.
+   - **Ambience for H3**: what is audible and where it thins or stops (silences in the cue legend are part of the plan).
+   - **Edit**: music cues with where they start, swell and stop, and any sound H3 should not be trusted with (for example a single exact impact), to be laid in at the edit.
+4. **Check** with `python3 scripts/timing.py check <production>`.
 
 ## What to show the owner
 
-- `radio_play.wav`, to be played once straight through.
-- A table: shot, board frames → timed frames, and why each change was made.
-- The lines and hard cues with their master frames.
+- A table of shots: board frames, then timed frames, and the reason for each change.
+- The sound plan, clip by clip.
 
 ## Common mistakes
 
-- Generating before the casting and the list are approved.
-- Fitting dialogue by speeding it up or trimming breaths. Move the line or the cut instead.
-- Moving a cut silently. Every shot length that differs from the approved board is shown.
-- Music under every second. Silence is a choice in the style; keep the cue legend's silences.
-- A hard cue placed "near" its frame. The thump lands on the contact frame, exactly.
-- Mixing effects so loud they mask lines.
+- Reserving too little room for a line. An estimate is a floor; a whispered or halting delivery needs more.
+- Moving a cut silently.
+- Asking H3 for music. Music is always added at the edit.
+- Losing the cue legend's silences. A silence is a directing choice; write it into the ambience line of the plan.
 
 ## Approval
 
-On the owner's yes, record step 07 with `timing.json`, `radio_play.wav`, `casting.md` and every chosen stem as outputs. The approved `timing.json` is the timing revision Step 8 builds against. If shot lengths changed, Step 3 is not edited: the timing revision supersedes the board's frames, and `impact.py` shows what else they affect.
+On the owner's yes, record step 07 with `timing.json` and `sound_plan.md` as outputs (plus `placement.json` and any owner-supplied stems). The approved `timing.json` is the timing revision step 8 builds against and step 9 groups by.
+
+If the owner later supplies a real recording for a line, put it in `07_audio/dialogue/L###.wav` and draft again: that line becomes `source: "stem"` with its measured length.
