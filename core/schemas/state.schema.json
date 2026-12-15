@@ -206,7 +206,8 @@
             "not_started",
             "open",
             "approved",
-            "stale"
+            "stale",
+            "skipped"
           ]
         },
         "revision": {

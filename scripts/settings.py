@@ -466,7 +466,7 @@ def finish_transaction(root):
         args = argparse.Namespace(command='reopen', step=item['step'], item=item['item'],
                                   host='other' if who['host'] == 'studio' else who['host'],
                                   model=who['model'], owner_note=who['owner_note'])
-        decision(root, args, approvals, jobs, item['prior'])
+        decision(root, args, approvals, jobs, item['prior'], settings_transaction=True)
     journal.unlink()
     return {'recovered': True, 'change_seq': transaction['writes'][0]['row']['seq']}
 

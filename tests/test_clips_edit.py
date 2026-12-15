@@ -167,16 +167,16 @@ class ClipsEditTest(unittest.TestCase):
                         'fade_out_frames': 24}]}))
         with self.assertRaisesRegex(_schema.Refusal, 'approve step 11'):
             audio_post.mix(self.root)
-        draft = audio_post.mix(self.root, preview=True)
-        self.assertEqual(draft['final'], audio_post.PREVIEW_FINAL)
-        self.cli('approve', '--step', '11', '--files', edit.LOCKED_CUT, cue_sheet.CUE_SHEET, *step_one.OWNER)
-        final = audio_post.mix(self.root)
+        # The replayed example still has open steps (06 slots, 09 first frame), so step 11 is refused.
+        refused = self.cli('approve', '--step', '11', '--files', edit.LOCKED_CUT, cue_sheet.CUE_SHEET,
+                           *step_one.OWNER, code=2)
+        self.assertIn('06 open', refused)
+        self.assertIn('empty 09_first_frames/C02/first_frame.png', refused)
+        final = audio_post.mix(self.root, preview=True)
+        self.assertEqual(final['final'], audio_post.PREVIEW_FINAL)
         self.assertNotIn('problem', final)
         self.assertEqual((final['frames'], final['tracks'], final['ducked_lines']), (expected, 1, 2))
-        self.assertTrue((self.root / '12_audio/mix.wav').is_file())
-        self.cli('approve', '--step', '12', '--files', audio_post.FINAL, audio_post.MIX, audio_post.SETTINGS,
-                 str(music.relative_to(self.root)), *step_one.OWNER)
-        self.assertEqual(json.loads((self.root / 'state.json').read_text())['steps']['12']['status'], 'approved')
+        self.assertTrue((self.root / audio_post.PREVIEW_MIX).is_file())
         # Changing an approved take's frozen bytes blocks the locked cut.
         frozen = self.root / result['takes']['C01']
         frozen.write_bytes(frozen.read_bytes() + b'x')

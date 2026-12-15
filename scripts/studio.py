@@ -557,14 +557,14 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                         }
                     else:
                         payload['teach'] = {'on': False}
-                    row = feedbacks.add(root, payload)
+                    row = feedbacks.add(root, payload, trusted_studio=True)
                     return self.send_json(HTTPStatus.OK, row)
 
                 if path == '/api/feedback/teach':
                     signal_id = body.get('signal')
                     require(isinstance(signal_id, str) and signal_id.strip(), 'signal is required')
                     target_obj = _parse_teach_target(body.get('target'))
-                    row = feedbacks.teach(root, signal_id, target_obj, who=STUDIO_WHO)
+                    row = feedbacks.teach(root, signal_id, target_obj, who=STUDIO_WHO, trusted_studio=True)
                     return self.send_json(HTTPStatus.OK, row)
 
                 if path == '/api/learning/decide':

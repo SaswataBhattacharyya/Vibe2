@@ -103,6 +103,20 @@ class FreshProductionTest(unittest.TestCase):
         self.approve('08', '08_blender/blender_brief.md', '08_blender/cut_list.json')
         self.approve('09', '09_first_frames/C02/first_frame.prompt.md', item='C02')
 
+        # Step 06: a sheet picked for each bible entry, an image for each panel; step 09: the first frame.
+        for kind, sheet in (('character', 'CHR_lion'), ('character', 'CHR_mouse'),
+                            ('location', 'SET_forest_clearing')):
+            image = self.root / f'04_bible/{kind}/{sheet}/candidates/{sheet}_01.png'
+            image.parent.mkdir(parents=True, exist_ok=True)
+            image.write_bytes(f'{sheet} sheet fixture'.encode())
+            self.cli('select', '--sheet', sheet, '--file', str(image.relative_to(self.root)), *step_one.OWNER)
+        for panel in ('P004', 'P005', 'P006'):
+            (self.root / f'05_storyboard/{panel}.png').write_bytes(f'{panel} fixture'.encode())
+            self.approve('06', f'05_storyboard/{panel}.png', item=panel)
+        (self.root / '09_first_frames/C02/first_frame.png').write_bytes(b'first frame fixture')
+        self.approve('09', '09_first_frames/C02/first_frame.png', '09_first_frames/C02/first_frame.prompt.md',
+                     item='C02')
+
         (self.root / '10_takes/C02/h3.src.md').write_text(H3_SOURCE, encoding='utf-8')
         trace.build(self.root, '10_takes/C02/h3.src.md', '10_takes/C02/h3.prompt.txt', 'h3')
         prompt = ('10_takes/C02/refs.json', '10_takes/C02/h3.prompt.txt')
@@ -122,6 +136,7 @@ class FreshProductionTest(unittest.TestCase):
         expected = sum(entry['editorial_frames'] for entry in plan)
         self.assertEqual(cut['frames'], expected)
         cue_sheet.export(self.root)
+        self.assertIn('11 not_started', self.approve('12', edit.LOCKED_CUT, code=2))
         self.approve('11', edit.LOCKED_CUT, cue_sheet.CUE_SHEET)
         (self.root / audio_post.SETTINGS).parent.mkdir(parents=True, exist_ok=True)
         (self.root / audio_post.SETTINGS).write_text(json.dumps(
@@ -130,8 +145,14 @@ class FreshProductionTest(unittest.TestCase):
         self.assertEqual(final['frames'], expected)
         self.approve('12', audio_post.FINAL, audio_post.MIX, audio_post.SETTINGS)
         state = json.loads((self.root / 'state.json').read_text())
-        for step in ('01', '02', '03', '04', '05', '07', '08', '11', '12'):
-            self.assertEqual(state['steps'][step]['status'], 'approved', step)
+        self.assertEqual({step: entry['status'] for step, entry in state['steps'].items()},
+                         {f'{number:02d}': 'approved' for number in range(1, 13)})
+        self.assertIsNone(state['next_step'])
+        self.assertEqual(state['empty_slots'], [])
+
+    def test_interrupted_settings_change_blocks_approvals(self):
+        (self.root / 'settings/transaction.json').write_text('{}')
+        self.assertIn('settings.py recover', self.approve('01', '00_brief/brief.md', code=2))
 
 
 if __name__ == '__main__':

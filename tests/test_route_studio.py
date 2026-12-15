@@ -45,6 +45,16 @@ class RouteTest(unittest.TestCase):
         step_one.ProductionTest.setUp(self)
         self.replay()
 
+    def test_direct_route_skips_blender_and_first_frames(self):
+        step_one.ProductionTest.setUp(self)
+        for step, *paths in step_one.DECISIONS[:6]:
+            self.approve(step, *paths)
+        self.run_cli('set', 'direct_h3', '--owner-note', 'all direct', '--host', 'claude-code', '--model', 'test')
+        self.cli('rebuild')
+        state = json.loads((self.root / 'state.json').read_text())
+        self.assertEqual(state['steps']['08']['status'], 'skipped')
+        self.assertEqual(state['next_step'], '06')
+
     def run_cli(self, *args, code=0):
         result = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'route.py'), str(self.root), *args],
                                 capture_output=True, text=True)

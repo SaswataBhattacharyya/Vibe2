@@ -15,6 +15,8 @@ from _production import (CLIP, PANEL, POSITIVE, SHEET, STEPS, TAKE, approvals, a
                          digest, existing, json_bytes, latest, records, safe, working)
 from _schema import (FILE_SCHEMAS, approval_schema, SCHEMAS, Refusal, legacy_example_board, parse_json, require,
                      shotboard_beats, shotboard_profile, validate)
+from _changes import TRANSACTION
+import route as routes
 from _slots import inspect_slots
 from build_log import build
 from timing import CUT_LIST, TIMING, check_cut_list, check_timing
@@ -194,14 +196,19 @@ def rebuild(root, rows, jobs):
                     expected_clips.update(clip['clip'] for clip in board['clip_plan']
                                           if detailed.intersection(clip['shots']))
 
+    # Route requirements: Blender clips need step 08 and an approved first frame (09); every clip
+    # needs an approved take (10). Step 08 is skipped when no clip uses the Blender guide.
+    route_data = routes.read(root)
+    blender_clips = {clip for clip in expected_clips if routes.for_clip(route_data, clip) == 'blender'}
     for step, value in steps.items():
         items = value.get('items', {})
         statuses = {entry['status'] for entry in items.values()}
         revisions = [entry['revision'] for entry in items.values() if entry['revision']]
         if revisions:
             value['revision'] = max(filter(None, [value['revision'], *revisions]))
-        expected = expected_clips if step == '10' else set()
-        covered = {item.partition('/')[0] for item in items}
+        expected = {'09': blender_clips, '10': expected_clips}.get(step, set())
+        covered = {item.partition('/')[0] for item, entry in items.items()
+                   if step != '10' or ('/' in item and entry['status'] == 'approved')}
         if 'stale' in statuses or value['status'] == 'stale':
             value['status'] = 'stale'
         elif 'open' in statuses or step in incomplete or (
@@ -209,6 +216,8 @@ def rebuild(root, rows, jobs):
             value['status'] = 'open'
         elif statuses == {'approved'} and value['status'] != 'open':
             value['status'] = 'approved'
+        if step == '08' and expected_clips and not blender_clips and value['status'] == 'not_started':
+            value['status'] = 'skipped'
 
     pending = {job['job_id']: job for job in jobs}
     moment = max((row['time'] for row in rows + jobs),
@@ -216,7 +225,8 @@ def rebuild(root, rows, jobs):
                  default=None)
     state = {
         'production': root.name, 'rebuilt_at': moment, 'steps': steps,
-        'next_step': next((step for step, item in steps.items() if item['status'] != 'approved'), None),
+        'next_step': next((step for step, item in steps.items()
+                           if item['status'] not in ('approved', 'skipped')), None),
         'open_question': next(reversed(open_questions(rows).values()), None), 'empty_slots': slots,
         'pending_jobs': sorted((job for job in pending.values()
                                 if job['status'] in ('submitted', 'running')),
@@ -336,18 +346,36 @@ def check_traces(root, entries):
             require(name + '.trace.json' in entries, f'{name} has a trace: approve {name}.trace.json with it')
 
 
+def require_earlier_steps(root, step):
+    """The locked cut and the final film need every earlier step approved, or skipped by the route."""
+    path = safe(root, 'state.json')
+    require(path.is_file(), 'no state.json: run approve.py rebuild')
+    state = parse_json(path.read_text(encoding='utf-8'))
+    gaps = [f"{number} {entry['status']}" for number, entry in state['steps'].items()
+            if number < step and entry['status'] not in ('approved', 'skipped')]
+    slots = [slot['path'] for slot in state.get('empty_slots', []) if slot['step'] < step]
+    require(not gaps and not slots, f'step {step} needs every earlier step finished: ' +
+            ', '.join(gaps + [f'empty {path}' for path in slots]))
+
+
 def clear_settings_stale(root, args):
     if args.command in POSITIVE:
         from settings import clear_stale
         clear_stale(root, args.step, args.item, who={'host': args.host, 'model': args.model})
 
 
-def decision(root, args, rows, jobs, expected):
+def decision(root, args, rows, jobs, expected, *, settings_transaction=False):
+    # An interrupted settings change must finish (settings.py recover) before any other decision, so
+    # its reopen entries are never confused with an owner's own decision.
+    require(settings_transaction or not safe(root, TRANSACTION).exists(),
+            'a settings change was interrupted: run settings.py recover first')
     key = (args.step, args.item)
     current = latest(rows).get(key)
     entries = {}
     example = is_example(root) or any(row.get('example') for row in rows + jobs)
     moment = timestamp()
+    if args.command == 'approve' and args.step in ('11', '12'):
+        require_earlier_steps(root, args.step)
     if args.command == 'approve':
         for name in args.files:
             path = existing(root, name)
