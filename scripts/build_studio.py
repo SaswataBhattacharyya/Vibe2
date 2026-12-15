@@ -19,6 +19,7 @@ import feedback as feedbacks
 import learn as learning
 import route as routes
 import settings as preset_settings
+import trace as tracing
 
 TEMPLATE = Path(__file__).resolve().parent / 'studio_template.html'
 VIDEO = ('.mp4', '.webm', '.mov')
@@ -141,7 +142,7 @@ def _read_json_if(path, default):
     return default
 
 
-def _prompt_history(root, target, item):
+def _prompt_history(root, target, item, *, prompt_name=None):
     if not target or not item:
         return []
     try:
@@ -160,13 +161,20 @@ def _prompt_history(root, target, item):
             text, h = read_text_and_hash(checked)
         except (OSError, UnicodeDecodeError):
             continue
-        tpath = safe(root, rel + '.trace.json')
+        verified, reason = tracing.inspect_trace(
+            root, prompt_name or rel,
+            prompt_file=rel,
+            trace_file=rel + '.trace.json',
+            body=text.encode('utf-8'),
+        )
         out.append({
             'name': checked.name,
             'file': rel,
             'text': text,
             'hash': h,
-            'trace': _read_json_if(tpath, None),
+            'trace': verified,
+            'untraced': verified is None,
+            'reason': reason,
         })
     return out[:20]
 
@@ -184,25 +192,23 @@ def collect_prompts(root, *, cache=None):
         try:
             safe(root, prompt_rel)
             trel = entry.get('trace') or (prompt_rel + '.trace.json')
-            tfile = safe(root, trel)
+            safe(root, trel)
         except Refusal:
             continue
         cached = _cached_read(root, prompt_rel, cache)
         text, h = cached if cached is not None else ('', None)
-        raw_trace = _read_json_if(tfile, None)
-        current_hex = h.removeprefix('sha256:') if h else None
-        trace_sha = (raw_trace.get('sha256') or '').removeprefix('sha256:') if isinstance(raw_trace, dict) else None
-        has_valid_trace = (
-            isinstance(raw_trace, dict)
-            and not raw_trace.get('untraced')
-            and current_hex is not None
-            and trace_sha == current_hex
+        body = text.encode('utf-8') if cached is not None else None
+        verified, reason = tracing.inspect_trace(
+            root, prompt_rel,
+            prompt_file=prompt_rel,
+            trace_file=trel,
+            body=body,
         )
         trace_stale = (
-            isinstance(raw_trace, dict)
-            and not raw_trace.get('untraced')
-            and current_hex is not None
-            and trace_sha != current_hex
+            verified is None
+            and reason is not None
+            and reason not in ('prompt file is missing', 'trace file is missing',
+                               'prompt was registered without sources')
         )
         items.append({
             'target': entry.get('target') or '',
@@ -212,11 +218,14 @@ def collect_prompts(root, *, cache=None):
             'trace_file': trel,
             'text': text,
             'hash': h,
-            # Never show stale citations on edited prompt text (Finding 5).
-            'trace': raw_trace if has_valid_trace else None,
-            'untraced': not has_valid_trace,
+            # Only verified provenance from trace.inspect_trace() is ever exposed (Finding Q).
+            'trace': verified,
+            'untraced': verified is None,
+            'reason': reason,
             'trace_stale': trace_stale,
-            'history': _prompt_history(root, entry.get('target') or '', entry.get('item') or ''),
+            'history': _prompt_history(
+                root, entry.get('target') or '', entry.get('item') or '', prompt_name=prompt_rel,
+            ),
         })
     return {'items': items}
 
@@ -306,7 +315,13 @@ def _scenes_mix(root, project, board, library=None):
             scene_beats = list(dict.fromkeys(
                 b for s in (board or {}).get('shots', []) if s.get('scene') == sc for b in s.get('beats', [])
             ))
-        n_beats = len(scene_beats) if scene_beats else lib.count_beats(root, sc)
+        if scene_beats:
+            n_beats = len(scene_beats)
+        else:
+            try:
+                n_beats = lib.count_beats(root, sc)
+            except (Refusal, OSError, ValueError):
+                n_beats = 0
         lead = None
         tie = False
         targets = {}
@@ -316,7 +331,7 @@ def _scenes_mix(root, project, board, library=None):
             lead = info.get('lead')
             targets = info.get('beat_targets') or {}
             conflicts = info.get('conflicts') or []
-        except Refusal as err:
+        except (Refusal, OSError, ValueError) as err:
             if 'tie' in str(err).lower():
                 tie = True
                 if mix:
@@ -343,6 +358,52 @@ def _scenes_mix(root, project, board, library=None):
             'available_genres': available,
         }
     return scenes
+
+
+def _missing_frozen_stale(root, rows, state):
+    """Report approved frozen files that are missing or altered as stale items with their path."""
+    found = []
+    seen = set()
+    for (step, item), row in latest(rows).items():
+        if row['kind'] not in POSITIVE:
+            continue
+        for out in row.get('outputs', []):
+            rel = out.get('path')
+            if not rel:
+                continue
+            try:
+                path = safe(root, rel)
+                missing = not path.is_file() or path.is_symlink()
+            except Refusal:
+                missing = True
+            if missing:
+                key = (step, rel)
+                if key not in seen:
+                    seen.add(key)
+                    found.append({
+                        'step': step,
+                        'item': item,
+                        'path': rel,
+                        'reason': f'missing frozen file: {rel}',
+                        'source': 'frozen',
+                    })
+    for entry in (state or {}).get('stale', []):
+        rel = entry.get('path')
+        if not rel:
+            continue
+        match = re.match(r'^([0-9]{2})_', rel)
+        step = match[1] if match else None
+        if step and (step, rel) not in seen:
+            seen.add((step, rel))
+            reason = entry.get('reason') or 'frozen file is missing or changed'
+            found.append({
+                'step': step,
+                'item': None,
+                'path': rel,
+                'reason': f'{reason}: {rel}',
+                'source': 'frozen',
+            })
+    return found
 
 
 def _update_dots(root, project, library=None):
@@ -413,7 +474,15 @@ def collect(root, *, library=None):
     sheets = {}
     for name, frozen in log.files.items():
         if name.startswith('04_bible/') and name.endswith('/selected.json'):
-            data = parse_json(log.read(frozen))
+            raw_sel = log.read(frozen)
+            if not raw_sel:
+                continue
+            try:
+                data = parse_json(raw_sel)
+            except (Refusal, ValueError):
+                continue
+            if 'sheet' not in data or 'file' not in data:
+                continue
             prel = str(PurePosixPath(name).parent / 'prompt.md')
             sheets[data['sheet']] = {'file': data['file'], 'kind': PurePosixPath(name).parts[1],
                                      'prompt': working_or_approved_prompt(prel),
@@ -452,6 +521,9 @@ def collect(root, *, library=None):
 
     project = _read_json_if(safe(root, 'project.json'), None)
     stale = _read_json_if(safe(root, 'settings/stale.json'), {'items': []})
+    missing_stale = _missing_frozen_stale(root, rows, state)
+    if missing_stale:
+        stale = {'items': list(stale.get('items', [])) + missing_stale}
     try:
         changes_tail = changes.rows(root)[-60:]
     except (OSError, Refusal, ValueError):

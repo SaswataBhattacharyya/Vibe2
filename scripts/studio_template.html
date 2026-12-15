@@ -480,7 +480,7 @@ function staleBadgeHtml(entries) {
   if (!entries || !entries.length) return '';
   return entries.map(e => {
     const muted = e.choice === 'keep' ? 'muted' : '';
-    const dis = canWrite ? ` <button class="btn" style="padding:1px 6px;font-size:11px;margin-left:4px" data-dismiss-stale="${esc(e.step)}" data-dismiss-item="${esc(e.item || '')}">×</button>` : '';
+    const dis = (canWrite && e.source !== 'frozen') ? ` <button class="btn" style="padding:1px 6px;font-size:11px;margin-left:4px" data-dismiss-stale="${esc(e.step)}" data-dismiss-item="${esc(e.item || '')}">×</button>` : '';
     return `<span class="chip stale ${muted}" title="${esc(e.reason)}">stale · ${esc(e.reason)}${dis}</span>`;
   }).join(' ');
 }
@@ -547,7 +547,7 @@ function renderPromptPane(ckey, pitem) {
   const applied = (!pitem.untraced && pitem.trace && pitem.trace.applied_rules) || [];
   const confHtml = `<div data-conflict-slot="${esc(ckey)}">${conflictBarHtml(ckey, pitem.prompt)}</div>`;
   const badge = pitem.untraced
-    ? `<span class="chip untraced">untraced</span>${pitem.trace_stale || pitem.src ? ' <span class="chip stale muted">Rebuild with trace.py</span>' : ''}`
+    ? `<span class="chip untraced">untraced</span>${pitem.reason ? ` <span class="note" data-trace-reason>${esc(pitem.reason)}</span>` : ''}${pitem.trace_stale || pitem.src ? ' <span class="chip stale muted">Rebuild with trace.py</span>' : ''}`
     : `<span class="chip" style="color:var(--green)">traced · ${esc((pitem.trace || {}).target || '')}</span>`;
   const renderedLines = pitem.text ? `<div class="prompt-lines">${linesArr.map((txt, i) => {
     const srcs = traceMap[i + 1] || [];
@@ -560,7 +560,13 @@ function renderPromptPane(ckey, pitem) {
     <textarea rows="5" style="width:100%" data-prompt-edit="${esc(ckey)}" data-file="${esc(pitem.prompt)}" data-hash="${esc(draftHash)}">${esc(draftText)}</textarea>
     <div style="display:flex;gap:8px;margin-top:6px"><button class="btn primary" data-save-prompt="${esc(ckey)}" data-file="${esc(pitem.prompt)}">Save prompt</button></div></div>` : '';
   const hist = (pitem.history || []).length ? `<details style="margin-top:10px"><summary>History (${pitem.history.length})</summary>
-    ${pitem.history.map(h => `<div style="margin:8px 0"><div class="note">${esc(h.name)}</div><pre>${esc(h.text)}</pre></div>`).join('')}</details>` : '';
+    ${pitem.history.map(h => {
+      const hUntraced = h.untraced || !h.trace;
+      const hBadge = hUntraced
+        ? `<span class="chip untraced">untraced</span>${h.reason ? ` <span class="note" data-history-reason>${esc(h.reason)}</span>` : ''}`
+        : `<span class="chip" style="color:var(--green)">traced · ${esc((h.trace || {}).target || '')}</span>`;
+      return `<div style="margin:8px 0"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="note">${esc(h.name)}</span>${hBadge}</div><pre>${esc(h.text)}</pre></div>`;
+    }).join('')}</details>` : '';
   return `${confHtml}<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
     ${badge}${pitem.prompt ? `<span class="code">${esc(pitem.prompt)}</span>` : ''}
     ${applied.length ? `<span class="note">Applied rules: ${applied.map(esc).join(', ')}</span>` : ''}

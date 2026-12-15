@@ -642,6 +642,67 @@ class StudioRev6Test(unittest.TestCase):
         self.assertNotEqual(summary_mixed['name'], 'LEAKED_NAME')
         self.assertIsNone(summary_mixed['preset_format'])
 
+    def test_finding_q_invalid_trace_shows_untraced_with_reason_in_working_and_history(self):
+        src = self.root / '10_takes/C02/h3.src.md'
+        src.parent.mkdir(parents=True, exist_ok=True)
+        src.write_text(
+            'Low camera on the forest floor. [[src: look.normal@1.0.0#palette.rule; S03.camera]]\n',
+            encoding='utf-8',
+        )
+        tracing.build(self.root, '10_takes/C02/h3.src.md', '10_takes/C02/h3.prompt.txt', 'h3')
+
+        # Tamper with an otherwise intact sidecar (valid JSON + matching sha256 + matching line hash)
+        # in BOTH the working trace and the history trace by citing an invented unpinned preset.
+        bad_ref = 'genre.invented@9.9.9#unknown'
+        working_trace = self.root / '10_takes/C02/h3.prompt.txt.trace.json'
+        hist_traces = list((self.root / 'prompts/history/h3/C02').glob('*.txt.trace.json'))
+        self.assertTrue(hist_traces, 'Expected trace.build() to write a history trace sidecar')
+        for tpath in [working_trace, *hist_traces]:
+            doc = json.loads(tpath.read_text(encoding='utf-8'))
+            doc['lines'][0]['sources'] = [bad_ref]
+            tpath.write_text(json.dumps(doc, indent=2), encoding='utf-8')
+
+        st, prompts = self.call('/api/prompts')
+        self.assertEqual(st, 200, prompts)
+        item = next(p for p in prompts['items'] if p['item'] == 'C02')
+
+        # Working prompt view: untraced, no provenance, reason names the invalid citation.
+        self.assertTrue(item['untraced'])
+        self.assertIsNone(item['trace'])
+        self.assertIsInstance(item['reason'], str)
+        self.assertIn(bad_ref, item['reason'])
+
+        # History view: untraced, no provenance, reason names the invalid citation.
+        self.assertTrue(item['history'])
+        hist_entry = item['history'][0]
+        self.assertTrue(hist_entry['untraced'])
+        self.assertIsNone(hist_entry['trace'])
+        self.assertIsInstance(hist_entry['reason'], str)
+        self.assertIn(bad_ref, hist_entry['reason'])
+
+    def test_missing_frozen_shotboard_builds_studio_and_marks_step_stale(self):
+        frozen_sb = self.root / '03_shotboard/rev/001/shotboard.json'
+        working_sb = self.root / '03_shotboard/shotboard.json'
+        self.assertTrue(frozen_sb.is_file())
+        frozen_sb.unlink()
+        if working_sb.is_file():
+            working_sb.unlink()
+        self.cli('rebuild')
+
+        # Studio must still build without raising "missing file" (even via _scenes_mix -> count_beats).
+        build_studio.build(self.root, library=self.lib_copy)
+        self.assertTrue((self.root / 'studio.html').is_file())
+
+        data = build_studio.collect(self.root, library=self.lib_copy)
+        self.assertEqual(data['state']['steps']['03']['status'], 'stale')
+        self.assertEqual(data['approved_shotboard'], {})
+        stale_items = data['stale']['items']
+        self.assertTrue(
+            any(s.get('step') == '03' and s.get('path') == '03_shotboard/rev/001/shotboard.json'
+                for s in stale_items),
+            f'Expected step 03 stale entry with missing path, got {stale_items}',
+        )
+
 
 if __name__ == '__main__':
     unittest.main()
