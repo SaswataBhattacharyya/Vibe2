@@ -112,6 +112,52 @@ So nothing is "marked stale" by hand. If you reject or replace something by mist
 
 **Break tests added to round 2:** reject then restore a take that an approved edit used, and check the edit turns green again. Overwrite an image three times and restore the first one. Restore a slot order after its slots were refilled. Restore a file that was deleted on disk (must be refused). Reject and restore the same take quickly from two tabs.
 
-## 7. Who builds what
+## 7. Copy for another tool (owner's request, 2026-12-16)
+
+Use: the owner, or anyone, makes an image or clip in a tool outside the agent (a website, another app), then brings the result back. Vibe2 still generates nothing.
+
+**Where.** Every prompt the Studio shows: storyboard panels, character, prop and set sheets, first frames, clip prompts (H3 direct and Blender-guided), and the image and clip prompt requests on Sequence slots.
+
+**The button: Copy for another tool.** It copies one plain-text pack to the clipboard:
+
+```text
+VIBE2 · lm-suspense · C04 · clip prompt (H3 direct)
+Make: video, 1344×768, 24 fps, 121 frames (5.04 s)
+
+PROMPT
+<the prompt text; the box's current text, marked "(unsaved edit)" when not saved yet>
+
+NEGATIVE (only if the prompt has one)
+<...>
+
+ATTACH THESE FILES, IN THIS ORDER (the prompt calls them <Picture N>)
+<Picture 1> first frame  · C04_first_frame.png  · the opening frame
+<Picture 2> character    · CHR_mouse.png        · the mouse's look
+<Picture 3> location     · SET_jungle.png       · the jungle clearing
+
+WARNINGS (only if any): reference missing on disk · prompt not traced · prompt stale
+```
+
+**Under the button: Bring these files.** One thumbnail per file, in the same order and labels, each with **Download** and **Copy path**, plus **Download all (.zip)**. Files in the zip are named `Picture 1 - first_frame - C04_first_frame.png`, so they sort in the right order in any upload box. There is also a small **Copy text only** button.
+
+**Where the list comes from.**
+- Clips: `07_clips/<C>/refs_direct.json` (H3 direct, labels `<Picture N>`) or `10_takes/<C>/refs.json` (Blender-guided).
+- Other prompts: the image files in the prompt's verified trace sources.
+- A prompt with no reference images shows "No files to attach".
+- Output size, aspect, fps and frames come from the production settings and the clip plan.
+
+**Bringing the result back.** The same card has **Made elsewhere? Drop the result here**.
+- Images: the result goes into the matching image slot or first frame.
+- Clips: the result is filed as a new take in `review/`, never approved.
+- The source is recorded as external, with an optional tool name the owner types.
+- The owner approves as usual. Reject and Restore work the same as for any other take.
+
+**Rules.**
+- Copying never changes a file and never approves anything.
+- A missing reference file is named in the pack and the button still works.
+- The clipboard uses `navigator.clipboard` (127.0.0.1 counts as secure). The fallback is select-and-copy, for browsers without it.
+- No network calls and no generation.
+
+## 8. Who builds what
 
 Owner's choice (2026-12-16): **Sol builds everything** (screens and backend). **Neon checks and fixes.** **Astra checks and fixes last**, including round 2 of the break sweep. Claude writes the prompts and merges. The prompts are in `core/specs/round_next_prompts.md`.
