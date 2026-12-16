@@ -56,7 +56,8 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('still missing: ffmpeg', result.stdout)
         config = _config.load_config(path=repo / 'config' / 'local.json')
-        self.assertEqual(config['productions_root'], str(self.temp / 'home' / 'Vibe2' / 'productions'))
+        self.assertEqual(config['productions_root'], str(self.temp / 'Vibe2-productions'))  # next to the vibe2 folder
+        self.assertTrue((self.temp / 'Vibe2-productions').is_dir())
         self.assertEqual(config['gpu_guard']['max_temp_c'], 90)
 
     def test_studio_port_zero_serves_on_the_real_port(self):

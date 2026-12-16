@@ -14,11 +14,24 @@
   form, label { display:grid; gap: 8px; margin: 12px 0 }
   input, select, button { padding: 10px 12px; background:#15131e; color:inherit; border:1px solid #5c5270; border-radius:6px; font:inherit }
   button { cursor:pointer }
+  button:disabled { opacity:.4; cursor:not-allowed }
   button[type=submit] { background:#d5b9ff; color:#22132f; border-color:#d5b9ff; font-weight:650 }
   article { display:flex; flex-wrap:wrap; gap:8px; border-top:1px solid #393349; padding:12px 0 }
   article div { flex:1 0 180px; min-width:0 }
   small { display:block; margin-top:3px }
   [role=alert] { color:#ffb9ad; min-height:1.4em }
+  .pick { display:flex; gap:8px } .pick input { flex:1; min-width:0 }
+  button.primary { background:#d5b9ff; color:#22132f; border-color:#d5b9ff; font-weight:650 }
+  details summary { cursor:pointer; color:#c0b6d1; margin-top:14px }
+  #waiting { color:#c0b6d1 }
+  dialog { background:#1e1b29; color:inherit; border:1px solid #5c5270; border-radius:12px; width:min(720px,92vw); padding:20px }
+  dialog::backdrop { background:#0009 }
+  #fb-path { font-weight:650; overflow-wrap:anywhere; margin:6px 0 10px }
+  #fb-places, .fb-bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px }
+  #fb-list { max-height:50vh; overflow:auto; border:1px solid #393349; border-radius:8px }
+  #fb-list button { display:flex; width:100%; justify-content:space-between; border:0; border-bottom:1px solid #2b2638; border-radius:0; background:none; text-align:left }
+  #fb-list button:hover, #fb-list button:focus { background:#2a2538 }
+  .badge { font-size:12px; color:#22132f; background:#9ee6c4; border-radius:99px; padding:1px 8px }
 </style>
 <header><p>Vibe2 Studio</p><h1>Home</h1></header>
 <main>
@@ -31,16 +44,24 @@
   <form id="new">
     <label>Name<input name="name" required placeholder="Lion and Mouse"></label>
     <label>Start from<select name="start"><option value="brief">Start from brief</option><option value="import">Start from existing clips</option></select></label>
-    <label>Productions folder<input name="parent_dir" id="productions-folder"></label>
+    <label for="productions-folder">Productions folder</label>
+    <div class="pick"><input name="parent_dir" id="productions-folder"><button type="button" id="browse-parent">Browse…</button></div>
+    <small id="folder-hint">The new production is made inside this folder.</small>
     <button type="submit">Create production</button>
   </form>
 </section>
 <section>
   <h2>Open a folder</h2>
-  <form id="open">
-    <label>Production folder path<input name="path" required></label>
-    <button type="submit">Open production</button>
-  </form>
+  <p><small>Pick the folder of a production made with Vibe2.</small></p>
+  <button type="button" class="primary" id="browse-open">Choose a production folder…</button>
+  <p id="waiting" hidden>A folder window is open on your computer. If you cannot see it, look behind this browser window.</p>
+  <details>
+    <summary>Or type a path</summary>
+    <form id="open">
+      <label>Production folder path<input name="path" required></label>
+      <button type="submit">Open production</button>
+    </form>
+  </details>
 </section>
 <section>
   <h2>Archive</h2>
@@ -48,6 +69,18 @@
 </section>
 </main>
 <p id="error" role="alert"></p>
+<dialog id="fb" aria-labelledby="fb-title">
+  <h2 id="fb-title">Choose a folder</h2>
+  <div id="fb-places"></div>
+  <div class="fb-bar"><button type="button" id="fb-up">↑ Up</button></div>
+  <div id="fb-path"></div>
+  <div id="fb-list" role="list"></div>
+  <p id="fb-note"><small></small></p>
+  <div class="fb-bar" style="justify-content:flex-end;margin-top:14px">
+    <button type="button" id="fb-cancel">Cancel</button>
+    <button type="button" class="primary" id="fb-use">Use this folder</button>
+  </div>
+</dialog>
 <script>
 const field = id => document.getElementById(id);
 async function request(action, body) {
@@ -93,9 +126,75 @@ function rows(id, items, archive) {
     panel.append(row);
   }
 }
+// The computer's own folder window when it can open; otherwise the Studio's folder browser.
+async function chooseFolder(title, start, wantProduction) {
+  field('error').textContent = '';
+  field('waiting').hidden = false;
+  try {
+    const result = await request('folders/pick', {title, start});
+    if (result.available) return result.path;
+  } finally { field('waiting').hidden = true; }
+  return browseFolder(title, start, wantProduction);
+}
+function browseFolder(title, start, wantProduction) {
+  const dialog = field('fb');
+  field('fb-title').textContent = title;
+  return new Promise(resolve => {
+    let current = null;
+    const finish = value => { dialog.close(); resolve(value); };
+    async function show(path) {
+      let data;
+      try { data = await request('folders?path=' + encodeURIComponent(path || '')); }
+      catch (error) { field('fb-note').firstChild.textContent = error.message; return; }
+      current = data;
+      field('fb-path').textContent = data.path + (data.production ? '  (a production)' : '');
+      field('fb-up').disabled = !data.parent;
+      field('fb-places').replaceChildren(...data.places.map(place => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = place.name;
+        b.onclick = () => show(place.path); return b;
+      }));
+      const list = field('fb-list'); list.replaceChildren();
+      if (!data.dirs.length) list.textContent = 'No folders here.';
+      for (const dir of data.dirs) {
+        const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'listitem');
+        const name = document.createElement('span'); name.textContent = '📁 ' + dir.name; b.append(name);
+        if (dir.production) { const tag = document.createElement('span'); tag.className = 'badge'; tag.textContent = 'production'; b.append(tag); }
+        // Choosing a production opens it straight away; any other folder is opened for browsing.
+        b.onclick = () => (wantProduction && dir.production) ? finish(dir.path) : show(dir.path);
+        list.append(b);
+      }
+      const usable = !wantProduction || data.production;
+      field('fb-use').disabled = !usable;
+      field('fb-use').textContent = wantProduction ? 'Open this production' : 'Use this folder';
+      field('fb-note').firstChild.textContent = wantProduction && !data.production
+        ? 'Open a folder marked "production".' : (data.truncated ? 'Showing the first 500 folders.' : '');
+    }
+    field('fb-up').onclick = () => current && current.parent && show(current.parent);
+    field('fb-use').onclick = () => current && finish(current.path);
+    field('fb-cancel').onclick = () => finish(null);
+    dialog.oncancel = event => { event.preventDefault(); finish(null); };
+    dialog.showModal();
+    show(start);
+  });
+}
+field('browse-parent').onclick = async () => {
+  try {
+    const path = await chooseFolder('Choose the folder for your productions', field('productions-folder').value);
+    if (path) field('productions-folder').value = path;
+  } catch (error) { field('error').textContent = error.message; }
+};
+field('browse-open').onclick = async () => {
+  try {
+    const path = await chooseFolder('Choose a production folder', field('productions-folder').value, true);
+    if (path) await run('open', {path});
+  } catch (error) { field('error').textContent = error.message; }
+};
 async function populate() {
   const data = await request('home');
-  field('productions-folder').placeholder = data.folder;
+  const folder = field('productions-folder');
+  if (!folder.value) folder.value = data.folder;
+  folder.dataset.default = data.folder;
+  field('folder-hint').textContent = 'New productions are made inside this folder. Default: ' + data.folder;
   rows('recent', data.recent, false);
   rows('archived', data.archived, true);
 }

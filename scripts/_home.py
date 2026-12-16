@@ -10,11 +10,15 @@ from _schema import Refusal, require
 from _undo import checked, entries, event, evidence
 
 
+BESIDE_VIBE2 = Path(__file__).resolve().parents[1].parent / 'Vibe2-productions'
+
+
 def default_folder():
+    """config/local.json's productions_root; before setup, Vibe2-productions next to the vibe2 folder."""
     try:
         return Path(load_config()['productions_root'])
     except Refusal:
-        return Path.home() / 'Vibe2' / 'productions'
+        return BESIDE_VIBE2
 
 
 def slugify(title):

@@ -28,6 +28,7 @@ import _library as lib
 from _production import atomic, digest, json_bytes, records, safe
 from _schema import Refusal, SCHEMAS, parse_json, require
 import _slots_import as slots_import
+import _folders
 import _home
 import _prompt_pack as packs
 import _undo
@@ -559,6 +560,9 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                     return self.send_json(HTTPStatus.OK, {
                         'folder': str(base), 'recent': [_project_summary(Path(item)) for item in recent],
                         'archived': archived_productions(parents)})
+                if path == '/api/folders':
+                    return self.send_json(HTTPStatus.OK, _folders.listing(
+                        (query.get('path') or [''])[0], _home.default_folder()))
                 if path == '/api/bin':
                     root, _ = self.resolve_production(query=query)
                     if root is None:
@@ -749,7 +753,7 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 '/api/settings/apply', '/api/stale/dismiss', '/api/feedback', '/api/feedback/teach',
                 '/api/learning/decide', '/api/approve',
                 '/api/slots/insert', '/api/slots/remove', '/api/slots/image',
-                '/api/projects/archive', '/api/projects/restore', '/api/undo',
+                '/api/projects/archive', '/api/projects/restore', '/api/undo', '/api/folders/pick',
                 '/api/sound/update', '/api/sequence/format', '/api/slots/fill', '/api/slots/prompt', '/api/slots/approve', '/api/edits/add',
             }
             if path not in allowed_post:
@@ -784,6 +788,15 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                         'production': build_studio.production_identity(opened),
                         'state': build_studio.collect(opened, library=ctx['library']),
                     })
+
+                if path == '/api/folders/pick':
+                    title = body.get('title') if isinstance(body.get('title'), str) else 'Choose a folder'
+                    try:
+                        chosen = _folders.pick(title[:120], body.get('start') or str(_home.default_folder()))
+                    except _folders.Unavailable:
+                        return self.send_json(HTTPStatus.OK, {'available': False})
+                    return self.send_json(HTTPStatus.OK, {'available': True, 'path': chosen,
+                                                          'production': bool(chosen) and _folders.is_production(Path(chosen))})
 
                 if path == '/api/projects/new':
                     parent_dir = body.get('parent_dir') or str(_home.default_folder())

@@ -1385,10 +1385,57 @@ function openApproveModal() {
     </div>`);
 }
 
+// The computer's own folder window when it can open; otherwise a small folder browser in the page.
+async function chooseFolderStudio(title, start, wantProduction) {
+  toast('Opening a folder window… (if your computer opens one, it may be behind this browser)');
+  const res = await apiPost('/api/folders/pick', {title, start});
+  if (!res.ok) { toast(res.body.error || 'Could not open a folder window'); return null; }
+  if (res.body.available) return res.body.path;
+  return new Promise(resolve => {
+    const dlg = document.createElement('dialog');
+    dlg.style.cssText = 'background:var(--panel,#1e1b29);color:inherit;border:1px solid var(--line,#5c5270);border-radius:12px;width:min(720px,92vw);padding:18px';
+    dlg.innerHTML = `<h2 style="margin-top:0">${esc(title)}</h2><div data-fb-places style="display:flex;gap:8px;flex-wrap:wrap"></div>
+      <div style="margin:10px 0"><button class="btn" data-fb-up>↑ Up</button> <b data-fb-path style="overflow-wrap:anywhere"></b></div>
+      <div data-fb-list style="max-height:50vh;overflow:auto;border:1px solid var(--line,#393349);border-radius:8px"></div>
+      <p data-fb-note style="opacity:.75"></p>
+      <div class="actions"><button class="btn" data-fb-cancel>Cancel</button><button class="btn primary" data-fb-use>Use this folder</button></div>`;
+    document.body.append(dlg);
+    let cur = null;
+    const done = v => { dlg.close(); dlg.remove(); resolve(v); };
+    const show = async path => {
+      try { cur = await apiGet('/api/folders?path=' + encodeURIComponent(path || '')); }
+      catch (err) { dlg.querySelector('[data-fb-note]').textContent = err.message; return; }
+      dlg.querySelector('[data-fb-path]').textContent = cur.path;
+      dlg.querySelector('[data-fb-up]').disabled = !cur.parent;
+      dlg.querySelector('[data-fb-places]').innerHTML = cur.places.map(p =>
+        `<button class="btn" data-fb-go="${esc(p.path)}">${esc(p.name)}</button>`).join('');
+      dlg.querySelector('[data-fb-list]').innerHTML = cur.dirs.length ? cur.dirs.map(d =>
+        `<button class="btn" data-fb-go="${esc(d.path)}"${d.production ? ' data-fb-production="1"' : ''} style="display:flex;justify-content:space-between;width:100%;border:0;border-radius:0;text-align:left">📁 ${esc(d.name)}${d.production ? ' <span style="font-size:12px;background:var(--green,#9ee6c4);color:#111;border-radius:99px;padding:1px 8px">production</span>' : ''}</button>`).join('')
+        : '<p style="padding:10px">No folders here.</p>';
+      const use = dlg.querySelector('[data-fb-use]');
+      use.disabled = wantProduction && !cur.production;
+      use.textContent = wantProduction ? 'Open this production' : 'Use this folder';
+      dlg.querySelector('[data-fb-note]').textContent = wantProduction && !cur.production ? 'Open a folder marked "production".' : '';
+    };
+    dlg.addEventListener('click', ev => {
+      const go = ev.target.closest('[data-fb-go]');
+      if (go && wantProduction && go.dataset.fbProduction) return done(go.dataset.fbGo);
+      if (go) return show(go.dataset.fbGo);
+      if (ev.target.closest('[data-fb-up]') && cur && cur.parent) return show(cur.parent);
+      if (ev.target.closest('[data-fb-use]') && cur) return done(cur.path);
+      if (ev.target.closest('[data-fb-cancel]')) return done(null);
+    });
+    dlg.addEventListener('cancel', ev => { ev.preventDefault(); done(null); });
+    dlg.showModal();
+    show(start);
+  });
+}
+
 function openProjectModal(action) {
   if (action === 'open') {
     openModal(`<h2>Open production</h2>
-      <label>Production folder path <input id="pm-path" style="width:100%" placeholder="/path/to/production"></label>
+      <button class="btn primary" data-pm-browse="open" style="width:100%">Choose a production folder…</button>
+      <label style="margin-top:10px">or type its path <input id="pm-path" style="width:100%" placeholder="/path/to/production"></label>
       <div class="actions"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" data-pm-submit="open">Open</button></div>`);
   } else if (action === 'new') {
     const parentGuess = recentProjects.current ? recentProjects.current.replace(/\/[^/]+$/, '') : '';
@@ -1400,7 +1447,7 @@ function openProjectModal(action) {
             <option value="import">Start from existing clips (Slots &amp; Timeline)</option>
           </select>
         </label>
-        <label>Parent folder <input id="pm-parent" style="width:100%" value="${esc(parentGuess)}"></label>
+        <label>Parent folder <span style="display:flex;gap:8px"><input id="pm-parent" style="flex:1" value="${esc(parentGuess)}"><button class="btn" data-pm-browse="parent">Browse…</button></span></label>
         <label>Slug <input id="pm-slug" style="width:100%" placeholder="my-film"></label>
         <label>Name <input id="pm-name" style="width:100%" placeholder="My Film"></label>
       </div>
@@ -2133,6 +2180,17 @@ document.addEventListener('click', async e => {
     promptsData = D.prompts || {items: []}; learningData = D.pending_learning || {pending: {}, pending_count: 0, proposals: []};
     renderProdBanner(); connectSse();
     recentProjects = await apiGet('/api/projects'); toast('Opened ' + D.state.production); render(); return;
+  }
+  const pmb = e.target.closest('[data-pm-browse]');
+  if (pmb) {
+    const forOpen = pmb.dataset.pmBrowse === 'open';
+    const input = forOpen ? $('#pm-path') : $('#pm-parent');
+    const chosen = await chooseFolderStudio(forOpen ? 'Choose a production folder' : 'Choose the parent folder',
+                                            input.value.trim() || (recentProjects.current || ''), forOpen);
+    if (!chosen) return;
+    input.value = chosen;
+    if (forOpen) $('[data-pm-submit="open"]').click();
+    return;
   }
   const pms = e.target.closest('[data-pm-submit]');
   if (pms) {

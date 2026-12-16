@@ -168,7 +168,9 @@ install_missing() {
 
 write_config() {
   [ -f "$CONFIG" ] && return 0
-  local root="$HOME/Vibe2/productions" reply
+  # Default: a Vibe2-productions folder next to this vibe2 folder.
+  local root reply
+  root="$(cd "$HERE/.." && pwd)/Vibe2-productions"
   if [ "$YES" != 1 ] && [ -t 0 ]; then
     read -r -p "Folder for your productions [$root]: " reply
     [ -n "$reply" ] && root="${reply/#\~/$HOME}"

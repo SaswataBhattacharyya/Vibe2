@@ -39,7 +39,7 @@ What it checks and installs:
 
 What it does **not** need: Node/npm, pip packages or a virtual environment. Vibe2 uses only Python's standard library, so nothing is installed into any Python. The tools for the later steps (Blender, ComfyUI/H3, image and audio tools) are set up separately; add their paths to `config/local.json` when you reach those steps.
 
-It never upgrades, removes or replaces anything you already have (`apt-get install --no-upgrade`, `pacman --needed`). It writes only inside this folder, `~/.config/vibe2/`, the productions folder you choose (default `~/Vibe2/productions`), and your app menu or desktop when you run `icon`.
+It never upgrades, removes or replaces anything you already have (`apt-get install --no-upgrade`, `pacman --needed`). It writes only inside this folder, `~/.config/vibe2/`, the productions folder you choose (default `Vibe2-productions`, created next to the vibe2 folder), and your app menu or desktop when you run `icon`.
 
 ## Point a host at this folder
 
