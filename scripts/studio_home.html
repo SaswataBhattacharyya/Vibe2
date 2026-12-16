@@ -4,14 +4,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Home · Vibe2 Studio</title>
 <style>
+  *, *::before, *::after { box-sizing: border-box }
   :root { color-scheme: dark; font: 16px system-ui; background: #111019; color: #f4effc }
   body { max-width: 1100px; margin: 48px auto; padding: 0 24px }
-  main { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); gap: 20px }
+  main { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)); gap: 20px }
   h1 { font-size: clamp(38px,7vw,76px); margin: .3em 0; letter-spacing: -.05em }
   h2 { margin: 0 0 20px; font-size: 20px }
   header p, small { color: #c0b6d1; overflow-wrap: anywhere }
   section { background:#1e1b29; border:1px solid #393349; border-radius:12px; padding:22px }
   form, label { display:grid; gap: 8px; margin: 12px 0 }
+  input, select { width: 100%; min-width: 0 }
   input, select, button { padding: 10px 12px; background:#15131e; color:inherit; border:1px solid #5c5270; border-radius:6px; font:inherit }
   button { cursor:pointer }
   button:disabled { opacity:.4; cursor:not-allowed }
@@ -20,7 +22,9 @@
   article div { flex:1 0 180px; min-width:0 }
   small { display:block; margin-top:3px }
   [role=alert] { color:#ffb9ad; min-height:1.4em }
-  .pick { display:flex; gap:8px } .pick input { flex:1; min-width:0 }
+  .pick { display:flex; gap:8px; min-width:0 } .pick input { flex:1 } .pick button { flex:none }
+  #browse-open { width:100% }
+  section > p { margin:0 0 12px }
   button.primary { background:#d5b9ff; color:#22132f; border-color:#d5b9ff; font-weight:650 }
   details summary { cursor:pointer; color:#c0b6d1; margin-top:14px }
   #waiting { color:#c0b6d1 }
@@ -180,7 +184,7 @@ function browseFolder(title, start, wantProduction) {
 field('browse-parent').onclick = async () => {
   try {
     const path = await chooseFolder('Choose the folder for your productions', field('productions-folder').value);
-    if (path) field('productions-folder').value = path;
+    if (path) { field('productions-folder').value = path; field('productions-folder').title = path; }
   } catch (error) { field('error').textContent = error.message; }
 };
 field('browse-open').onclick = async () => {
@@ -194,7 +198,8 @@ async function populate() {
   const folder = field('productions-folder');
   if (!folder.value) folder.value = data.folder;
   folder.dataset.default = data.folder;
-  field('folder-hint').textContent = 'New productions are made inside this folder. Default: ' + data.folder;
+  field('folder-hint').textContent = 'New productions are made inside this folder.';
+  folder.title = folder.value;
   rows('recent', data.recent, false);
   rows('archived', data.archived, true);
 }
