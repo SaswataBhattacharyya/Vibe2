@@ -133,6 +133,11 @@ def choose_takes(root, overrides, partial=False, preview=False, use_edits=True):
     active = approvals(records(root, 'approvals'))
     require(preview or ('07', None) in active, 'the locked cut needs the approved step 07 clip timing')
     plan = clips.plan(root)
+    if not preview and plan.get('timing_source') == 'slots':
+        entry = next((out for out in active['07', None]['outputs']
+                      if out['path'].endswith('/slots.json')), None)
+        require(entry and frozen(root, entry).read_bytes() == existing(root, slots_import.SLOTS_FILE).read_bytes(),
+                'slot list changed since step 07 approval')
     order = [entry['clip'] for entry in plan['clips']]
     selected = selected_takes(root, active)
 
@@ -141,12 +146,8 @@ def choose_takes(root, overrides, partial=False, preview=False, use_edits=True):
     covered_by_edit = {}
     alone_covered = set()
     if use_edits:
-        for ed in slots_import.list_edits(root):
+        for ed, st in slots_import.timeline_edits(root, active, order):
             eid = ed['id']
-            is_app = (('11', eid) in active) or (ed.get('status') == 'approved')
-            if not is_app:
-                continue
-            st = slots_import.edit_status(ed, order, active)
             if st == 'stale':
                 require(preview, f'edit {eid} is stale: re-approve or replace it before assembling the cut')
                 continue
@@ -176,6 +177,7 @@ def choose_takes(root, overrides, partial=False, preview=False, use_edits=True):
                 edit_entry = {
                     'clip': ed['id'],
                     'covers': list(ed['covers']),
+                    'shots': [],
                     'master_start': entry['master_start'],
                     'editorial_frames': max(1, int(eframes)),
                 }
@@ -196,6 +198,14 @@ def choose_takes(root, overrides, partial=False, preview=False, use_edits=True):
     included_slots = [cid for entry, _ in chosen for cid in (entry.get('covers') or [entry['clip']])]
     first = order.index(included_slots[0])
     require(included_slots == order[first:first + len(included_slots)], 'assembled clips must be consecutive')
+    cursor = chosen[0][0]['master_start']
+    for entry, path in chosen:
+        if plan['timing_source'] == 'slots' and (entry.get('covers') or entry.get('route') == 'imported'):
+            duration, _ = slots_import.probe_video(path)
+            if duration:
+                entry['editorial_frames'] = max(1, round(duration * plan['fps']))
+        entry['master_start'] = cursor
+        cursor += entry['editorial_frames']
     return plan, chosen, missing
 
 
@@ -216,12 +226,15 @@ def assemble(root, overrides=None, partial=False, out=None, preview=False):
     take_gain = float(settings.get('take_gain_db', 0))
     for index, (entry, path) in enumerate(chosen):
         decoded = clips.frame_count(path)
-        require(decoded >= entry['editorial_frames'],
+        imported = plan['timing_source'] == 'slots' and (entry.get('covers') or entry.get('route') == 'imported')
+        require(decoded > 0 if imported else decoded >= entry['editorial_frames'],
                 f"{entry['clip']}: take has {decoded} frames, the edit needs {entry['editorial_frames']}")
         command.extend(('-i', str(path)))
         frames = entry['editorial_frames']
         seconds = frames / fps
-        graph.append(f'[{index}:v]trim=end_frame={frames},setpts=PTS-STARTPTS,fps={fps},'
+        timing = (f'setpts=PTS-STARTPTS,fps={fps},tpad=stop_mode=clone:stop_duration=1,trim=end_frame={frames}'
+                  if imported else f'trim=end_frame={frames},setpts=PTS-STARTPTS,fps={fps}')
+        graph.append(f'[{index}:v]{timing},'
                      f'scale={width}:{height}:force_original_aspect_ratio=decrease,'
                      f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1[v{index}]')
         if has_audio(path):

@@ -79,6 +79,9 @@ def validate_external_media(path, kind):
     """Validate an external file for fill/edit: regular file, never a symlink, video/image ext."""
     require(isinstance(path, str) and path.strip(), 'path is required')
     raw = Path(path.strip()).expanduser()
+    require('..' not in raw.parts and not {'log', 'rev'}.intersection(raw.absolute().parts),
+            'protected source path')
+    require(not any(parent.is_symlink() for parent in raw.parents), 'symlink in source path')
     try:
         st = os.lstat(raw)
     except OSError as error:
@@ -88,6 +91,20 @@ def validate_external_media(path, kind):
     exts = VIDEO_EXTS if kind == 'video' else IMAGE_EXTS
     require(raw.suffix.lower() in exts,
             f'unsupported {kind} file type {raw.suffix or "(none)"}: expected {", ".join(exts)}')
+    probe = _ffprobe()
+    require(probe, 'ffprobe is required to validate imported media')
+    # Restrict demuxers to self-contained media, including for desktop uploads.
+    formats = 'mov,matroska' if kind == 'video' else 'png_pipe,jpeg_pipe,webp_pipe,image2'
+    try:
+        result = subprocess.run([probe, '-v', 'error', '-protocol_whitelist', 'file',
+                                 '-format_whitelist', formats, '-select_streams', 'v:0',
+                                 '-read_intervals', '%+#1', '-show_entries', 'frame=width,height',
+                                 '-of', 'json', str(raw.absolute())],
+                                capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired as error:
+        raise Refusal('media validation timed out') from error
+    require(result.returncode == 0 and json.loads(result.stdout).get('frames'),
+            f'no decodable {kind} frame')
     return raw
 
 
@@ -102,6 +119,8 @@ def read_slots(root):
         return None
     doc = parse_json(path.read_text(encoding='utf-8'))
     validate(doc, 'slots')
+    require(len(set(doc['order'])) == len(doc['order']) == len(doc['slots'])
+            and set(doc['order']) == set(doc['slots']), 'slot order must contain each slot exactly once')
     return doc if doc.get('mode') == 'import' else None
 
 
@@ -210,6 +229,9 @@ def remove_slot(root, slot_id, *, who, host='studio', model='owner, in Vibe2 Stu
         require(slot_id in doc['slots'], f'unknown slot: {slot_id}')
         require(not takes_mod.take_folders(root, slot_id),
                 f'cannot remove {slot_id}: slot already has takes')
+        for folder in ('07_clips', '08_blender', '10_takes'):
+            directory = safe(root, f'{folder}/{slot_id}')
+            require(not directory.exists() or not any(directory.iterdir()), f'{slot_id} has files')
         slot_entry = doc['slots'][slot_id]
         require(not any(img.get('file') for img in slot_entry.get('images', [])),
                 f'cannot remove {slot_id}: slot has filled image(s)')
@@ -250,6 +272,7 @@ def add_image_slot(root, slot_id, role='first_frame', *, who):
             base_hash=base, who=who,
             reason=f'add {role} image slot {img_id}',
         )
+    _reopen_step07_if_approved(root, reason=f'Added image slot {img_id}')
     return {'image': entry}
 
 
@@ -281,12 +304,15 @@ def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who):
                 base_hash=base, who=who,
                 reason=f'fill image slot {image_id}',
             )
+        _reopen_step07_if_approved(root, reason=f'Filled image slot {image_id}')
         return {'slot': slot_id, 'image': entry}
 
     # Clip fill -> takes.file_take (copies into a new take; original never moved or changed)
     src = validate_external_media(str(src_path), 'video')
-    report = takes_mod.file_take(root, slot_id, src, origin=origin or str(src))
     with changes.locked(root):
+        require(is_import_mode(root) and routes.for_clip(routes.read(root), slot_id) == 'imported',
+                'fill needs an imported slot')
+        report = takes_mod.file_take(root, slot_id, src, origin=origin or str(src))
         req_rel = report['folder'] + '/request.json'
         changes.record(root, req_rel, who=who, reason=f'fill clip slot {slot_id} ({report["take"]})')
     return {'slot': slot_id, **report}
@@ -306,6 +332,10 @@ def request_prompt(root, slot_id, kind, *, image_id=None, who, host='studio', mo
         'time': changes.timestamp(),
     }
     with changes.locked(root):
+        doc = read_slots(root)
+        require(doc and slot_id in doc['slots'], 'unknown import slot')
+        if kind == 'image':
+            require(any(i['id'] == image_id for i in doc['slots'][slot_id]['images']), 'unknown image')
         req_path = safe(root, REQUESTS_FILE)
         prior = req_path.read_text(encoding='utf-8') if req_path.is_file() else ''
         new_text = prior + json.dumps(entry, ensure_ascii=False, sort_keys=True) + '\n'
@@ -389,16 +419,45 @@ def list_edits(root):
     return out
 
 
-def edit_status(edit_doc, order, active):
+def timeline_edits(root, active, order):
+    """Use only owner decisions and frozen coverage for playback and assembly."""
+    import edit
+    drafts = {doc['id']: doc for doc in list_edits(root)}
+    decisions = {item: row for (step, item), row in latest(records(root, 'approvals')).items()
+                 if step == '11' and item and row['kind'] == 'approve'}
+    for eid in sorted(drafts.keys() | decisions.keys()):
+        if eid not in decisions:
+            yield drafts[eid], 'filled'
+            continue
+        row = decisions[eid]
+        doc = drafts.get(eid, {'id': eid, 'label': eid, 'covers': [], 'origin': '',
+                               'file': f'{EDITS_DIR}/{eid}/edit.mp4'})
+        try:
+            require(('11', eid) in active, 'inactive edit')
+            entries = {Path(out['path']).name: out for out in row['outputs']}
+            doc = parse_json(edit.frozen(root, entries['edit.json']).read_text())
+            doc['file'] = entries['edit.mp4']['path']
+            edit.frozen(root, entries['edit.mp4'])
+            status = edit_status(doc, order, active, edit.selected_takes(root, active))
+            if status == 'approved':
+                for cid, take in doc['cover_takes'].items():
+                    if take:
+                        edit.approved_take(root, active, cid, take)
+        except (ValueError, OSError, KeyError):
+            status = 'stale'
+        yield doc, status
+
+
+def edit_status(edit_doc, order, active, selected=None):
     """Compute effective status of an edit clip per §5 staleness rules."""
     eid = edit_doc['id']
     covers = edit_doc.get('covers') or []
-    is_approved = (('11', eid) in active) or (edit_doc.get('status') == 'approved')
+    is_approved = ('11', eid) in active
     if not is_approved:
         return 'filled'
     if not _contiguous_in_order(covers, order):
         return 'stale'
-    current_takes = _approved_take_ids(active)
+    current_takes = selected if selected is not None else _approved_take_ids(active)
     recorded = edit_doc.get('cover_takes') or {}
     for cid in covers:
         cur = current_takes.get(cid)
@@ -414,6 +473,7 @@ def add_edit(root, src_path, covers, label, *, who):
     require(isinstance(covers, list) and covers and all(isinstance(c, str) and re.fullmatch(CLIP, c) for c in covers),
             'covers must be a non-empty list of clip IDs')
     info = clip_order(root)
+    require(info['mode'] == 'import', 'edits require import mode')
     order = info['order']
     require(_contiguous_in_order(covers, order),
             f'covers {", ".join(covers)} must be a contiguous run in clip order ({", ".join(order)})')
@@ -427,7 +487,8 @@ def add_edit(root, src_path, covers, label, *, who):
         rel_video = f'{EDITS_DIR}/{eid}/edit.mp4'
         rel_meta = f'{EDITS_DIR}/{eid}/edit.json'
         vpath = safe(root, rel_video)
-        vpath.parent.mkdir(parents=True, exist_ok=True)
+        require(not vpath.parent.exists(), 'edit folder already exists')
+        vpath.parent.mkdir(parents=True)
         shutil.copyfile(src, vpath)
         dur, frames = probe_video(vpath)
         doc = {
@@ -451,27 +512,41 @@ def add_edit(root, src_path, covers, label, *, who):
     return {'edit': doc}
 
 
-def approve_slot_or_edit(root, *, slot_id=None, edit_id=None, owner_note, host='studio', model='owner, in Vibe2 Studio'):
+def approve_slot_or_edit(root, **kwargs):
+    import approve
+    with approve.lock(root), changes.locked(root):
+        return _approve_locked(root, **kwargs)
+
+
+def _approve_locked(root, *, slot_id=None, edit_id=None, owner_note, host='studio', model='owner, in Vibe2 Studio'):
     import approve as approvals_mod
     import takes as takes_mod
     root = Path(root).resolve()
     require(isinstance(owner_note, str) and owner_note.strip(), 'owner_note is required')
     require(bool(slot_id) ^ bool(edit_id), 'provide either slot or edit')
 
+    doc = read_slots(root)
+    require(doc, 'slot approvals require import mode')
     if slot_id:
+        require(slot_id in doc['slots'], 'unknown slot')
         require(isinstance(slot_id, str) and re.fullmatch(CLIP, slot_id), 'invalid slot ID')
         folders = takes_mod.take_folders(root, slot_id)
         candidates = [(tid, st, fp) for tid, (st, fp) in folders.items() if st in ('review', 'approved')]
         require(candidates, f'{slot_id} has no take to approve')
         take_id, state, folder = max(candidates, key=lambda x: x[0])
+        import edit
+        request = parse_json(existing(root, folder.relative_to(root) / 'request.json').read_text())
+        validate(request, 'take_request')
+        edit.check_request(request, slot_id, take_id, routes.read(root))
+        existing(root, folder.relative_to(root) / 'take.mp4')
+        rows = records(root, 'approvals')
         if state == 'review':
             res = takes_mod.decide(root, slot_id, take_id, 'approve')
             files = res['files']
         else:
             files = sorted(p.relative_to(root).as_posix() for p in folder.iterdir() if p.is_file())
         item = f'{slot_id}/{take_id}'
-        with approvals_mod.lock(root):
-            rows = records(root, 'approvals')
+        try:
             jobs = records(root, 'jobs')
             approvals_mod.refresh_selections(root, rows)
             expected = approvals_mod.prior_from_state(root, '10', item)
@@ -480,6 +555,10 @@ def approve_slot_or_edit(root, *, slot_id=None, edit_id=None, owner_note, host='
                 owner_note=owner_note.strip(), host=host, model=model,
             )
             result = approvals_mod.decision(root, ns, rows, jobs, expected)
+        except Exception:
+            if state == 'review' and latest(records(root, 'approvals')).get(('10', item)) == latest(rows).get(('10', item)):
+                safe(root, f'10_takes/{slot_id}/approved/{take_id}').rename(folder)
+            raise
         return {'slot': slot_id, 'take': take_id, 'approval': result}
 
     # Edit approval
@@ -495,7 +574,14 @@ def approve_slot_or_edit(root, *, slot_id=None, edit_id=None, owner_note, host='
     covers = doc['covers']
     require(_contiguous_in_order(covers, order),
             f'cannot approve {edit_id}: covered slots {", ".join(covers)} are no longer contiguous')
-    current_takes = _approved_take_ids(active)
+    import edit
+    current_takes = edit.selected_takes(root, active)
+    for cid in covers:
+        if cid in current_takes:
+            edit.approved_take(root, active, cid, current_takes[cid])
+    for other, status in timeline_edits(root, active, order):
+        if other['id'] != edit_id and status == 'approved':
+            require(not set(other['covers']).intersection(covers), 'overlapping approved edits')
     cover_takes = {cid: current_takes.get(cid) for cid in covers}
     doc['cover_takes'] = cover_takes
     doc['alone'] = any(v is None for v in cover_takes.values())
@@ -510,7 +596,7 @@ def approve_slot_or_edit(root, *, slot_id=None, edit_id=None, owner_note, host='
             base_hash=base, who={'host': host},
             reason=f'approve edit {edit_id}',
         )
-    with approvals_mod.lock(root):
+    with changes.locked(root):
         rows = records(root, 'approvals')
         jobs = records(root, 'jobs')
         approvals_mod.refresh_selections(root, rows)
@@ -559,7 +645,7 @@ def collect_slots_data(root, active=None, route_data=None):
         chosen_take = None
         chosen_state = None
         chosen_dir = None
-        if app_take and app_take in folders:
+        if app_take in folders and not any(t > app_take and st == 'review' for t, (st, _) in folders.items()):
             chosen_take = app_take
             chosen_state, chosen_dir = folders[app_take]
         else:
@@ -570,8 +656,9 @@ def collect_slots_data(root, active=None, route_data=None):
         clip_obj = None
         source = None
         if chosen_dir is not None:
-            vfile = chosen_dir / 'take.mp4'
-            rfile = chosen_dir / 'request.json'
+            chosen_dir = safe(root, chosen_dir.relative_to(root))
+            vfile = safe(root, (chosen_dir / 'take.mp4').relative_to(root))
+            rfile = safe(root, (chosen_dir / 'request.json').relative_to(root))
             req_doc = parse_json(rfile.read_text(encoding='utf-8')) if rfile.is_file() else {}
             t_route = req_doc.get('route') or routes.for_clip(route_data, cid)
             source = 'imported' if t_route == 'imported' else 'generated'
@@ -625,8 +712,7 @@ def collect_slots_data(root, active=None, route_data=None):
         })
 
     edits_rows = []
-    for ed in list_edits(root):
-        st = edit_status(ed, order, active)
+    for ed, st in timeline_edits(root, active, order):
         dur = ed.get('duration_s')
         if dur is None:
             vpath = safe(root, ed['file'])

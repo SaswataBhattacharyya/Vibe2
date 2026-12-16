@@ -45,12 +45,13 @@ def file_take(root, clip, video, seed=None, job_id=None, origin=None):
     number = max((int(name[1:]) for name in existing_ids), default=0) + 1
     take = f'T{number:03d}'
     folder = safe(root, f'10_takes/{clip}/review/{take}')
+    decoded = clips.frame_count(source)
+    require(decoded > 0, 'empty video')
     folder.mkdir(parents=True)
     shutil.copyfile(source, folder / 'take.mp4')
     prompt = safe(root, f'10_takes/{clip}/h3.prompt.txt')
     (folder / 'h3.prompt.txt').write_bytes(prompt.read_bytes() if prompt.is_file() else b'')
     (folder / 'seed.txt').write_text(f'{seed if seed is not None else "unknown"}\n', encoding='utf-8')
-    decoded = clips.frame_count(folder / 'take.mp4')
     is_imported = entry['route'] == 'imported'
     ed_frames = max(1, decoded) if is_imported else entry['editorial_frames']
     req_frames = max(1, decoded) if is_imported else entry['request_frames']

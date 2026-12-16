@@ -26,7 +26,7 @@
         "properties": {
           "clip": {
             "type": "string",
-            "pattern": "^C[0-9]{2}$"
+            "pattern": "^[CE][0-9]{2}$"
           },
           "take": {
             "type": "string"
@@ -68,7 +68,7 @@
           },
           "clip": {
             "type": "string",
-            "pattern": "^C[0-9]{2}$"
+            "pattern": "^[CE][0-9]{2}$"
           },
           "master_start": {
             "type": "integer",

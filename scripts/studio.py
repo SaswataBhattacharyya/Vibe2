@@ -550,7 +550,7 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 return self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'bad Content-Length'})
             if not 0 < length <= slots_import.MAX_UPLOAD_BYTES:
                 return self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'upload size out of range'})
-            tmp_dir = safe(root, 'log')
+            tmp_dir = root
             tmp_dir.mkdir(parents=True, exist_ok=True)
             import tempfile
             fd, tmp_name = tempfile.mkstemp(dir=tmp_dir, prefix='.upload-', suffix=ext)
@@ -668,6 +668,14 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                         'slug': body['to_slug'],
                         'state': build_studio.collect(opened, library=ctx['library']),
                     })
+
+                if path in ('/api/file', '/api/json'):
+                    name = body.get('path')
+                    require(isinstance(name, str) and name.strip(), 'path is required')
+                    managed = safe(root, name).relative_to(root).as_posix()
+                    require(managed not in (slots_import.SLOTS_FILE, slots_import.REQUESTS_FILE)
+                            and not (managed.startswith('10_takes/') and managed.endswith('/request.json')),
+                            'use the slot controls for managed files')
 
                 if path == '/api/file':
                     rel = body.get('path')
@@ -867,7 +875,7 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                         root,
                         slot_id=body.get('slot') or None,
                         edit_id=body.get('edit') or None,
-                        owner_note=body.get('owner_note') or 'Approved in Vibe2 Studio',
+                        owner_note=body.get('owner_note'),
                         host=_approval_host(), model=STUDIO_MODEL,
                     )
                     return self.send_json(HTTPStatus.OK, result)

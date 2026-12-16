@@ -1213,6 +1213,7 @@ function openForkModal(kind, fromSpec) {
 function openApproveModal() {
   const next = D.state.next_step || '03';
   const defaultFiles = {
+    '07': D.slots?.mode === 'import' ? '07_clips/slots.json' : '',
     '01': '00_brief/brief.md, 01_direction/direction.json',
     '02': '02_screenplay/screenplay.md',
     '03': '03_shotboard/shotboard.json, 03_shotboard/shotboard.md',
@@ -1272,7 +1273,7 @@ const SLOT_COLOR = {approved: 'var(--green)', filled: 'var(--amber)', stale: 'va
 
 // D.slots comes from the backend (Neon). Without it, show this production's clips read-only.
 function slotsData() {
-  if (D.slots) return Object.assign({live: true}, D.slots);
+  if (D.slots) return Object.assign({live: D.slots.mode === 'import'}, D.slots);
   const {clipPlan, fps} = derived();
   const slots = clipPlan.map(c => {
     const media = (D.media || {})[c.clip] || [];
@@ -1346,7 +1347,7 @@ function slotsView() {
   const ready = S.slots.length && approved === S.slots.length;
   return `<h2>Slots</h2>
   <p class="lead">One slot per clip, in film order. Drop a clip or image into a slot, insert a slot with <b>+</b>, and ask for a prompt only where you want one. Nothing is generated from here. When every slot is approved, the cut opens at step 11.</p>
-  ${live ? '' : `<div class="callout" style="--c:var(--amber)"><small>Preview</small>This shows this production's clips read-only. Dropping, inserting and approving work once the import backend is in place.</div>`}
+  ${live ? '' : `<div class="callout" style="--c:var(--amber)"><small>Preview</small>This shows this production's clips read-only. Use the shot board to change the pipeline clip plan.</div>`}
   <div class="card" style="margin-bottom:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
     <b>${S.slots.length} slots</b><span class="chip soft">${approved} approved</span>
     <span class="chip soft">${(S.edits || []).length} edits</span>
@@ -1381,7 +1382,7 @@ function tlSegments(L) {
   const covered = new Set();
   const segs = [];
   const editAt = {};
-  if (tlUseEdits) L.edits.forEach(e => { if (e.covers.length) editAt[e.covers[0]] = e; e.covers.forEach(c => covered.add(c)); });
+  if (tlUseEdits) L.edits.filter(e => e.edit.status === 'approved').forEach(e => { if (e.covers.length) editAt[e.covers[0]] = e; e.covers.forEach(c => covered.add(c)); });
   L.clips.forEach(c => {
     if (editAt[c.id]) segs.push(editAt[c.id]);
     else if (!covered.has(c.id) && c.file) segs.push(c);
@@ -1397,7 +1398,7 @@ function timelineView() {
   const step = tlScale >= 80 ? 1 : tlScale >= 30 ? 2 : 5;
   let ruler = '';
   for (let s = 0; s <= L.total + 0.001; s += step) ruler += `<i style="left:${s * tlScale}px"></i><span style="left:${s * tlScale}px">${s}s</span>`;
-  const coveredByEdit = new Set(tlUseEdits ? L.edits.flatMap(e => e.covers) : []);
+  const coveredByEdit = new Set(tlUseEdits ? L.edits.filter(e => e.edit.status === 'approved').flatMap(e => e.covers) : []);
   const block = (b, color) => {
     const sel = tlSel && tlSel.kind === b.kind && tlSel.id === b.id ? ' sel' : '';
     const empty = b.kind === 'slot' && !b.file ? ' blank' : '';
@@ -1984,7 +1985,7 @@ document.addEventListener('click', async e => {
       files, owner_note: $('#ap-note').value.trim(), feedback_line: $('#ap-feedback').value.trim(),
     });
     if (!res.ok) { toast('Approve failed: ' + (res.body.error || res.status)); return; }
-    closeModal(); toast('Step ' + $('#ap-step').value + ' approved');
+    toast('Step ' + $('#ap-step').value + ' approved'); closeModal();
     await refreshState(); return;
   }
 });

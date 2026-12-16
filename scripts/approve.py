@@ -215,7 +215,8 @@ def rebuild(root, rows, jobs):
         outputs = {working(entry['path']): entry['path'] for entry in row['outputs']}
         path = row['outputs'][0]['path']
         try:
-            check_deliverables(step, outputs)
+            if step != '11' or not item:
+                check_deliverables(step, outputs)
             if step == '10' and item and '/' in item:
                 clip, take = item.split('/')
                 prefix = f'10_takes/{clip}/approved/{take}'
@@ -239,7 +240,10 @@ def rebuild(root, rows, jobs):
         if row:
             cited = {entry['path'] for entry in row['inputs'] if entry['path'].startswith('10_takes/')
                      and entry['path'].endswith('/take.mp4')}
-            if cited != take_paths or (step == '12' and ('11', None) not in active):
+            edits = {out['path'] for (num, item), decision in active.items() if num == '11' and item
+                     for out in decision['outputs']}
+            prior_edits = {out['path'] for out in row['inputs'] if out['path'].startswith('11_edit/edits/')}
+            if prior_edits != edits or cited != take_paths or (step == '12' and ('11', None) not in active):
                 del active[step, None]
                 stale.append({'path': row['outputs'][0]['path'], 'reason': 'approved edit inputs changed'})
     report, expected_slots = inspect_slots(root, active)
@@ -275,14 +279,21 @@ def rebuild(root, rows, jobs):
         for num in ('01', '02', '03', '04', '05', '06'):
             if steps[num]['status'] == 'not_started':
                 steps[num] = {'status': 'skipped', 'revision': None, 'reason': 'imported'}
-        for ed in slots_import.list_edits(root):
+        alone = set()
+        for ed, status in slots_import.timeline_edits(root, active, order_info['order']):
             eid = ed['id']
-            if ('11', eid) in active and slots_import.edit_status(ed, order_info['order'], active) == 'stale':
+            if status == 'approved' and ed['alone']:
+                alone.update(ed['covers'])
+            if status == 'stale':
                 steps['11'].setdefault('items', {})[eid] = {
-                    **steps['11'].get('items', {}).get(eid, {'revision': active[('11', eid)]['revision']}),
+                    **steps['11'].get('items', {}).get(eid, {'revision': current[('11', eid)]['revision']}),
                     'status': 'stale',
                 }
                 stale.append({'path': ed['file'], 'reason': f'edit {eid} is stale after covered slots changed'})
+
+        expected_clips -= alone
+        if alone and not expected_clips and steps['10']['status'] == 'not_started':
+            steps['10']['status'] = 'skipped'
 
     # Route requirements: Blender clips need step 08 and an approved first frame (09); every clip
     # needs an approved take (10). Step 08 is skipped when no clip uses the Blender guide.
@@ -306,7 +317,7 @@ def rebuild(root, rows, jobs):
         if step == '10' and chosen - items.keys():
             statuses.add('open')
         revisions = [entry['revision'] for entry in items.values() if entry['revision']]
-        if revisions:
+        if revisions and step != '11':
             value['revision'] = max(filter(None, [value['revision'], *revisions]))
         expected = {'09': first_frame_clips, '10': expected_clips}.get(step, set())
         covered = {item.partition('/')[0] for item, entry in items.items()
@@ -323,9 +334,9 @@ def rebuild(root, rows, jobs):
             value['status'] = 'open'
         elif statuses == {'approved'} and value['status'] != 'open' and step != '11':
             value['status'] = 'approved'
-        if step == '08' and expected_clips and not blender_clips and value['status'] == 'not_started':
+        if step == '08' and order_info['order'] and not blender_clips and value['status'] == 'not_started':
             value['status'] = 'skipped'
-        if step == '09' and expected_clips and not first_frame_clips and value['status'] == 'not_started':
+        if step == '09' and order_info['order'] and not first_frame_clips and value['status'] == 'not_started':
             value['status'] = 'skipped'
         if step == '09' and first_frame_clips and not first_frame_clips <= covered and value['status'] == 'approved':
             value['status'] = 'open'
@@ -417,11 +428,17 @@ def reject(root, args):
 
 def decision_inputs(root, step, entries, rows):
     active = approvals(rows)
+    if step == '10' and slots_import.is_import_mode(root):
+        # Imported footage is independent of its position in the slot order.
+        active = {key: value for key, value in active.items() if key != ('07', None)}
     selected = edit.selected_takes(root, active) if step in ('11', '12') else {}
     chosen = {f'{clip}/{take}' for clip, take in selected.items()}
     files = [out for (number, item), row in active.items() if number < step
              if number != '10' or '/' not in item or item in chosen
              for out in row['outputs']]
+    if step == '11' and edit.LOCKED_CUT in entries:
+        files.extend(out for (num, item), row in active.items() if num == '11' and item
+                     for out in row['outputs'])
     panels = {PurePosixPath(name).stem for name in entries if str(name).startswith('05_storyboard/')}
     if step == '06' and panels:
         prompts = {PurePosixPath(working(out['path'])).name: out['path']
@@ -555,6 +572,17 @@ def decision(root, args, rows, jobs, expected, *, settings_transaction=False):
             request = entries.get(prefix + '/request.json')
             require(request and prefix + '/take.mp4' in entries, f'{args.item} requires request.json and take.mp4')
             edit.check_request(parse_json(request.decode()), clip, take, routes.read(root))
+        if is_edit_item:
+            base = f'11_edit/edits/{args.item}'
+            require(set(entries) == {base + '/edit.json', base + '/edit.mp4'}, 'edit needs metadata and video')
+            doc = parse_json(entries[base + '/edit.json'].decode())
+            order = slots_import.clip_order(root)['order']
+            selected = edit.selected_takes(root, approvals(rows))
+            require(doc['id'] == args.item and doc['file'] == base + '/edit.mp4'
+                    and slots_import._contiguous_in_order(doc['covers'], order)
+                    and doc.get('cover_takes') == {cid: selected.get(cid) for cid in doc['covers']}
+                    and doc.get('alone') == any(cid not in selected for cid in doc['covers']),
+                    'edit coverage does not match the current slots')
         if not is_edit_item:
             check_deliverables(args.step, entries)
             if args.step == '11':

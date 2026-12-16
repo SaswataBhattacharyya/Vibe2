@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import _schema  # noqa: E402
 import _slots_import as slots_import  # noqa: E402
 import build_studio  # noqa: E402
+import cue_sheet
 import edit  # noqa: E402
 import new_production  # noqa: E402
 import studio  # noqa: E402
@@ -120,6 +121,11 @@ class ImportSlotsTest(unittest.TestCase):
                 return err.code, raw
 
     def test_import_slots_full_workflow_and_locked_cut_with_edit(self):
+        code, opened = self.call('/api/projects/new', {
+            'parent_dir': str(self.base), 'slug': 'studio-import', 'start': 'import'})
+        self.assertEqual(code, 200, opened)
+        self.prod = Path(opened['current'])
+        self.prod_token = opened['production']['token']
         # Steps 01-06 are skipped with reason "imported"
         st, state_body = self.call('/api/state')
         self.assertEqual(st, 200, state_body)
@@ -213,9 +219,27 @@ class ImportSlotsTest(unittest.TestCase):
         self.assertEqual(cut['frames'], 6 * 24 + 36)
         self.assertTrue((self.prod / '11_edit/locked_cut.mp4').is_file())
 
+        state = self.call('/api/state')[1]['state']
+        self.assertEqual(state['steps']['11']['items']['E01']['status'], 'approved')
+        self.assertEqual(state['next_step'], '11')
+        sheet = cue_sheet.export(self.prod)
+        self.assertEqual([c['master_start'] for c in sheet['clips']], [0, 24, 48, 84, 108, 132, 156])
+        self.assertEqual(sheet['clips'][-1]['master_end'], 179)
+        # Decode one RGB pixel per frame. Only the violet edit has red above 100.
+        pixels = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(self.prod / cut['out']),
+                                          '-vf', 'scale=1:1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
+        self.assertEqual([i for i, red in enumerate(pixels[::3]) if red > 100], list(range(48, 84)))
+        self.post('approve', step='11', files=[cut['out'], '11_edit/cue_sheet.json'], owner_note='test cut')
+        self.post('route', clip='C02', mode='direct_h3', note='test change')
+        self.assertEqual(self.call('/api/state')[1]['slots']['edits'][0]['status'], 'stale')
+        with self.assertRaises(_schema.Refusal):
+            edit.assemble(self.prod)
+        self.post('route', clip='C02', mode='imported', note='restore')
         # Replace + approve a new take on C02 -> E01 becomes stale -> official cut refuses!
         st, r_fill = self.call('/api/slots/fill', {'slot': 'C02', 'path': str(self.clip_alt)})
         self.assertEqual(st, 200, r_fill)
+        replacement = self.call('/api/state')[1]['slots']['slots'][2]
+        self.assertEqual((replacement['clip']['take'], replacement['status']), ('T002', 'filled'))
         st, r_ap = self.call('/api/slots/approve', {'slot': 'C02', 'owner_note': 'New take for C02'})
         self.assertEqual(st, 200, r_ap)
 
@@ -226,6 +250,64 @@ class ImportSlotsTest(unittest.TestCase):
         with self.assertRaises(_schema.Refusal) as ctx:
             edit.assemble(self.prod)
         self.assertIn('stale', str(ctx.exception))
+
+    def post(self, endpoint, expected=200, **body):
+        code, result = self.call('/api/' + endpoint, body)
+        self.assertEqual(code, expected, result)
+        return result
+
+    def test_approval_and_media_boundaries(self):
+        self.post('slots/insert', count=2)
+        import hashlib
+        name = '07_clips/slots.json'
+        base = hashlib.sha256((self.prod / name).read_bytes()).hexdigest()
+        self.post('json', 400, path=name, pointer='/order', value=[], base_hash=base)
+        self.post('file', 400, path=name, content='{}', base_hash=base)
+        bad = self.fixtures / 'bad.mp4'
+        bad.write_text('invalid')
+        link = self.base / 'linked'
+        link.symlink_to(self.fixtures)
+        for folder in ['log', '07_clips/rev/001']:
+            path = self.prod / folder / 'sample.mp4'
+            path.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copy(self.clip_24, path)
+            self.post('slots/fill', 400, slot='C01', path=str(path))
+        for path in [bad, link / self.clip_24.name]:
+            self.post('slots/fill', 400, slot='C01', path=str(path))
+        self.assertFalse((self.prod / '10_takes/C01/review').exists())
+        transaction = self.prod / 'settings/transaction.json'
+        transaction.write_text('{}')
+        self.post('slots/fill', 400, slot='C01', path=str(self.clip_24))
+        transaction.unlink()
+        self.post('slots/fill', slot='C01', path=str(self.clip_24))
+        self.post('slots/approve', 400, slot='C01')
+        self.post('route', clip='C01', mode='direct_h3')
+        self.post('slots/approve', 400, slot='C01', owner_note='test')
+        self.assertTrue((self.prod / '10_takes/C01/review/T001/take.mp4').exists())
+        self.post('slots/prompt', 400, slot='C99', kind='clip')
+        path = self.prod / '10_takes/C02/h3.prompt.txt'
+        path.parent.mkdir(parents=True)
+        path.write_text('working prompt')
+        self.post('slots/remove', 400, slot='C02')
+
+    def test_coverage_and_frozen_metadata(self):
+        self.post('slots/insert', count=2)
+        self.post('approve', step='07', files=['07_clips/slots.json'], owner_note='order')
+        make_fixture_mp4(self.clip_36, frames=45, fps=30)
+        self.post('edits/add', path=str(self.clip_36), covers=['C01', 'C02'])
+        self.post('slots/approve', 400, edit='E01')
+        self.post('slots/approve', edit='E01', owner_note='edit alone')
+        self.assertEqual(self.call('/api/state')[1]['state']['next_step'], '11')
+        path = self.prod / '11_edit/edits/E01/edit.json'
+        path.write_text('{}')
+        self.assertEqual(edit.assemble(self.prod)['frames'], 36)
+        self.post('slots/insert', after='C01')
+        state = self.call('/api/state')[1]
+        self.assertEqual(state['state']['steps']['07']['status'], 'open')
+        self.assertEqual(state['slots']['edits'][0]['status'], 'stale')
+        self.post('approve', step='07', files=['07_clips/slots.json'], owner_note='new order')
+        with self.assertRaisesRegex(_schema.Refusal, 'stale'):
+            edit.assemble(self.prod)
 
     def test_refusals_remove_filled_symlink_nonmedia_empty_approve(self):
         st, ins = self.call('/api/slots/insert', {'after': None, 'count': 2})
