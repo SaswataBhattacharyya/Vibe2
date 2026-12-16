@@ -161,3 +161,10 @@ WARNINGS (only if any): reference missing on disk · prompt not traced · prompt
 ## 8. Who builds what
 
 Owner's choice (2026-12-16): **Sol builds everything** (screens and backend). **Neon checks and fixes.** **Astra checks and fixes last**, including round 2 of the break sweep. Claude writes the prompts and merges. The prompts are in `core/specs/round_next_prompts.md`.
+
+## 9. Follow-ups (P2, from Astra's closing pass, 2026-12-16)
+
+Merged with Astra's GO (codex/round-next-final, 5b72425, 177 tests, relocation pass). Left for later on purpose:
+
+1. **Broken-pipe noise.** When Chromium drops a media request partway (seeking, closing a tab), the Studio prints a harmless traceback. Catch `BrokenPipeError` / `ConnectionResetError` in file serving and stay quiet.
+2. **Slot-version speed.** Slot versions are recalculated many times for one Studio build; compute once per build for large productions.
