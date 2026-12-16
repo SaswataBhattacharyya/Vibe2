@@ -196,8 +196,8 @@ def isolated(folder, production):
         print('FAIL isolation unavailable: ' + ' | '.join(failures or ['bwrap and unshare are missing']))
         return False
 
-    def check(name, args):
-        result = subprocess.run(command + args, capture_output=True, text=True, timeout=120)
+    def check(name, args, *, timeout=120):
+        result = subprocess.run(command + args, capture_output=True, text=True, timeout=timeout)
         print(f'{"PASS" if result.returncode == 0 else "FAIL"} {name}')
         if result.returncode:
             print((result.stderr or result.stdout).strip())
@@ -207,7 +207,8 @@ def isolated(folder, production):
 
     passed = True
     if any((folder / 'repo' / 'tests').rglob('test*.py')):
-        passed &= check('unit tests', ['python3', '-m', 'unittest', 'discover', 'tests'])
+        # The complete suite includes real-time Studio and media fixture replays.
+        passed &= check('unit tests', ['python3', '-m', 'unittest', 'discover', 'tests'], timeout=300)
     else:
         print('SKIP unit tests (no tests)')
     for script in sorted((folder / 'repo' / 'scripts').rglob('*.py')):

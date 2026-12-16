@@ -325,6 +325,13 @@ class SpecTest(unittest.TestCase):
                 self.assertIn('PASS unshare isolation probe', output.getvalue())
                 self.assertEqual([call.args[0][0] for call in run.call_args_list],
                                  ['bwrap', 'unshare', 'unshare'])
+            tests = root / 'repo/tests'
+            tests.mkdir()
+            (tests / 'test_replay.py').touch()
+            with patch.object(check.subprocess, 'run', side_effect=[success, failure, success]) as run:
+                with redirect_stdout(StringIO()):
+                    self.assertFalse(check.isolated(root, None))
+                self.assertEqual([call.kwargs['timeout'] for call in run.call_args_list], [10, 300, 120])
             with patch.object(check.subprocess, 'run', side_effect=[failure, failure]):
                 output = StringIO()
                 with redirect_stdout(output):
