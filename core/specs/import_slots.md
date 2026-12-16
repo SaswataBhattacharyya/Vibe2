@@ -74,3 +74,11 @@ Only the owner approves. No generation, no Blender, nothing deleted (Remove only
 - Refusals: remove a filled slot; fill from a symlink or a non-media file; approve a slot with no take; a stale edit in the cut.
 - Pipeline productions: the Slots page shows the clip plan's clips; nothing else changes; the full suite passes.
 - Browser check of both tabs on the test production (drop, insert, play sequence).
+
+## 8. Follow-ups (P2, from Astra's closing pass, 2026-12-16)
+
+Merged with Astra's GO (codex/import-slots-final, 38b32f3, 146 tests). Left for later on purpose:
+
+1. **Browser codec compatibility.** Chromium playback was verified with WebM; MP4 output was verified with FFmpeg only. Check that H.264 MP4 takes play in the Studio's browsers, or offer a browser-friendly preview copy.
+2. **Speed with large approved media.** State rebuilds hash every approved media file each time; cache by size and modified time.
+3. **Image role chooser.** **+ image** always makes a first-frame slot; add a choice of first frame or reference.
