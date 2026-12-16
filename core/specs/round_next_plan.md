@@ -101,6 +101,8 @@ So nothing is "marked stale" by hand. If you reject or replace something by mist
 | **Slot order and removed slots** | Each save of the slot list is kept as a revision under `07_clips/rev/` | **History** on the Sequence page lists the last saves. *Restore this order* brings slots and removed slots back. Takes and files are never touched |
 | **Sounds** (new) | Not built yet | Built the same way: removing a sound from a track keeps the file, and **Restore** puts it back |
 
+**The Bin page (owner's choice, 2026-12-16).** One Studio tab lists everything rejected, replaced, removed or retired, newest first. That covers takes, edits, images, slot orders and sounds. Each row shows a preview, when it happened, who did it, the reason, and **Restore**. A **Stale now** list sits at the top: stale items stay in place, shown amber, and the list links to them. The Bin only shows the kept folders (`discarded/`, `history/`, `rev/`, `11_edit/edits/<E>` marked retired, `archive/`); it never stores its own copies. Emptying the Bin is not in this round.
+
 **Rules for every Restore**
 
 1. Nothing is ever deleted by Reject, Replace, Remove or Retire. Files only move to a kept folder.
@@ -112,4 +114,4 @@ So nothing is "marked stale" by hand. If you reject or replace something by mist
 
 ## 7. Who builds what
 
-Same as before. I build the screens (Home, Reject buttons, sound tracks on the Timeline). Neon builds what is behind them. Astra checks and fixes, including running round 2 of the break sweep. I merge.
+Owner's choice (2026-12-16): **Sol builds everything** (screens and backend). **Neon checks and fixes.** **Astra checks and fixes last**, including round 2 of the break sweep. Claude writes the prompts and merges. The prompts are in `core/specs/round_next_prompts.md`.
