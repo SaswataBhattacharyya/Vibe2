@@ -80,6 +80,36 @@ Every case becomes a permanent test, as in round 1.
 | f | Removing a production from inside the app. | Move it to an `archive/` folder inside your productions folder, never delete it. |
 | g | The name "Slots". | Rename it **Sequence**: "the film's sequence of clips". Other options: *Reel*, *Cut list*. |
 
-## 6. Who builds what
+## 6. Undo: get back anything rejected, replaced or stale (added at your request)
+
+**Decisions a to g: approved by you on 2026-12-16 ("Yes to all").**
+
+There are two different things to get back.
+
+| What | What it means | Who causes it | How you get it back |
+| --- | --- | --- | --- |
+| **Rejected** | You said "not this one" | You (a click) | **Restore** button. Rejected items are never deleted, so this is always possible. |
+| **Stale** | An earlier approval no longer matches, because something it was built from changed | Vibe2 detects it on its own | Restoring what changed clears it on its own. Or **Re-approve** to keep it as it is now. |
+
+So nothing is "marked stale" by hand. If you reject or replace something by mistake, you restore *that*, and anything that went stale because of it turns green again.
+
+| Item | Today | After this round |
+| --- | --- | --- |
+| **Clip takes** | Rejected takes move to `10_takes/<C>/discarded/<T>/` with a reason, but there is no way back | A **Rejected** filter in Clips. **Restore** moves the take back to `review/` and logs it, and you can approve it again |
+| **Edits** (your stitched clips) | Each new edit gets a new number (E01, E02 …), so nothing is overwritten | Reject or **Retire** an edit. It stays in `11_edit/edits/<E>/` and leaves the Timeline. **Restore** puts it back. A stale edit shows *what changed* and offers *restore that clip* or *re-approve* |
+| **Images** (first frames, references) | **Risk found: filling an image slot again overwrites the old image** (`09_first_frames/<C>/<image>.png`). The old one is lost unless it was approved | Each fill keeps the previous image in `09_first_frames/<C>/history/`, numbered. A **History** strip under the image slot lets you pick any earlier one |
+| **Slot order and removed slots** | Each save of the slot list is kept as a revision under `07_clips/rev/` | **History** on the Sequence page lists the last saves. *Restore this order* brings slots and removed slots back. Takes and files are never touched |
+| **Sounds** (new) | Not built yet | Built the same way: removing a sound from a track keeps the file, and **Restore** puts it back |
+
+**Rules for every Restore**
+
+1. Nothing is ever deleted by Reject, Replace, Remove or Retire. Files only move to a kept folder.
+2. Every Restore is one line in `log/approvals.jsonl`: who did it, when and what. Restoring gives no approval. You approve again with one click, so an approval always means you looked at it.
+3. Restore is refused, with a reason, if the item's file is missing or was changed on disk.
+4. Only **Archive production** (decision f) takes a production out of the list, and it can be restored too.
+
+**Break tests added to round 2:** reject then restore a take that an approved edit used, and check the edit turns green again. Overwrite an image three times and restore the first one. Restore a slot order after its slots were refilled. Restore a file that was deleted on disk (must be refused). Reject and restore the same take quickly from two tabs.
+
+## 7. Who builds what
 
 Same as before. I build the screens (Home, Reject buttons, sound tracks on the Timeline). Neon builds what is behind them. Astra checks and fixes, including running round 2 of the break sweep. I merge.
