@@ -1,0 +1,85 @@
+# Next round: open in the app, reject, sequence, audio on the timeline · plan (2026-12-16)
+
+## 1. Your questions, answered
+
+**Is there a separate place for edited and accepted clips, or is it the slots page?** It is the slots page, and that is the right place. Each page has one job:
+
+| Page | Job | Folder |
+| --- | --- | --- |
+| **Clips** | The workshop for one clip: every take, its prompt, its feedback | `10_takes/<C>/review/`, `approved/`, `discarded/` |
+| **Slots** (rename proposed below) | The film in order: which approved take plays in each place | `07_clips/slots.json` |
+| **Timeline** | The film playing: clips, your edits on top of them, and (new) sound | `11_edit/` (edits, preview, locked cut), `12_audio/` |
+
+An approved clip shows green in its slot. An edit (like your stitched C02+C03) sits on the Timeline's edit track and replaces those slots when the cut is made.
+
+```text
+ Clips (takes)            Slots (order)            Timeline                         Final
+ 10_takes/C02/T001 ─┐
+ 10_takes/C02/T002 ─┼─► C02 = T002 (approved) ─► clips track ─┐
+ 10_takes/C03/T001 ───► C03 = T001 (approved) ─► clips track ─┼─► 11_edit/locked_cut.mp4 ─► 12_audio/final.mp4
+ your C02+C03 edit ─────────────────────────────► edits track ─┤        (step 11)               (step 12)
+ music, SFX, voice ─────────────────────────────► sound tracks ┘
+        ▲                                                │
+        └──────────── reject / replace / re-edit ◄───────┘   any step can be reopened; each approval is a new revision
+```
+
+**Reject in Clips.** Yes. Takes already have a `discarded/` folder; the button is missing. Reject moves a take there (kept, never deleted), its slot falls back to the previous approved take or becomes empty, and an edit that used it goes stale.
+
+**Drag audio onto the Timeline.** Yes. Add sound tracks under the edits track (Dialogue, SFX, Music). Drop a file on a track at a time, drag it to move it, trim its ends, set its volume. The Timeline plays picture and sound together. The final mix is still made by `audio_post` (FFmpeg), so what you hear in the browser is a preview of the mix.
+
+**The terminal questions inside the app.** Yes. `./vibe2.sh` will only check the computer and open the browser. The Studio opens on a **Home** screen: your recent productions, *New production* (name it in any form; `lion_mouse` becomes `lion-mouse`), *Start from brief* or *Start from existing clips*, and *Open a folder*.
+
+## 2. Fixed today (pushed, 149 tests pass)
+
+| Your error | Cause | Fix |
+| --- | --- | --- |
+| Studio traceback "approval_line.host: value outside allowed choices" | An old trial (13 Dec, build step 2) wrote hosts as free text, "Claude Code (desktop)" and "Codex Desktop". Today's code only accepts fixed names. | Old free-text hosts are read as the nearest real one (never as the Studio). The Studio rebuilds its state first and reports a broken production in one line, never a traceback. |
+| `lion_mouse` refused, then a KeyError | The name rule wants hyphens; the launcher did not re-ask and crashed reading the error | The launcher turns `lion_mouse` into `lion-mouse`, re-asks on an empty or taken name, and shows the real error |
+| `/tmp/.../scratchpad/review/lm-suspense` in your list | A copy from my own testing was saved to your recent list | Removed; copies in the temp folder are never listed |
+
+## 3. Break sweep, round 1 (26 cases plus a cut and a browser check)
+
+| Case | Result |
+| --- | --- |
+| H.264, WebM, HEVC clips; clip with no sound; 30 fps 1080p next to 24 fps 720p; path with spaces and ü | Accepted |
+| Text file renamed `.mp4`, half-copied mp4, symlink, missing file, PNG as a clip, unknown slot | Refused with a clear message |
+| Remove a filled slot; approve an empty slot or without your note; edit over non-adjacent slots | Refused |
+| Insert 50 slots, then remove them | Works |
+| Cut of 24 fps 720p + 30 fps 1080p + silent clip | Works: 144 frames at 24 fps, 1280×720, sound track kept |
+| Your real Vibe Director clips in your browser (Chromium) | H.264/AAC 1344×768 24 fps: plays. HEVC would not play |
+| **Bug:** a clip in any folder named `rev` or `log` was refused | Fixed: only this production's own `log/` and `rev/` are protected |
+| **Bug:** damaged `state.json` stopped the Studio | Fixed: it is rebuilt from the logs on open |
+| **Bug:** damaged `slots.json` gave a raw Python error | Fixed: one-line message that says how to recover |
+
+## 4. Break points still to test (round 2)
+
+| Area | How it could break | Test |
+| --- | --- | --- |
+| Launch | Port taken; Studio already running; browser not opening; no productions yet; folder moved while open | Start twice; start with none; move the folder mid-session |
+| Two windows | Two tabs or Studio + an agent editing the same slot or file | Concurrent fills, saves and approvals; the second must get a conflict, never a silent overwrite |
+| Drag and drop | Dropping 10 large clips at once; dropping a folder; drop from a browser page; closing the tab mid-upload | Big-file and many-file uploads; half-written files must not appear as takes |
+| Disk | Disk full mid-copy; a 4 GB clip; a clip on an unplugged drive | Fill with no space left; huge file; vanished source |
+| Media | ProRes/HEVC/variable frame rate/odd sizes/portrait; 48 kHz vs 44.1 kHz sound; clips with no sound | Cut and mix each; check sync over a long film |
+| Edits | A covered clip replaced or rejected after the edit was approved; slots reordered; edit longer than its slots | Edit goes stale or stays, per your decision (5a) |
+| Sound (new) | Audio past the end of the film; overlapping music; very long files; mismatched sample rates; deleting a sound file | Mix and preview; final length must equal the picture |
+| Reject (new) | Rejecting the only approved take; rejecting a take an edit uses; rejecting while a cut is locked | Slot, edit and step 11 states afterwards |
+| Old productions | Pre-rev-6, pre-import, hand-edited logs | Open, upgrade, rebuild |
+| Moving and sharing | Production copied to another computer or drive; vibe2 updated with `git pull` mid-production | Relocation check plus open on a copy |
+
+Every case becomes a permanent test, as in round 1.
+
+## 5. Your decisions (break points where the right answer is yours)
+
+| # | Question | My recommendation |
+| --- | --- | --- |
+| a | You replace or reject a clip that an approved edit was made from. | The edit turns **stale** (shown amber) and the cut uses the clips until you re-approve or replace the edit. This is today's behaviour. |
+| b | You reject the approved take of a slot. | The slot falls back to the take approved before it; if there is none, it becomes empty and step 11 reopens. |
+| c | Clips differ in size or frame rate (yours are 1344×768). | The production's own size and fps win; other clips are scaled and padded to fit, never stretched. Today the first clip decides. |
+| d | A clip will not play in the browser (HEVC, ProRes). | Accept it and make a small browser preview copy next to it automatically. The cut still uses the original. |
+| e | Imported clips carry their own sound (H3 dialogue and effects). | Keep it as the Dialogue track and duck the music under it; you can mute it per clip. |
+| f | Removing a production from inside the app. | Move it to an `archive/` folder inside your productions folder, never delete it. |
+| g | The name "Slots". | Rename it **Sequence**: "the film's sequence of clips". Other options: *Reel*, *Cut list*. |
+
+## 6. Who builds what
+
+Same as before. I build the screens (Home, Reject buttons, sound tracks on the Timeline). Neon builds what is behind them. Astra checks and fixes, including running round 2 of the break sweep. I merge.
