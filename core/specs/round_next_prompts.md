@@ -45,7 +45,7 @@ This is a check-and-fix pass, not review only. Work in your own git worktree of 
 Run this after Neon's pass (antigravity/round-next-check), which is done.
 
 ```
-Work in your own git worktree of the vibe2 repo (never switch branches in the owner's vibe2 checkout). Fetch, then create branch sol/copy-prompts from the latest origin/antigravity/round-next-check.
+Work in your own git worktree of the vibe2 repo (never switch branches in the owner's vibe2 checkout). Fetch, then create branch sol/copy-prompts from the latest origin/antigravity/round-next-check, then run git merge origin/claude/build-step-4 (it adds only the updated specs, including section 7; it merges cleanly).
 
 Build "Copy for another tool" exactly as core/specs/round_next_plan.md section 7 describes:
 1. On every prompt the Studio shows (storyboard panels, character, prop and set sheets, first frames, clip prompts for H3 direct and Blender-guided, and the image and clip prompt requests on Sequence slots), add Copy for another tool (the full pack) and Copy text only.
