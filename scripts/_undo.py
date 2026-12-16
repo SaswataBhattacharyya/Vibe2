@@ -68,10 +68,10 @@ def entries(root):
             if row['step'] not in ('07', '09'):
                 found.pop(item, None)
         elif kind in ('preserve', 'discard', 'retire', 'archive'):
-            key = row['outputs'][0]['path'] if kind == 'preserve' else item
+            key = row['outputs'][0]['path'] if kind == 'preserve' and row['step'] != '10' else item
             found[key] = row
         elif kind == 'reject' and row['step'] == '10' and item:
-            found.setdefault(item, row)
+            found[item] = row
         elif kind == 'approve' and row['step'] == '07' and item is None:
             for output in row['outputs']:
                 if output['path'].endswith('/slots.json'):
@@ -88,6 +88,23 @@ def write_order(root, doc, reason):
     save_order(root, reason, {'host': 'studio'})
     changes.write_file(root, ORDER, json_bytes(doc), who={'host': 'studio'},
                        base_hash=changes.current_hash(root, ORDER), reason=reason)
+
+
+def file_replacement(root, clip, source, *, origin, host='studio', reactivate=False, **metadata):
+    """Under the caller's locks, keep the displaced take in place and index its digest."""
+    import takes
+    archived = dict(entries(root))
+    candidates = [(tid, folder) for tid, (state, folder) in takes.take_folders(root, clip).items()
+                  if state in ('approved', 'review') and f'{clip}/{tid}' not in archived]
+    if candidates:
+        tid, previous = max(candidates, key=lambda pair: (pair[1].parent.name == 'review', pair[0]))
+        saved = evidence(root, (previous / 'take.mp4').relative_to(root).as_posix())
+    # A superseded review take can be reactivated in place. An approved
+    # source needs a fresh review copy so Restore never grants approval.
+    report = None if reactivate else takes.file_take(root, clip, source, origin=origin, **metadata)
+    if candidates:
+        event(root, 'preserve', '10', f'{clip}/{tid}', 'take replaced', [saved], host=host)
+    return report
 
 
 def discard(root, item, reason):
@@ -139,7 +156,11 @@ def _restore(root, item, read_slots, reopen):
     kind, step = row['kind'], row['step']
     files = [checked(root, entry) for entry in row['outputs']]
     require(bool(files), 'restore has no verified files')
-    if kind in ('discard', 'reject'):
+    if kind == 'preserve' and step == '10':
+        clip, _ = item.split('/')
+        file_replacement(root, clip, files[0], origin=f'restored {item}',
+                         reactivate=files[0].parent.parent.name == 'review')
+    elif kind in ('discard', 'reject'):
         clip, take = item.split('/')
         source = safe(root, f'10_takes/{clip}/discarded/{take}')
         if kind == 'reject':

@@ -692,7 +692,11 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 return self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'upload size out of range'})
             tmp_dir = root
             import tempfile
-            fd, tmp_name = tempfile.mkstemp(dir=tmp_dir, prefix='.upload-', suffix=ext)
+            try:
+                fd, tmp_name = tempfile.mkstemp(dir=tmp_dir, prefix='.upload-', suffix=ext)
+            except OSError as error:
+                return self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {'error': str(error)})
+            expected = query.get('base_hash', [None])[0]
             tmp_path = Path(tmp_name)
             try:
                 remaining = length
@@ -711,13 +715,15 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                     return self.send_json(HTTPStatus.OK, result)
                 if card:
                     result = packs.import_result(root, card['drop'], tmp_path,
-                                                 tool=tool, filename=fname, who=STUDIO_WHO)
+                                                 tool=tool, filename=fname, who=STUDIO_WHO, base_hash=expected)
                     return self.send_json(HTTPStatus.OK, result)
                 result = slots_import.fill_slot(
                     root, slot_id, tmp_path,
-                    image_id=image_id, origin=fname, who=STUDIO_WHO,
+                    image_id=image_id, origin=fname, base_hash=expected, who=STUDIO_WHO,
                 )
                 return self.send_json(HTTPStatus.OK, result)
+            except changes.Conflict as error:
+                return self.send_json(HTTPStatus.CONFLICT, {'error': str(error)})
             except (Refusal, ValueError, KeyError, UnicodeError) as error:
                 return self.send_json(HTTPStatus.BAD_REQUEST, {'error': str(error)})
             except OSError as error:
@@ -1054,7 +1060,7 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
 
                 if path == '/api/slots/fill':
                     result = slots_import.fill_slot(
-                        root, body.get('slot'), body.get('path'),
+                        root, body.get('slot'), body.get('path'), base_hash=body.get('base_hash'),
                         image_id=body.get('image') or None,
                         who=STUDIO_WHO,
                     )
@@ -1071,7 +1077,7 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 if path == '/api/slots/approve':
                     result = slots_import.approve_slot_or_edit(
                         root,
-                        slot_id=body.get('slot') or None,
+                        slot_id=body.get('slot') or None, base_hash=body.get('base_hash'),
                         edit_id=body.get('edit') or None,
                         take=body.get('take'),
                         owner_note=body.get('owner_note'),

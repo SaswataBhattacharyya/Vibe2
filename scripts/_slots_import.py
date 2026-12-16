@@ -4,6 +4,7 @@ One function (clip_order) decides clip order: 07_clips/slots.json in import mode
 approved 03_shotboard/shotboard.json in pipeline mode. Nothing reads both.
 """
 import argparse
+import hashlib
 from contextlib import nullcontext
 import json
 import os
@@ -44,7 +45,7 @@ def probe_video(path):
     try:
         res = subprocess.run(
             [probe, '-v', 'error', '-select_streams', 'v:0',
-             '-show_entries', 'stream=nb_frames,r_frame_rate,duration:format=duration',
+             '-show_entries', 'stream=nb_frames,r_frame_rate,avg_frame_rate,start_time,duration:format=duration',
              '-of', 'json', str(path)],
             capture_output=True, text=True, timeout=15,
         )
@@ -63,6 +64,20 @@ def probe_video(path):
                     pass
         frames = None
         if streams:
+            stream = streams[0]
+            # VFR MOV headers can stop before the last presentation timestamp.
+            # Inspect the tail only, so long clips don't need a second full decode.
+            if dur and stream.get('avg_frame_rate') != stream.get('r_frame_rate'):
+                start = float(stream.get('start_time') or 0)
+                tail = subprocess.run(
+                    [probe, '-v', 'error', '-select_streams', 'v:0', '-read_intervals',
+                     f'{max(0, start + dur - 2)}%', '-show_entries', 'packet=pts_time,duration_time',
+                     '-of', 'json', str(path)], capture_output=True, text=True, timeout=15)
+                if tail.returncode == 0:
+                    for packet in json.loads(tail.stdout).get('packets', []):
+                        if packet.get('pts_time') and packet.get('duration_time'):
+                            end = float(packet['pts_time']) + float(packet['duration_time']) - start
+                            dur = max(dur, round(end, 6))
             nb = streams[0].get('nb_frames')
             if nb and str(nb).isdigit():
                 frames = int(nb)
@@ -310,16 +325,47 @@ def save_image(root, data, rel, *, previous, history, item, who):
     atomic(dest, data)
 
 
-def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who, source_name=None, tool=None):
-    import takes as takes_mod
+def slot_version(root, cid):
+    """Compare the displayed slot to its state under both writer locks."""
+    import takes
+    folders = takes.take_folders(root, cid)
+    meta = (read_slots(root) or {}).get('slots', {}).get(cid, {})
+    images = [changes.current_hash(root, im['file']) for im in meta.get('images', []) if im.get('file')]
+    versions = []
+    for tid, (state, folder) in sorted(folders.items()):
+        path = safe(root, (folder / 'take.mp4').relative_to(root))
+        versions.append((tid, state, path.stat().st_mtime_ns if path.is_file() else None))
+    events = [row['time'] for row in records(root, 'approvals') if row['step'] == '10'
+              and (row.get('item') or '').startswith(cid + '/')]
+    return hashlib.sha256(json_bytes([meta, images, versions, events, routes.for_clip(routes.read(root), cid)])).hexdigest()
+
+
+def edit_version(root, doc):
+    # An edit approval also accepts the particular takes it covers.
+    metadata = changes.current_hash(root, f"{EDITS_DIR}/{doc['id']}/edit.json")
+    covered = [slot_version(root, cid) for cid in doc['covers']]
+    return hashlib.sha256(json_bytes([metadata, covered])).hexdigest()
+
+
+def check_version(root, cid, expected):
+    if expected is not None:
+        current = slot_version(root, cid)
+        if current != expected:
+            raise changes.Conflict(current, expected)
+
+
+def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who, source_name=None, tool=None, base_hash=None):
     import approve
     import _undo
     root = Path(root).resolve()
     require(isinstance(slot_id, str) and re.fullmatch(CLIP, slot_id), 'invalid slot ID')
+    if base_hash is None:
+        base_hash = slot_version(root, slot_id)
     if image_id:
         require(isinstance(image_id, str) and re.fullmatch(IMAGE_ID, image_id), 'invalid image slot ID')
         src = validate_external_media(str(src_path), 'image', root)
         with approve.lock(root), changes.locked(root):
+            check_version(root, slot_id, base_hash)
             doc = read_slots(root)
             require(doc is not None, 'slots.json is only editable in import mode')
             require(slot_id in doc['slots'], f'unknown slot: {slot_id}')
@@ -350,11 +396,12 @@ def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who, sourc
     # Clip fill -> takes.file_take (copies into a new take; original never moved or changed)
     src = validate_external_media(str(src_path), 'video', root)
     with approve.lock(root), changes.locked(root):
+        check_version(root, slot_id, base_hash)
         require(origin == 'external' or
                 (is_import_mode(root) and routes.for_clip(routes.read(root), slot_id) == 'imported'),
                 'fill needs an imported slot')
-        report = takes_mod.file_take(root, slot_id, src, origin=origin or str(src),
-                                     source_name=source_name, tool=tool)
+        report = _undo.file_replacement(root, slot_id, src, origin=origin or str(src),
+                                        source_name=source_name, tool=tool, host=who['host'])
         req_rel = report['folder'] + '/request.json'
         changes.record(root, req_rel, who=who, reason=f'fill clip slot {slot_id} ({report["take"]})')
     return {'slot': slot_id, **report}
@@ -596,7 +643,7 @@ def approve_slot_or_edit(root, **kwargs):
         return _approve_locked(root, **kwargs)
 
 
-def _approve_locked(root, *, slot_id=None, edit_id=None, take=None, owner_note, host='studio', model='owner, in Vibe2 Studio'):
+def _approve_locked(root, *, base_hash=None, slot_id=None, edit_id=None, take=None, owner_note, host='studio', model='owner, in Vibe2 Studio'):
     import approve as approvals_mod
     import takes as takes_mod
     root = Path(root).resolve()
@@ -607,6 +654,7 @@ def _approve_locked(root, *, slot_id=None, edit_id=None, take=None, owner_note, 
     if slot_id:
         require(slot_id in clip_order(root)['order'], 'unknown clip')
         require(isinstance(slot_id, str) and re.fullmatch(CLIP, slot_id), 'invalid slot ID')
+        check_version(root, slot_id, base_hash)
         folders = takes_mod.take_folders(root, slot_id)
         candidates = [(tid, st, fp) for tid, (st, fp) in folders.items() if st in ('review', 'approved')]
         if take is not None:
@@ -651,6 +699,10 @@ def _approve_locked(root, *, slot_id=None, edit_id=None, take=None, owner_note, 
     existing(root, rel_video)
     doc = parse_json(meta_path.read_text(encoding='utf-8'))
     validate(doc, 'edit_clip')
+    if base_hash is not None:
+        current = edit_version(root, doc)
+        if base_hash != current:
+            raise changes.Conflict(current, base_hash)
     active = approvals(records(root, 'approvals'))
     order = clip_order(root, active)['order']
     covers = doc['covers']
@@ -721,8 +773,11 @@ def collect_slots_data(root, active=None, route_data=None):
     except (OSError, ValueError):
         approved_takes = _approved_take_ids(active)
     approval_rows = records(root, 'approvals')
-    recent_discard = {row['item'].split('/')[0] for row in approval_rows
-                      if row['kind'] in ('discard', 'reject') and row['step'] == '10' and row['item']}
+    import _undo
+    superseded = {key for key, event in _undo.entries(root)
+                  if event['step'] == '10' and event['kind'] == 'preserve'}
+    discarded = {row['item'] for row in approval_rows
+                 if row['kind'] in ('discard', 'reject') and row['step'] == '10' and row['item']}
     board_notes = ({c['clip']: c.get('note', '') for c in board.get('clip_plan', [])}
                    if board else {})
     slot_rows = []
@@ -730,6 +785,8 @@ def collect_slots_data(root, active=None, route_data=None):
         meta = (slots_doc['slots'].get(cid, {}) if slots_doc else {})
         label = meta.get('label', '') or board_notes.get(cid, '')
         folders = takes_mod.take_folders(root, cid)
+        folders = {tid: value for tid, value in folders.items()
+                   if value[0] != 'review' or f'{cid}/{tid}' not in superseded}
         app_take = approved_takes.get(cid)
         chosen_take = None
         chosen_state = None
@@ -743,7 +800,10 @@ def collect_slots_data(root, active=None, route_data=None):
             chosen_state, chosen_dir = folders[app_take]
         else:
             review_or_app = [(tid, st, fp) for tid, (st, fp) in folders.items() if st in ('approved', 'review')]
-            if review_or_app and (app_take or cid not in recent_discard or restored):
+            if not app_take:
+                last = max((item.split('/')[-1] for item in discarded if item.startswith(cid + '/')), default='')
+                review_or_app = [entry for entry in review_or_app if entry[0] > last or entry[0] in restored]
+            if review_or_app:
                 chosen_take, chosen_state, chosen_dir = max(review_or_app,
                     key=lambda candidate: (candidate[1] == 'review' and candidate[0] in restored, candidate[0]))
 
@@ -806,6 +866,7 @@ def collect_slots_data(root, active=None, route_data=None):
 
         slot_rows.append({
             'id': cid,
+            'version': slot_version(root, cid),
             'label': label,
             'status': status,
             'source': source,
@@ -832,6 +893,7 @@ def collect_slots_data(root, active=None, route_data=None):
             reason, restore_items = '', []
         edits_rows.append({
             'id': ed['id'],
+            'version': edit_version(root, ed),
             'label': ed['label'],
             'file': preview.relative_to(root).as_posix() if preview.is_file() else ed['file'],
             'covers': ed['covers'],

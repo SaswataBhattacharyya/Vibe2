@@ -677,7 +677,7 @@ async function uploadPromptResult(element, file) {
   if (!file || !canWrite) return;
   const wrapper = element.closest('[data-pack-prompt]');
   const query = new URLSearchParams({prompt: wrapper.dataset.packPrompt,
-    tool: wrapper.querySelector('[data-pack-tool]').value});
+    base_hash: wrapper.dataset.version, tool: wrapper.querySelector('[data-pack-tool]').value});
   try {
     const response = await fetch('/api/prompts/upload?' + query, {
       method: 'POST', headers: prodHeaders({'X-Filename': encodeURIComponent(file.name)}), body: file,
@@ -753,7 +753,7 @@ function renderPromptPane(ckey, pitem) {
         : `<span class="chip" style="color:var(--green)">traced · ${esc((h.trace || {}).target || '')}</span>`;
       return `<div style="margin:8px 0"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="note">${esc(h.name)}</span>${hBadge}</div><pre>${esc(h.text)}</pre></div>`;
     }).join('')}</details>` : '';
-  return `<div data-pack-prompt="${esc(pitem.prompt)}">${confHtml}<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+  return `<div data-pack-prompt="${esc(pitem.prompt)}" data-version="${esc(pitem.version || '')}">${confHtml}<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
     ${badge}${pitem.prompt ? `<span class="code">${esc(pitem.prompt)}</span>` : ''}
     ${applied.length ? `<span class="note">Applied rules: ${applied.map(esc).join(', ')}</span>` : ''}
   </div>${renderedLines}${editor}${renderPack(pitem)}${hist}</div>`;
@@ -1634,8 +1634,11 @@ async function postSlots(path, payload, done) {
   return res.body;
 }
 
+function slotVersion(id) {
+  return [...slotsData().slots, ...slotsData().edits].find(row => row.id === id)?.version || '';
+}
 async function uploadToSlot(file, slot, image) {
-  const q = new URLSearchParams({slot});
+  const q = new URLSearchParams({slot, base_hash:slotVersion(slot)});
   if (image) q.set('image', image);
   const res = await fetch('/api/slots/upload?' + q, {method: 'POST', body: file,
     headers: prodHeaders({'Content-Type': file.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name)})});
@@ -1651,14 +1654,14 @@ function slotPathModal(slot, image, replace) {
     <p class="note">Give the full path of a ${image ? 'picture' : 'clip'} on this computer. It is copied into the production; the original is never moved or changed.</p>
     <input id="sp-path" style="width:100%" placeholder="/path/to/${image ? 'image.png' : 'clip.mp4'}">
     <div class="actions"><button class="btn" data-close-modal>Cancel</button>
-      <button class="btn primary" data-sp-submit data-slot="${esc(slot)}" data-image="${esc(image || '')}">Add</button></div>`);
+      <button class="btn primary" data-sp-submit data-version="${slotVersion(slot)}" data-slot="${esc(slot)}" data-image="${esc(image || '')}">Add</button></div>`);
 }
 
 function approveSlotModal(kind, id, take = '') {
   openModal(`<h2>Approve ${kind === 'edit' ? 'edit' : 'slot'} ${esc(id)}</h2>
     <label>Your note <input id="as-note" style="width:100%" value="Approved in Vibe2 Studio"></label>
     <div class="actions"><button class="btn" data-close-modal>Cancel</button>
-      <button class="btn primary" data-as-submit="${kind}:${esc(id)}" data-approve-take="${esc(take)}">Approve</button></div>`);
+      <button class="btn primary" data-as-submit="${kind}:${esc(id)}" data-version="${slotVersion(id)}" data-approve-take="${esc(take)}">Approve</button></div>`);
 }
 
 function addEditModal() {
@@ -1697,7 +1700,7 @@ document.addEventListener('click', async e => {
   if (sp) {
     const path = $('#sp-path').value.trim();
     if (!path) return;
-    if (await postSlots('/api/slots/fill', {slot: sp.dataset.slot, image: sp.dataset.image || null, path}, 'Added')) closeModal();
+    if (await postSlots('/api/slots/fill', {slot: sp.dataset.slot, base_hash:sp.dataset.version, image: sp.dataset.image || null, path}, 'Added')) closeModal();
     return;
   }
   const ap = e.target.closest('[data-slot-approve]');
@@ -1707,7 +1710,7 @@ document.addEventListener('click', async e => {
   const as = e.target.closest('[data-as-submit]');
   if (as) {
     const [kind, id] = as.dataset.asSubmit.split(':');
-    const body = kind === 'edit' ? {edit: id} : {slot: id, take:as.dataset.approveTake || null};
+    const body = kind === 'edit' ? {edit: id, base_hash:as.dataset.version} : {slot: id, base_hash:as.dataset.version, take:as.dataset.approveTake || null};
     if (await postSlots('/api/slots/approve', Object.assign(body, {owner_note: $('#as-note').value.trim()}), id + ' approved')) closeModal();
     return;
   }
@@ -1772,7 +1775,7 @@ document.addEventListener('drop', async e => {
   if (!files.length) {
     const text = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').trim();
     const path = text.startsWith('file://') ? decodeURIComponent(new URL(text).pathname) : text;
-    if (path) await postSlots('/api/slots/fill', {slot: d.dataset.dropSlot, image: d.dataset.dropImage || null, path}, 'Added');
+    if (path) await postSlots('/api/slots/fill', {slot: d.dataset.dropSlot, base_hash:slotVersion(d.dataset.dropSlot), image: d.dataset.dropImage || null, path}, 'Added');
     return;
   }
   // Several clips dropped on one slot fill it and the slots after it, inserting new ones as needed.

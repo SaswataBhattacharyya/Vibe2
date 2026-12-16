@@ -1,6 +1,7 @@
 """Reference packs and external results for Studio prompt cards."""
 from contextlib import contextmanager
 from math import gcd
+import hashlib
 import os
 from pathlib import PurePosixPath
 import re
@@ -9,7 +10,7 @@ import stat
 from zipfile import ZIP_STORED, ZipFile
 
 import clips
-from _production import approvals, safe, working
+from _production import approvals, atomic, safe, working
 from _schema import Refusal, parse_json, require
 
 IMAGE = {'.png', '.jpg', '.jpeg', '.webp'}
@@ -135,9 +136,14 @@ def add_packs(root, items, *, rows, board, slots, refs, route, stale, state):
 
         stale_match = any(affects_prompt(row) for row in [*stale.get('items', []), *state.get('stale', [])])
         item.update(kind=kind, make=make, bring=bring, drop=drop, stale=bool(item['trace_stale'] or stale_match))
+        if drop and drop.get('slot'):
+            from _slots_import import slot_version
+            item['version'] = slot_version(root, drop['slot'])
         if drop and drop.get('path'):
             try:
                 result = safe(root, drop['path'])
+                from _changes import current_hash
+                item['version'] = current_hash(root, drop['path']) or 'missing'
                 if result.is_file():
                     item['external_result'] = drop['path']
             except Refusal:
@@ -175,7 +181,7 @@ def zip_references(root, bring, target):
                 shutil.copyfileobj(source, dest)
 
 
-def import_result(root, drop, source, *, tool, filename, who):
+def import_result(root, drop, source, *, tool, filename, who, base_hash=None):
     """File a drop using the same validation and storage as Sequence."""
     import subprocess
     import approve
@@ -185,11 +191,11 @@ def import_result(root, drop, source, *, tool, filename, who):
 
     if 'slot' in drop:
         return sequence.fill_slot(root, drop['slot'], source, image_id=drop.get('image'),
-                                  origin='external', tool=tool, source_name=filename, who=who)
+                                  origin='external', tool=tool, source_name=filename, who=who, base_hash=base_hash)
     rel = drop['path']
     result = safe(root, rel)
     source = sequence.validate_external_media(str(source), 'image', root)
-    image_bytes = source.read_bytes()
+    original = image_bytes = source.read_bytes()
     if source.suffix.lower() != '.png':
         try:
             converted = subprocess.run(
@@ -203,6 +209,15 @@ def import_result(root, drop, source, *, tool, filename, who):
         require(converted.returncode == 0 and converted.stdout.startswith(b'\x89PNG'), 'could not convert image to PNG')
         image_bytes = converted.stdout
     with approve.lock(root), changes.locked(root):
+        current = changes.current_hash(root, rel) or 'missing'
+        if base_hash is not None and current != base_hash:
+            raise changes.Conflict(current, base_hash)
+        if source.suffix.lower() != '.png':
+            name = hashlib.sha256(original).hexdigest() + source.suffix.lower()
+            saved = safe(root, result.parent.relative_to(root) / 'originals' / name)
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            if not saved.exists():
+                atomic(saved, original)
         sequence.save_image(root, image_bytes, rel, previous=rel if result.is_file() else None,
                             history=f'{result.parent.relative_to(root).as_posix()}/history', item=rel, who=who)
         description = f'Imported external image {filename}'
