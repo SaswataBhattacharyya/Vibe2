@@ -392,6 +392,12 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 return None, None
             return active_root, current
 
+        def end_headers(self):
+            buf = getattr(self, '_headers_buffer', ())
+            if not any(line.lower().startswith(b'cache-control:') for line in buf):
+                self.send_header('Cache-Control', 'no-store')
+            super().end_headers()
+
         def send_json(self, status, body):
             data = json.dumps(body, sort_keys=True, ensure_ascii=False).encode('utf-8')
             try:

@@ -394,8 +394,10 @@ function markdown(md, beatColor) {
   }
   flush(); return out.join('');
 }
+let stateRevision = 0;
 function img(path, alt, cls = '') {
-  return path ? `<img class="${cls}" src="${url(path)}" alt="${esc(alt)}" loading="lazy" data-zoom>` : `<div class="empty">Empty slot · ${esc(alt)}</div>`;
+  const src = path ? url(path) + (LIVE && stateRevision ? (path.includes('?') ? '&' : '?') + 'v=' + stateRevision : '') : '';
+  return path ? `<img class="${cls}" src="${src}" alt="${esc(alt)}" loading="lazy" data-zoom>` : `<div class="empty">Empty slot · ${esc(alt)}</div>`;
 }
 
 /* ---------- API helpers & production identity (Item A) ---------- */
@@ -509,6 +511,7 @@ async function refreshState(fromSse = false, changedFiles = null) {
       }
     }
     D = next;
+    stateRevision += 1;
     promptsData = D.prompts || {items: []};
     learningData = D.pending_learning || {pending: {}, pending_count: 0, proposals: []};
     if (fromSse && hasMountedDirtyCard()) {

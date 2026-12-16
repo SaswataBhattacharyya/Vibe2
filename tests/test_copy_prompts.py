@@ -227,3 +227,20 @@ class PromptEndpoints(unittest.TestCase):
                                      self.img_png.read_bytes(), {'X-Filename': self.img_png.name})
         self.assertEqual(status, 400, response)
         self.assertEqual((self.prod / 'state.json').read_bytes(), snapshot)
+
+    def test_overwritten_image_is_served_no_store_with_updated_bytes(self):
+        self.post('slots/insert', {'count': 1})
+        image = self.post('slots/image', {'slot': 'C01', 'role': 'first_frame'})['image']['id']
+        self.post('slots/prompt', {'slot': 'C01', 'kind': 'image', 'image': image})
+        image_prompt = f'09_first_frames/C01/{image}.prompt.md'
+        put(self.prod, image_prompt, 'Frame prompt.')
+        first = self.upload(image_prompt, self.img_png)['image']['file']
+        with urlopen(self.base_url + '/' + first) as resp:
+            self.assertEqual(resp.headers.get('Cache-Control'), 'no-store')
+            self.assertEqual(resp.read(), self.img_png.read_bytes())
+        second_file = self.fixtures / 'second_cache.png'
+        second_file.write_bytes(self.img_png.read_bytes() + b'updated')
+        self.upload(image_prompt, second_file, tool='Krita')
+        with urlopen(self.base_url + '/' + first + '?v=2') as resp:
+            self.assertEqual(resp.headers.get('Cache-Control'), 'no-store')
+            self.assertEqual(resp.read(), second_file.read_bytes())
