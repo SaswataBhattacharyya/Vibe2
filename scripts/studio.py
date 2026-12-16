@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -101,9 +102,10 @@ def load_recent(current, recent_path=None):
     ordered = [current_str] + [p for p in paths if p != current_str]
     valid = []
     seen = set()
+    temp = Path(tempfile.gettempdir()).resolve()
     for item in ordered:
         resolved = str(Path(item).resolve())
-        if resolved in seen:
+        if resolved in seen or (resolved != current_str and Path(resolved).is_relative_to(temp)):
             continue
         if _is_production(Path(resolved)):
             seen.add(resolved)
@@ -954,7 +956,17 @@ def main():
         return 2
     save_recent(root)
     if _safe_regular_file(root, 'state.json') is not None:
-        build_studio.build(root)
+        try:
+            # state.json is derived from the logs: rebuild it first, so a damaged one heals.
+            with approvals.lock(root):
+                rows = records(root, 'approvals')
+                approvals.refresh_selections(root, rows)
+                approvals.rebuild(root, rows, records(root, 'jobs'))
+            build_studio.build(root)
+        except (Refusal, OSError, ValueError) as error:
+            print(f'Vibe2 Studio cannot open {root.name}: {error}', file=sys.stderr)
+            print(json.dumps({'error': str(error), 'exit_code': 2}))
+            return 2
     try:
         server = serve(root, args.port)
     except OSError as error:

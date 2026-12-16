@@ -75,12 +75,16 @@ def probe_video(path):
         return None, None
 
 
-def validate_external_media(path, kind):
+def validate_external_media(path, kind, root=None):
     """Validate an external file for fill/edit: regular file, never a symlink, video/image ext."""
     require(isinstance(path, str) and path.strip(), 'path is required')
     raw = Path(path.strip()).expanduser()
-    require('..' not in raw.parts and not {'log', 'rev'}.intersection(raw.absolute().parts),
-            'protected source path')
+    require('..' not in raw.parts, 'protected source path')
+    # Only this production's own logs and frozen revisions are protected; a folder elsewhere
+    # that happens to be called "rev" or "log" is fine.
+    if root is not None and raw.absolute().is_relative_to(Path(root).resolve()):
+        inside = raw.absolute().relative_to(Path(root).resolve()).parts
+        require(not {'log', 'rev'}.intersection(inside), 'protected source path')
     require(not any(parent.is_symlink() for parent in raw.parents), 'symlink in source path')
     try:
         st = os.lstat(raw)
@@ -117,7 +121,10 @@ def read_slots(root):
         return None
     if not path.is_file() or path.is_symlink():
         return None
-    doc = parse_json(path.read_text(encoding='utf-8'))
+    try:
+        doc = parse_json(path.read_text(encoding='utf-8'))
+    except ValueError as error:
+        raise Refusal(f'{SLOTS_FILE} is damaged ({error}); restore it from 07_clips/rev/ or undo the hand edit') from error
     validate(doc, 'slots')
     require(len(set(doc['order'])) == len(doc['order']) == len(doc['slots'])
             and set(doc['order']) == set(doc['slots']), 'slot order must contain each slot exactly once')
@@ -282,7 +289,7 @@ def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who):
     require(isinstance(slot_id, str) and re.fullmatch(CLIP, slot_id), 'invalid slot ID')
     if image_id:
         require(isinstance(image_id, str) and re.fullmatch(IMAGE_ID, image_id), 'invalid image slot ID')
-        src = validate_external_media(str(src_path), 'image')
+        src = validate_external_media(str(src_path), 'image', root)
         with changes.locked(root):
             doc = read_slots(root)
             require(doc is not None, 'slots.json is only editable in import mode')
@@ -308,7 +315,7 @@ def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who):
         return {'slot': slot_id, 'image': entry}
 
     # Clip fill -> takes.file_take (copies into a new take; original never moved or changed)
-    src = validate_external_media(str(src_path), 'video')
+    src = validate_external_media(str(src_path), 'video', root)
     with changes.locked(root):
         require(is_import_mode(root) and routes.for_clip(routes.read(root), slot_id) == 'imported',
                 'fill needs an imported slot')
@@ -469,7 +476,7 @@ def edit_status(edit_doc, order, active, selected=None):
 
 def add_edit(root, src_path, covers, label, *, who):
     root = Path(root).resolve()
-    src = validate_external_media(str(src_path), 'video')
+    src = validate_external_media(str(src_path), 'video', root)
     require(isinstance(covers, list) and covers and all(isinstance(c, str) and re.fullmatch(CLIP, c) for c in covers),
             'covers must be a non-empty list of clip IDs')
     info = clip_order(root)

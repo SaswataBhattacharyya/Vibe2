@@ -96,14 +96,38 @@ def atomic(path, content):
         Path(temp).unlink(missing_ok=True)
 
 
+HOSTS = ('claude-code', 'claude-desktop', 'codex', 'antigravity', 'studio', 'other')
+
+
+def legacy_host(value):
+    """Early trial logs wrote hosts as free text ("Claude Code (desktop)", "Codex Desktop").
+    Read them as the nearest real host, never as the Studio; the log itself is not rewritten."""
+    if not isinstance(value, str) or value in HOSTS:
+        return value
+    text = value.lower()
+    if 'claude code' in text or 'claude-code' in text:
+        return 'claude-code'
+    if 'claude' in text:
+        return 'claude-desktop'
+    for host in ('codex', 'antigravity'):
+        if host in text:
+            return host
+    return 'other'
+
+
 def records(root, name):
     path = safe(root, 'log/' + name + '.jsonl')
     kind = {'approvals': 'approval_line', 'jobs': 'job_line'}[name]
     rows = []
     if path.exists():
-        for line in path.read_text(encoding='utf-8').splitlines():
+        for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
             row = parse_json(line)
-            validate(row, kind)
+            if 'host' in row and row['host'] != legacy_host(row['host']):
+                row = dict(row, host=legacy_host(row['host']))
+            try:
+                validate(row, kind)
+            except Refusal as error:
+                raise Refusal(f'log/{name}.jsonl line {number}: {error}') from error
             rows.append(row)
     return rows
 

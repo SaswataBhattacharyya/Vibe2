@@ -90,5 +90,67 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual([path.name for path in check_relocation.files(folder)], ['note.md'])
 
 
+    # 2026-12-16 owner run: an old trial log, a bad name, a scratch path in the list.
+    def test_old_trial_hosts_are_read_not_crashed_on(self):
+        from _production import records
+        production = self.temp / 'old-trial'
+        new_production.create('old-trial', production)
+        subprocess.run([sys.executable, str(ROOT / 'scripts' / 'approve.py'), str(production), 'ask', '--step', '01',
+                        '--question', 'Which ending?', '--host', 'claude-code', '--model', 'test'],
+                       check=True, capture_output=True)
+        log = production / 'log' / 'approvals.jsonl'
+        line = json.loads(log.read_text().splitlines()[-1])
+        log.write_text(json.dumps({**line, 'host': 'Claude Code (desktop)'}) + '\n' + json.dumps({**line, 'host': 'Codex Desktop'}) + '\n')
+        self.assertEqual([row['host'] for row in records(production, 'approvals')], ['claude-code', 'codex'])
+        log.write_text(json.dumps({**line, 'host': 'Vibe2 Studio'}) + '\n')
+        self.assertEqual(records(production, 'approvals')[0]['host'], 'other')  # never the Studio
+
+    def test_studio_reports_a_broken_production_instead_of_a_traceback(self):
+        production = self.temp / 'broken'
+        new_production.create('broken', production)
+        (production / 'log' / 'approvals.jsonl').write_text('{"kind": "approve"}\n')
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'studio.py'), str(production), '--port', '0'],
+                                capture_output=True, text=True, timeout=60, env={**os.environ, 'HOME': str(self.temp)})
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn('Traceback', result.stderr)
+        self.assertIn('cannot open broken', result.stderr)
+
+    def test_scratch_copies_are_not_listed_as_recent(self):
+        import tempfile as tf
+        real = Path.home() / 'not-a-temp-production'
+        recent = self.temp / 'recent.json'
+        scratch = Path(tf.mkdtemp()) / 'copy'
+        self.addCleanup(shutil.rmtree, scratch.parent, ignore_errors=True)
+        new_production.create('copy', scratch)
+        recent.write_text(json.dumps({'paths': [str(scratch)]}))
+        self.assertEqual(studio.load_recent(self.temp / 'elsewhere', recent_path=recent), [])
+        self.assertEqual(studio.load_recent(scratch, recent_path=recent), [str(scratch.resolve())])
+
+
+    def test_media_in_a_folder_called_rev_elsewhere_is_fine(self):
+        import _slots_import
+        folder = self.temp / 'Videos' / 'rev'
+        folder.mkdir(parents=True)
+        clip = folder / 'clip.mp4'
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=24', '-t', '1',
+                        '-pix_fmt', 'yuv420p', str(clip)], check=True)
+        production = self.temp / 'prod'
+        new_production.create('prod', production, start='import')
+        self.assertEqual(_slots_import.validate_external_media(str(clip), 'video', production), clip)
+        inside = production / 'log' / 'clip.mp4'
+        shutil.copy(clip, inside)
+        with self.assertRaisesRegex(Exception, 'protected source path'):
+            _slots_import.validate_external_media(str(inside), 'video', production)
+
+    def test_damaged_slot_list_is_reported_plainly(self):
+        import _slots_import
+        from _schema import Refusal
+        production = self.temp / 'prod'
+        new_production.create('prod', production, start='import')
+        (production / '07_clips' / 'slots.json').write_text('{broken')
+        with self.assertRaisesRegex(Refusal, 'slots.json is damaged'):
+            _slots_import.read_slots(production)
+
+
 if __name__ == '__main__':
     unittest.main()

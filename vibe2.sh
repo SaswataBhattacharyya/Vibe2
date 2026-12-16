@@ -224,8 +224,12 @@ if recent.is_file():
         pass
 if root.is_dir():
     paths += sorted(str(p) for p in root.iterdir() if p.is_dir())
+import tempfile
+temp = Path(tempfile.gettempdir()).resolve()
 for path in paths:
     p = Path(path)
+    if p.resolve().is_relative_to(temp):
+        continue  # scratch and test copies
     if str(p) not in seen and ((p / 'project.json').is_file() or (p / 'state.json').is_file()):
         seen.add(str(p)); rows.append(str(p))
 print('\n'.join(rows))
@@ -248,11 +252,22 @@ start() {
     read -r -p "Choose [1]: " reply; reply="${reply:-1}"
     if [[ "$reply" =~ ^[Nn] ]]; then
       local start_mode="brief" mode_reply
-      read -r -p "Short name for the new production (lowercase-words-with-hyphens): " slug
+      while :; do
+        read -r -p "Name for the new production (for example lion-mouse): " slug
+        # lion_mouse, "Lion Mouse" -> lion-mouse
+        slug="$(printf '%s' "$slug" | tr '[:upper:]_ ' '[:lower:]--' | tr -cd 'a-z0-9-' | sed 's/--*/-/g; s/^-//; s/-$//')"
+        if [ -z "$slug" ]; then say "  use letters, numbers and hyphens"; continue; fi
+        if [ -e "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["productions_root"])' "$CONFIG")/$slug" ]; then
+          say "  $slug already exists; choose another name"; continue; fi
+        say "  name: $slug"; break
+      done
       read -r -p "Start from (b)rief or (i)mport existing clips? [b/i]: " mode_reply
       [[ "$mode_reply" =~ ^[Ii] ]] && start_mode="import"
-      production="$("$PY" "$HERE/scripts/new_production.py" "$slug" --start "$start_mode" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["production"])')" ||
-        die "could not create the production"
+      local created
+      created="$("$PY" "$HERE/scripts/new_production.py" "$slug" --start "$start_mode" 2>&1)"
+      production="$(printf '%s' "$created" | "$PY" -c 'import json,sys
+try: print(json.load(sys.stdin)["production"])
+except Exception: sys.exit(1)')" || die "could not create the production: $created"
       ok "created $production ($start_mode)"
     elif [[ "$reply" =~ ^[0-9]+$ ]] && [ "$reply" -ge 1 ] && [ "$reply" -le "${#found[@]}" ]; then
       production="${found[$((reply - 1))]}"
