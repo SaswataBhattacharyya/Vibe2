@@ -1422,8 +1422,12 @@ function timelineView() {
   const info = pick ? (pick.kind === 'edit'
       ? `<b>${esc(pick.edit.label || pick.id)}</b><div class="note">Edit of ${esc(pick.covers.join(' + '))}${pick.edit.origin ? ' · from ' + esc(pick.edit.origin.split('/').slice(-2).join('/')) : ''}</div>
          <div class="note">${esc(pick.edit.reason || pick.edit.status || '')}</div>
-         ${canWrite ? undoButton('retire', pick.id, 'Retire edit') : ''}
-         ${pick.edit.status === 'stale' ? '<button class="btn" data-goto-tab="bin">Open Bin</button>' : ''}${pick.edit.status !== 'approved' && slotsData().live && canWrite ? `<button class="btn primary" data-edit-approve="${esc(pick.id)}" style="margin-top:8px">Approve edit</button>` : ''}`
+         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+           ${canWrite ? undoButton('retire', pick.id, 'Retire edit') : ''}
+           ${pick.edit.status === 'stale' && canWrite ? (pick.edit.restore_items || []).map(it => undoButton('restore', it, 'Restore ' + it)).join(' ') : ''}
+           ${pick.edit.status === 'stale' ? '<button class="btn" data-goto-tab="bin">Open Bin</button>' : ''}
+           ${pick.edit.status !== 'approved' && slotsData().live && canWrite ? `<button class="btn primary" data-edit-approve="${esc(pick.id)}">${pick.edit.status === 'stale' ? 'Re-approve edit' : 'Approve edit'}</button>` : ''}
+         </div>`
       : `<b>${esc(pick.id)}</b><div class="note">${esc(pick.slot.label || '')}</div><div class="note">${esc(pick.slot.status)}${pick.slot.source ? ' · ' + esc(pick.slot.source) : ''}</div>
          ${pick.slot.source === "imported" && canWrite ? muteCheckbox(pick.id) : ""}
          <button class="btn" data-goto-tab="slots" style="margin-top:8px">Open in Sequence</button>`)
@@ -1450,7 +1454,7 @@ function timelineView() {
       <div class="tl-head" id="tl-head" style="left:0;display:none"></div>
       <div class="tl-ruler">${ruler}</div>
       <div class="tl-row"><div class="tl-label">Clips</div>${L.clips.map(b => block(b, slotColor(b))).join('')}</div>
-      <div class="tl-row"><div class="tl-label">Edits</div>${L.edits.length ? L.edits.map(b => block(b, 'var(--violet)')).join('')
+      <div class="tl-row"><div class="tl-label">Edits</div>${L.edits.length ? L.edits.map(b => block(b, b.edit.status === 'stale' ? 'var(--amber)' : 'var(--violet)')).join('')
         : '<div class="note" style="padding:18px 8px">No edits yet. Add your stitched C02+C03 here.</div>'}</div>
       ${soundTracks(L.clips, coveredByEdit)}
     </div></div>
@@ -1654,7 +1658,13 @@ function binRow(row) {
     ${preview} ${restoreButton(row.key)}</article>`;
 }
 function binView() {
-  const stale = [...(D.state.stale || []), ...(D.stale?.items || [])];
+  const seenStale = new Set();
+  const stale = [...(D.state.stale || []), ...(D.stale?.items || [])].filter(item => {
+    const key = (item.path || item.file) || ((item.step || '') + '|' + (item.item || '') + '|' + (item.reason || ''));
+    if (seenStale.has(key)) return false;
+    seenStale.add(key);
+    return true;
+  });
   return `<h2>Bin</h2><a href="/home">Production archive</a><h3>Stale now</h3>
     ${stale.length ? stale.map(item => {
       const file = item.path || item.file || '';
@@ -1764,7 +1774,7 @@ document.addEventListener('change', event => {
   if (target.matches('[data-muted-clip]')) saveSound({action:'mute', clip:target.dataset.mutedClip, muted:target.checked});
 });
 document.addEventListener('click', async event => {
-  const target = event.target.closest('button');
+  const target = event.target.closest('button, a[data-stale-destination]');
   if (!target) return;
   if (target.matches('[data-sequence-history]')) {
     openModal(`<h2>Sequence history</h2>${binItems('07').map(binRow).join('') || 'No earlier orders.'}
@@ -1792,9 +1802,10 @@ document.addEventListener('click', async event => {
     if (res.ok) { $('#bin-archives').replaceChildren(); await binArchives(); }
   } else if (target.dataset.undoAction) {
     const {undoAction:action, undoItem:item} = target.dataset;
+    const inModal = !!target.closest('#modal');
     const reason = action === 'restore' ? '' : prompt('Why are you ' + (action === 'retire' ? 'retiring ' : 'rejecting ') + item + '?');
     if (action !== 'restore' && !reason?.trim()) return;
-    if (await postSlots('/api/undo', {action,item,reason}, action === 'restore' ? 'Restored for review' : 'Moved to Bin')) closeModal();
+    if (await postSlots('/api/undo', {action,item,reason}, action === 'restore' ? 'Restored for review' : 'Moved to Bin') && inModal) closeModal();
   } else if (target.dataset.soundItem && canWrite) {
     const track = sound().tracks.find(t => t.id === target.dataset.soundItem);
     if (!track) return;

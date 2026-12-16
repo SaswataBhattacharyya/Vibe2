@@ -197,3 +197,35 @@ class RoundNextTest(unittest.TestCase):
         self.assertTrue((self.prod / late['file']).is_file())
         self.take('restore', self.history('12')[0]['key'])
         self.assertIn(late, self.call('/api/sound')[1]['tracks'])
+
+    def test_stale_edit_reports_changed_clip_and_restore_items(self):
+        self.post('slots/insert', count=2)
+        self.fill('C01')
+        self.fill('C02')
+        self.approve_sequence()
+        self.approve_take('C01')
+        self.approve_take('C02')
+        self.post('edits/add', path=str(self.clip_36), covers=['C01', 'C02'])
+        self.post('slots/approve', edit='E01', owner_note='Approve edit')
+        self.take('reject', 'C02/T001')
+
+        ed = self.snapshot()['slots']['edits'][0]
+        self.assertEqual(ed['status'], 'stale')
+        self.assertIn('C02', ed['reason'])
+        self.assertIn('T001', ed['reason'])
+        self.assertEqual(ed['restore_items'], ['C02/T001'])
+
+        self.take('restore', 'C02/T001')
+        self.approve_take('C02', 'T001')
+        ed_after = self.snapshot()['slots']['edits'][0]
+        self.assertEqual(ed_after['status'], 'approved')
+        self.assertEqual(ed_after['reason'], '')
+        self.assertEqual(ed_after['restore_items'], [])
+
+    def test_studio_template_stale_bin_links_amber_edit_and_modal_guard(self):
+        tpl = (fixtures.ROOT / 'scripts' / 'studio_template.html').read_text(encoding='utf-8')
+        self.assertIn("closest('button, a[data-stale-destination]')", tpl)
+        self.assertIn("b.edit.status === 'stale' ? 'var(--amber)' : 'var(--violet)'", tpl)
+        self.assertIn('const seenStale = new Set();', tpl)
+        self.assertIn("const inModal = !!target.closest('#modal');", tpl)
+        self.assertIn("'Restore ' + it", tpl)

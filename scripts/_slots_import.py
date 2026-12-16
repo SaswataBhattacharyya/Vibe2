@@ -481,6 +481,33 @@ def timeline_edits(root, active, order):
         yield doc, status
 
 
+def _stale_edit_details(root, edit_doc, order, active, selected=None):
+    """Describe why an approved edit is stale and list Bin keys that can restore its covered takes."""
+    from _undo import entries as bin_entries
+    covers = edit_doc.get('covers') or []
+    reasons = []
+    restore_items = []
+    if not _contiguous_in_order(covers, order):
+        missing = [cid for cid in covers if cid not in order]
+        if missing:
+            reasons.append(f'covered slot(s) removed: {", ".join(missing)}')
+        else:
+            reasons.append(f'covered slots {", ".join(covers)} are no longer contiguous')
+    current_takes = selected if selected is not None else _approved_take_ids(active)
+    recorded = edit_doc.get('cover_takes') or {}
+    bin_keys = {key for key, _row in bin_entries(root)}
+    for cid in covers:
+        cur = current_takes.get(cid)
+        rec = recorded.get(cid)
+        if cur != rec:
+            reasons.append(f'{cid} changed (was {rec or "none"}, now {cur or "empty"})')
+            if rec and f'{cid}/{rec}' in bin_keys:
+                restore_items.append(f'{cid}/{rec}')
+    if not reasons:
+        reasons.append('A covered take, route or sequence order changed')
+    return '; '.join(reasons), restore_items
+
+
 def edit_status(edit_doc, order, active, selected=None):
     """Compute effective status of an edit clip per §5 staleness rules."""
     eid = edit_doc['id']
@@ -778,19 +805,28 @@ def collect_slots_data(root, active=None, route_data=None):
         })
 
     edits_rows = []
+    try:
+        selected = edit.selected_takes(root, active)
+    except (OSError, ValueError):
+        selected = {}
     for ed, st in timeline_edits(root, active, order):
         dur = ed.get('duration_s')
         if dur is None:
             vpath = safe(root, ed['file'])
             dur, _ = probe_video(vpath)
         preview = safe(root, f"{EDITS_DIR}/{ed['id']}/browser.mp4")
+        if st == 'stale':
+            reason, restore_items = _stale_edit_details(root, ed, order, active, selected)
+        else:
+            reason, restore_items = '', []
         edits_rows.append({
             'id': ed['id'],
             'label': ed['label'],
             'file': preview.relative_to(root).as_posix() if preview.is_file() else ed['file'],
             'covers': ed['covers'],
             'status': st,
-            'reason': 'A covered take, route or sequence order changed' if st == 'stale' else '',
+            'reason': reason,
+            'restore_items': restore_items,
             'origin': ed.get('origin'),
             'duration_s': dur,
         })
