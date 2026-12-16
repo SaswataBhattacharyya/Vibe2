@@ -91,7 +91,12 @@ async function request(action, body) {
   const response = await fetch('/api/' + action, body && {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
   });
-  const result = await response.json();
+  const text = await response.text();
+  let result;
+  try { result = JSON.parse(text); }
+  catch (_) {
+    throw Error(/^\s*</.test(text) ? 'The Studio running on your computer is older than this page. Stop it (Ctrl+C in its terminal) and run ./vibe2.sh start again.' : (text.trim().slice(0, 200) || 'HTTP ' + response.status));
+  }
   if (!response.ok) throw Error(result.error || response.status);
   return result;
 }

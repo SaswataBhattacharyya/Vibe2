@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 from unittest import mock
@@ -108,6 +109,13 @@ class FolderTests(unittest.TestCase):
             request = urllib.request.Request(f'{base}/api/folders/pick', data=b'{"title": "x"}', method='POST',
                                              headers={'Content-Type': 'application/json'})
             self.assertEqual(json.load(urllib.request.urlopen(request)), {'available': False})
+        # Any refusal on an API path is JSON, never an HTML error page (the page shows its reason).
+        request = urllib.request.Request(f'{base}/api/not-an-action', data=b'{}', method='POST',
+                                         headers={'Content-Type': 'application/json'})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request)
+        self.assertEqual(caught.exception.code, 403)
+        self.assertIn('error', json.load(caught.exception))
         chosen = str(self.temp / 'films' / 'lm')
         with mock.patch.object(studio._folders, 'pick', return_value=chosen):
             request = urllib.request.Request(f'{base}/api/folders/pick', data=b'{}', method='POST',

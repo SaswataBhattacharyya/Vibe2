@@ -399,6 +399,14 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 self.send_header('Cache-Control', 'no-store')
             super().end_headers()
 
+        def send_error(self, code, message=None, explain=None):
+            # API callers always get JSON, so the page can show a readable reason.
+            if urlsplit(self.path).path.startswith('/api/') and code != HTTPStatus.NOT_MODIFIED:
+                reason = message or {HTTPStatus.FORBIDDEN: 'refused by the Studio (unknown action or not this browser tab)',
+                                     HTTPStatus.NOT_FOUND: 'not found'}.get(code, HTTPStatus(code).phrase)
+                return self.send_json(code, {'error': reason})
+            return super().send_error(code, message, explain)
+
         def send_json(self, status, body):
             data = json.dumps(body, sort_keys=True, ensure_ascii=False).encode('utf-8')
             try:
