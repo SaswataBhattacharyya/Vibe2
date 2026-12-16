@@ -9,7 +9,7 @@
             "approve",
             "select",
             "reject",
-            "reopen"
+            "reopen", "restore", "preserve", "discard", "retire", "archive"
           ]
         },
         "step": {

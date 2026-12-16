@@ -247,9 +247,7 @@ class ImportSlotsTest(unittest.TestCase):
         self.assertEqual(st, 200)
         e01_row = next(e for e in st_stale['slots']['edits'] if e['id'] == 'E01')
         self.assertEqual(e01_row['status'], 'stale')
-        with self.assertRaises(_schema.Refusal) as ctx:
-            edit.assemble(self.prod)
-        self.assertIn('stale', str(ctx.exception))
+        self.assertNotIn('E01', edit.assemble(self.prod)['clips'])
 
     def post(self, endpoint, expected=200, **body):
         code, result = self.call('/api/' + endpoint, body)
@@ -306,7 +304,7 @@ class ImportSlotsTest(unittest.TestCase):
         self.assertEqual(state['state']['steps']['07']['status'], 'open')
         self.assertEqual(state['slots']['edits'][0]['status'], 'stale')
         self.post('approve', step='07', files=['07_clips/slots.json'], owner_note='new order')
-        with self.assertRaisesRegex(_schema.Refusal, 'stale'):
+        with self.assertRaisesRegex(_schema.Refusal, 'no takes'):
             edit.assemble(self.prod)
 
     def test_refusals_remove_filled_symlink_nonmedia_empty_approve(self):

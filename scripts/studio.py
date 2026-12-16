@@ -27,6 +27,9 @@ import _library as lib
 from _production import atomic, digest, json_bytes, records, safe
 from _schema import Refusal, SCHEMAS, parse_json, require
 import _slots_import as slots_import
+import _home
+import _undo
+import _sound
 import approve as approvals
 import build_studio
 import feedback as feedbacks
@@ -86,6 +89,25 @@ def _project_summary(path):
     return {'path': str(resolved), 'name': name, 'slug': slug, 'preset_format': fmt}
 
 
+def archived_productions(parents):
+    archived = []
+    for parent in sorted(parents):
+        directory = parent / 'archive'
+        if directory.is_symlink():
+            continue
+        for path in sorted(directory.glob('*')):
+            if path.is_symlink() or not _is_production(path):
+                continue
+            try:
+                row = dict(_undo.entries(path.resolve())).get('archive')
+            except (OSError, ValueError):
+                continue
+            if row and row['kind'] == 'archive':
+                archived.append(dict(_project_summary(path), time=row['time'],
+                                     host=row['host'], reason=row['owner_note']))
+    return sorted(archived, key=lambda item: item['time'], reverse=True)
+
+
 def load_recent(current, recent_path=None):
     store = _recent_file(recent_path)
     paths = []
@@ -98,8 +120,11 @@ def load_recent(current, recent_path=None):
                 paths = [str(p) for p in raw['paths'] if isinstance(p, str)]
         except (OSError, ValueError):
             paths = []
-    current_str = str(Path(current).resolve())
-    ordered = [current_str] + [p for p in paths if p != current_str]
+    current_str = str(Path(current).resolve()) if current else ''
+    ordered = ([current_str] if current else []) + [p for p in paths if p != current_str]
+    base = _home.default_folder()
+    if base.is_dir():
+        ordered.extend(str(path) for path in sorted(base.iterdir()) if path.name != 'archive')
     valid = []
     seen = set()
     temp = Path(tempfile.gettempdir()).resolve()
@@ -113,11 +138,23 @@ def load_recent(current, recent_path=None):
     return valid[:20]
 
 
-def save_recent(current, recent_path=None):
+def archive_parents(recent_path=None):
+    store = _recent_file(recent_path)
+    try:
+        raw = parse_json(store.read_text(encoding='utf-8'))
+        return {Path(p) for p in raw.get('archive_parents', []) if isinstance(p, str)} if isinstance(raw, dict) else set()
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def save_recent(current, recent_path=None, *, archive_parent=None):
     valid = load_recent(current, recent_path=recent_path)
     store = _recent_file(recent_path)
     try:
-        atomic(store, json_bytes({'paths': valid}))
+        parents = archive_parents(recent_path)
+        if archive_parent is not None:
+            parents.add(archive_parent)
+        atomic(store, json_bytes({'paths': valid, 'archive_parents': sorted(str(p) for p in parents)}))
     except OSError:
         pass
     return valid
@@ -266,7 +303,7 @@ def _production_matches(requested, current):
 
 def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0, stop_event=None):
     allowed_hosts = {f'127.0.0.1:{port}', f'localhost:{port}'}
-    initial = Path(root).resolve()
+    initial = Path(root).resolve() if root else None
     ctx = {
         'root': initial,
         'initial_root': initial,
@@ -330,6 +367,9 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 active_root = ctx['root']
                 switched = ctx['switched']
                 initial_root = ctx['initial_root']
+            if active_root is None or not _is_production(active_root):
+                self.send_json(HTTPStatus.CONFLICT, {'error': 'Open a production in Home first'})
+                return None, None
             current = build_studio.production_identity(active_root)
             if requested is None:
                 if allow_legacy_unswitched and not switched and active_root == initial_root:
@@ -396,12 +436,12 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
             if bound_root is None:
                 return
             once = query.get('once', ['0'])[0] == '1'
-            self.send_response(HTTPStatus.OK)
-            self.send_header('Content-Type', 'text/event-stream')
-            self.send_header('Cache-Control', 'no-cache')
-            self.send_header('Connection', 'keep-alive')
-            self.end_headers()
             try:
+                self.send_response(HTTPStatus.OK)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.send_header('Cache-Control', 'no-cache')
+                self.send_header('Connection', 'keep-alive')
+                self.end_headers()
                 self.wfile.write(b': connected\n\n')
                 self.wfile.flush()
                 if once:
@@ -419,7 +459,7 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                             payload = json.dumps({
                                 'type': 'production_changed',
                                 'expected': bound_prod,
-                                'current': build_studio.production_identity(cur_root),
+                                'current': build_studio.production_identity(cur_root) if cur_root is not None else None,
                             })
                             self.wfile.write(f'data: {payload}\n\n'.encode('utf-8'))
                             self.wfile.flush()
@@ -458,12 +498,33 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
             path = unquote(split.path)
             query = parse_qs(split.query)
             try:
+                if path == '/api/home':
+                    current = self.current_root()
+                    base = _home.default_folder()
+                    recent = load_recent(current, recent_path=ctx['recent'])
+                    parents = {base, *(Path(item).parent for item in recent)}
+                    parents.update(archive_parents(ctx['recent']))
+                    return self.send_json(HTTPStatus.OK, {
+                        'folder': str(base), 'recent': [_project_summary(Path(item)) for item in recent],
+                        'archived': archived_productions(parents)})
+                if path == '/api/bin':
+                    root, _ = self.resolve_production(query=query)
+                    if root is None:
+                        return
+                    return self.send_json(HTTPStatus.OK, {'items': [
+                        dict(row, key=key) for key, row in _undo.entries(root) if row['kind'] != 'archive'],
+                        'archived': archived_productions({root.parent})})
+                if path == '/api/sound':
+                    root, _ = self.resolve_production(query=query)
+                    if root is None:
+                        return
+                    return self.send_json(HTTPStatus.OK, dict(_sound.read(root), hash=_sound.hash_now(root)))
                 if path == '/api/projects':
                     root = self.current_root()
                     rec = load_recent(root, recent_path=ctx['recent'])
                     return self.send_json(HTTPStatus.OK, {
                         'current': str(root),
-                        'production': build_studio.production_identity(root),
+                        'production': build_studio.production_identity(root) if root else None,
                         'recent': rec,
                         'items': [_project_summary(Path(p)) for p in rec],
                     })
@@ -516,6 +577,16 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 return self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {'error': str(error)})
 
             root = self.current_root()
+            if path == '/home' or (root is None and path == '/'):
+                data = Path(__file__).with_name('studio_home.html').read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if root is None:
+                return self.send_error(HTTPStatus.NOT_FOUND)
             if path in ('/', '/studio.html'):
                 build_studio.build(root, library=ctx['library'])
                 self.path = '/studio.html'
@@ -531,7 +602,7 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
         def do_HEAD(self):
             return self.send_error(HTTPStatus.METHOD_NOT_ALLOWED)
 
-        def handle_slot_upload(self, query):
+        def handle_slot_upload(self, query, sound=False):
             root, _ = self.resolve_production(query=query)
             if root is None:
                 return
@@ -541,10 +612,10 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
             fname = Path(raw_name).name if raw_name else ''
             ext = Path(fname).suffix.lower() if fname else ''
             allowed_exts = slots_import.IMAGE_EXTS if image_id else slots_import.VIDEO_EXTS
-            if ext not in allowed_exts:
+            if ext not in (_sound.EXTENSIONS if sound else allowed_exts):
                 return self.send_json(
                     HTTPStatus.BAD_REQUEST,
-                    {'error': f'unsupported file extension {ext or "(none)"}: expected {", ".join(allowed_exts)}'},
+                    {'error': f'unsupported file extension {ext or "(none)"}: expected {", ".join(sorted(_sound.EXTENSIONS if sound else allowed_exts))}'},
                 )
             try:
                 length = int(self.headers.get('Content-Length') or 0)
@@ -568,6 +639,10 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                         remaining -= len(chunk)
                 if remaining != 0:
                     return self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'incomplete upload'})
+                if sound:
+                    result = _sound.add(root, tmp_path, query.get('track', [''])[0],
+                                        float(query.get('at', ['0'])[0]), fname)
+                    return self.send_json(HTTPStatus.OK, result)
                 result = slots_import.fill_slot(
                     root, slot_id, tmp_path,
                     image_id=image_id, origin=fname, who=STUDIO_WHO,
@@ -586,6 +661,8 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
             split = urlsplit(self.path)
             path = unquote(split.path)
             query = parse_qs(split.query)
+            if path == '/api/sound/upload':
+                return self.handle_slot_upload(query, sound=True)
             if path == '/api/slots/upload':
                 return self.handle_slot_upload(query)
             allowed_post = {
@@ -594,7 +671,8 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 '/api/settings/apply', '/api/stale/dismiss', '/api/feedback', '/api/feedback/teach',
                 '/api/learning/decide', '/api/approve',
                 '/api/slots/insert', '/api/slots/remove', '/api/slots/image',
-                '/api/slots/fill', '/api/slots/prompt', '/api/slots/approve', '/api/edits/add',
+                '/api/projects/archive', '/api/projects/restore', '/api/undo',
+                '/api/sound/update', '/api/sequence/format', '/api/slots/fill', '/api/slots/prompt', '/api/slots/approve', '/api/edits/add',
             }
             if path not in allowed_post:
                 return self.send_error(HTTPStatus.FORBIDDEN)
@@ -603,11 +681,25 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 return
             root = None
             try:
+                if path in ('/api/projects/archive', '/api/projects/restore'):
+                    name = body.get('path')
+                    require(isinstance(name, str) and name.strip(), 'production folder required')
+                    with ctx['lock']:
+                        destination = _home.move(name, path.endswith('/restore'), _is_production)
+                        if ctx['root'] and ctx['root'] == Path(name).expanduser().resolve():
+                            ctx['root'] = None
+                            ctx['switched'] = True
+                        if path.endswith('/restore'):
+                            save_recent(destination, recent_path=ctx['recent'])
+                        else:
+                            save_recent(ctx['root'], recent_path=ctx['recent'], archive_parent=destination.parent.parent)
+                    return self.send_json(HTTPStatus.OK, {'path': str(destination)})
                 if path == '/api/projects/open':
                     raw_path = body.get('path')
                     require(isinstance(raw_path, str) and raw_path.strip(), 'path is required')
                     target = Path(raw_path).expanduser().resolve()
                     require(_is_production(target), 'not a Vibe2 production (missing project.json or state.json)')
+                    require(target.parent.name != 'archive', 'restore the production in Home first')
                     opened = self.switch_root(target)
                     return self.send_json(HTTPStatus.OK, {
                         'current': str(opened),
@@ -616,11 +708,14 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                     })
 
                 if path == '/api/projects/new':
-                    parent_dir = body.get('parent_dir')
-                    slug = body.get('slug')
+                    parent_dir = body.get('parent_dir') or str(_home.default_folder())
+                    slug = _home.slugify(body.get('slug') or body.get('name'))
                     require(isinstance(parent_dir, str) and parent_dir.strip(), 'parent_dir is required')
                     require(isinstance(slug, str) and slug.strip(), 'slug is required')
-                    dest = Path(parent_dir).expanduser().resolve() / slug
+                    parent = Path(parent_dir).expanduser().resolve()
+                    dest = parent / slug
+                    require(not dest.exists() and not dest.is_symlink()
+                            and not (parent / 'archive' / slug).exists(), f'{slug} is taken; choose another name')
                     created = new_production.create(
                         slug, path=dest, name=body.get('name') or None,
                         presets=body.get('presets') or None,
@@ -675,7 +770,7 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                     name = body.get('path')
                     require(isinstance(name, str) and name.strip(), 'path is required')
                     managed = safe(root, name).relative_to(root).as_posix()
-                    require(managed not in (slots_import.SLOTS_FILE, slots_import.REQUESTS_FILE)
+                    require(managed not in (slots_import.SLOTS_FILE, slots_import.REQUESTS_FILE, _sound.FILE)
                             and not (managed.startswith('10_takes/') and managed.endswith('/request.json')),
                             'use the slot controls for managed files')
 
@@ -849,6 +944,35 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                     )
                     return self.send_json(HTTPStatus.OK, result)
 
+                if path == '/api/undo':
+                    action, item = body.get('action'), body.get('item')
+                    if action == 'restore':
+                        _undo.restore(root, item)
+                    elif action == 'reject':
+                        _undo.discard(root, item, body.get('reason'))
+                    elif action == 'retire':
+                        _undo.retire(root, item, body.get('reason'))
+                    else:
+                        raise Refusal('unknown Bin action')
+                    return self.send_json(HTTPStatus.OK, {'item': item})
+
+                if path == '/api/sound/update':
+                    _sound.update(root, body)
+                    return self.send_json(HTTPStatus.OK, {'hash': _sound.hash_now(root)})
+
+                if path == '/api/sequence/format':
+                    with approvals.lock(root), changes.locked(root):
+                        doc = slots_import.read_slots(root)
+                        require(doc is not None, 'this sequence follows its shot board')
+                        for name, maximum in [('width', 8192), ('height', 8192), ('fps', 120)]:
+                            value = body.get(name)
+                            require(type(value) is int and 1 <= value <= maximum, f'invalid {name}')
+                            require(name == 'fps' or value >= 2 and value % 2 == 0, 'use even dimensions')
+                            doc[name] = value
+                        _undo.write_order(root, doc, 'format before edit')
+                        slots_import._reopen_step07_if_approved(root, reason='Changed sequence format', locked=True)
+                    return self.send_json(HTTPStatus.OK, {'format': {k: doc[k] for k in ('width', 'height', 'fps')}})
+
                 if path == '/api/slots/image':
                     result = slots_import.add_image_slot(
                         root, body.get('slot'), role=body.get('role') or 'first_frame',
@@ -877,6 +1001,7 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                         root,
                         slot_id=body.get('slot') or None,
                         edit_id=body.get('edit') or None,
+                        take=body.get('take'),
                         owner_note=body.get('owner_note'),
                         host=_approval_host(), model=STUDIO_MODEL,
                     )
@@ -946,16 +1071,17 @@ def serve(root, port, *, recent_path=None, library=None, poll_interval=1.0):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    cli.add_argument('production', type=Path)
+    cli.add_argument('production', type=Path, nargs='?')
     cli.add_argument('--port', type=int, default=8765, help='0 picks a free port')
     cli.add_argument('--open', action='store_true', help='open the Studio in the browser')
     args = cli.parse_args()
-    root = args.production.resolve()
-    if not _is_production(root):
+    root = args.production.resolve() if args.production else None
+    if root and not _is_production(root):
         print(json.dumps({'error': 'not a Vibe2 production', 'exit_code': 2}))
         return 2
-    save_recent(root)
-    if _safe_regular_file(root, 'state.json') is not None:
+    if root:
+        save_recent(root)
+    if root and _safe_regular_file(root, 'state.json') is not None:
         try:
             # state.json is derived from the logs: rebuild it first, so a damaged one heals.
             with approvals.lock(root):

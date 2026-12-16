@@ -755,7 +755,7 @@ function renderSceneMixCards() {
 }
 
 /* ---------- Route ---------- */
-const ROUTE_NAME = {blender: 'Blender guide', direct_h3: 'Direct H3'};
+const ROUTE_NAME = {imported: 'Imported', blender: 'Blender guide', direct_h3: 'Direct H3'};
 function switchHtml(clip, mode, big) {
   const dis = canWrite ? '' : 'disabled';
   return `<div class="switch ${big ? 'big' : ''}" data-clip="${clip || ''}">` +
@@ -989,14 +989,17 @@ function refList(refs) {
 function clips() {
   const {shots, clipPlan, fps, beatColor} = derived();
   const stColor = {approved: 'var(--green)', discarded: 'var(--rose)', take: 'var(--amber)', guide: 'var(--blue)', clip: 'var(--violet)', still: 'var(--faint)', 'first frame': 'var(--teal)'};
-  return `<h2>Clips</h2><p class="lead">Each clip is one H3 generation. Studio never starts generation.</p>
-  <div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><b>All clips</b>${switchHtml(null, D.route.default, true)}${routeNote()}</div>
-  <div class="grid">${clipPlan.map(c => {
+  const imported = slotsData().mode === 'import';
+  const clips = imported ? slotsData().slots.map(s => ({clip:s.id, note:s.label, shots:[]})) : clipPlan;
+  return `<h2>Clips</h2><p class="lead">Review takes, prompts and feedback for each clip.</p>
+  <div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><b>All clips</b>${imported ? '' : switchHtml(null, D.route.default, true) + routeNote()}</div>
+  <label><input type="checkbox" data-rejected ${showRejected ? 'checked' : ''}> Show rejected takes</label>
+  <div class="grid">${clips.map(c => {
     const mode = D.route.per_clip[c.clip];
     const frames = c.shots.reduce((a, s) => a + ((shots[s] && shots[s].intended_frames) || 0), 0);
     const r = (D.refs || {})[c.clip] || {};
     const refs = mode === 'direct_h3' ? r.direct : r.blender;
-    const media = (D.media || {})[c.clip] || [];
+    const media = ((D.media || {})[c.clip] || []).filter(m => showRejected || m.state !== 'discarded');
     const ckey = 'clip:' + c.clip;
     const ct = cardTab[ckey] || 'content';
     let inner = '';
@@ -1019,13 +1022,15 @@ function clips() {
           if (mct === 'prompt') mbody = renderPromptPane(mkey, findPromptItem(`${c.clip}/${m.name}`, mtype === 'first_frame' ? `09_first_frames/${c.clip}/first_frame.prompt.md` : `10_takes/${c.clip}/h3.prompt.txt`, ''));
           else if (mct === 'feedback') mbody = renderFeedbackPane(mkey, mtype, `${c.clip}/${m.name}`, mtype === 'first_frame' ? '09' : '10');
           else mbody = `${/\.png$/i.test(m.file) ? img(m.file, m.name) : `<video src="${url(m.file)}" controls preload="metadata"></video>`}<div class="note">${esc(m.name)}</div>`;
-          return `<div class="vid"><div class="st" style="color:${stColor[m.state] || 'var(--muted)'}">${esc(m.state)}</div>${cardSubtabsHtml(mkey, mct)}${mbody}</div>`;
+          return `<div class="vid"><div class="st" style="color:${stColor[m.state] || 'var(--muted)'}">${esc(m.state)}</div>${cardSubtabsHtml(mkey, mct)}${mbody}${m.take && canWrite ? (m.state === 'discarded'
+            ? restoreButton(c.clip + '/' + m.take) : undoButton('reject', c.clip + '/' + m.take, 'Reject') + (m.state === 'take'
+                ? ` <button class="btn primary" data-slot-approve="${c.clip}" data-approve-take="${m.take}">Approve</button>` : '')) : ''}</div>`;
         }).join('')}</div>` : '<div class="note">Nothing rendered yet.</div>'}
       </div></div>`;
     }
     return `<div class="card"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">
       <b style="font-size:22px">${c.clip}</b>${c.shots.map(s => `<span class="chip" style="cursor:pointer;border-color:${beatColor[(shots[s].beats || [])[0]] || 'var(--blue)'}" data-goto="${s}">${s}</span>`).join('')}
-      <span class="chip soft">${frames} fr · ${secs(frames, fps)}</span><span style="margin-left:auto">${switchHtml(c.clip, mode, false)}</span></div>
+      <span class="chip soft">${frames} fr · ${secs(frames, fps)}</span><span style="margin-left:auto">${imported ? '' : switchHtml(c.clip, mode, false)}</span></div>
       ${cardSubtabsHtml(ckey, ct, staleFor('07', c.clip))}${inner}</div>`;
   }).join('')}</div>`;
 }
@@ -1276,7 +1281,7 @@ function slotsData() {
   if (D.slots) return Object.assign({live: D.slots.mode === 'import'}, D.slots);
   const {clipPlan, fps} = derived();
   const slots = clipPlan.map(c => {
-    const media = (D.media || {})[c.clip] || [];
+    const media = ((D.media || {})[c.clip] || []).filter(m => showRejected || m.state !== 'discarded');
     const pick = media.find(m => m.state === 'approved' && !/\.png$/i.test(m.file)) ||
       media.slice().reverse().find(m => !/\.png$/i.test(m.file));
     const frame = media.find(m => m.state === 'first frame' && /\.png$/i.test(m.file));
@@ -1311,7 +1316,7 @@ function slotActions(s, live) {
     ${s.clip ? `<button class="btn" data-slot-play="${esc(s.id)}">Play</button>` : ''}
     <button class="btn" data-slot-prompt="${esc(s.id)}" data-kind="clip" ${dis}>${req.has('clip:') ? 'Clip prompt asked' : 'Write clip prompt'}</button>
     <button class="btn" data-slot-addimg="${esc(s.id)}" ${dis}>+ image</button>
-    ${s.clip && s.status !== 'approved' ? `<button class="btn primary" data-slot-approve="${esc(s.id)}" ${dis}>Approve</button>` : ''}
+    ${s.clip && s.status !== 'approved' ? `<button class="btn primary" data-slot-approve="${esc(s.id)}" data-approve-take="${esc(s.clip.take)}" ${dis}>Approve</button>` : ''}
     ${s.clip ? `<button class="btn" data-slot-replace="${esc(s.id)}" ${dis}>Replace…</button>` : ''}
     ${!s.clip && !(s.images || []).some(i => i.file) ? `<button class="btn" data-slot-remove="${esc(s.id)}" ${dis}>Remove</button>` : ''}
   </div>`;
@@ -1326,9 +1331,10 @@ function slotCard(s, live) {
        <div class="note" title="${esc(s.clip.origin || s.clip.file)}">${esc(s.clip.take || '')} · ${esc((s.clip.origin || s.clip.file).split('/').pop())}${dur ? ' · ' + dur.toFixed(1) + ' s' : ''}</div>`
     : `<div class="drop" data-drop-slot="${esc(s.id)}" data-pick-slot="${esc(s.id)}"><b style="font-size:22px">＋</b>Drop a clip here<br><span class="note">or click to give a file path</span></div>`;
   const imgs = (s.images || []).map(i => `<div>${i.file
-      ? `<div class="drop small has">${img(i.file, i.role)}</div>`
+      ? `<div class="drop small has" data-drop-slot="${esc(s.id)}" data-drop-image="${esc(i.id)}">${img(i.file, i.role)}</div>
+        ${live && canWrite ? `<button class="btn" data-pick-slot="${esc(s.id)}" data-pick-image="${esc(i.id)}">Replace</button>` : ''}`
       : `<div class="drop small" data-drop-slot="${esc(s.id)}" data-drop-image="${esc(i.id)}" data-pick-slot="${esc(s.id)}" data-pick-image="${esc(i.id)}">Drop image</div>`}
-    <div class="cap">${esc(i.role.replace('_', ' '))} · ${esc(i.id)}${!i.file && live && canWrite ? ` · <a href="#" data-slot-prompt="${esc(s.id)}" data-kind="image" data-image="${esc(i.id)}">write prompt</a>` : ''}</div></div>`).join('');
+    <div class="cap">${esc(i.role.replace('_', ' '))} · ${esc(i.id)}${!i.file && live && canWrite ? ` · <a href="#" data-slot-prompt="${esc(s.id)}" data-kind="image" data-image="${esc(i.id)}">write prompt</a>` : ''}</div>${binItems('09', s.id + '/' + i.id).length ? '<small>History</small>' + binItems('09', s.id + '/' + i.id).map(binRow).join('') : ''}</div>`).join('');
   return `<div class="slot st-${esc(s.status)}">
     <div class="slot-head"><b>${esc(s.id)}</b>${src}<span class="st" style="color:${SLOT_COLOR[s.status] || 'var(--muted)'}">${esc(s.status)}</span></div>
     ${s.label ? `<div class="note">${esc(s.label)}</div>` : ''}
@@ -1345,7 +1351,7 @@ function slotsView() {
   const ins = after => `<div class="ins"><button title="Insert a clip slot here" data-slot-insert="${esc(after || '')}" ${live && canWrite ? '' : 'disabled'}>+</button></div>`;
   const approved = S.slots.filter(s => s.status === 'approved').length;
   const ready = S.slots.length && approved === S.slots.length;
-  return `<h2>Slots</h2>
+  return `<h2>Sequence</h2>
   <p class="lead">One slot per clip, in film order. Drop a clip or image into a slot, insert a slot with <b>+</b>, and ask for a prompt only where you want one. Nothing is generated from here. When every slot is approved, the cut opens at step 11.</p>
   ${live ? '' : `<div class="callout" style="--c:var(--amber)"><small>Preview</small>This shows this production's clips read-only. Use the shot board to change the pipeline clip plan.</div>`}
   <div class="card" style="margin-bottom:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
@@ -1354,7 +1360,9 @@ function slotsView() {
     ${S.mode === 'import' ? '<span class="chip" style="color:var(--cyan)">started from existing clips</span>' : ''}
     <span style="margin-left:auto;display:flex;gap:6px">
       <button class="btn" data-goto-tab="timeline">Open timeline</button>
-      ${ready ? '<button class="btn primary" data-goto-tab="clips">Go to the cut (step 11)</button>' : ''}
+      ${live && canWrite ? '<button class="btn" data-sequence-format>Picture format</button>' : ''}
+      <button class="btn" data-sequence-history>History</button>
+      ${ready ? '<button class="btn primary" data-goto-tab="timeline">Go to the cut (step 11)</button>' : ''}
     </span>
   </div>
   <div class="slot-strip">${ins(null)}${S.slots.map(s => slotCard(s, live) + ins(s.id)).join('')}</div>`;
@@ -1365,8 +1373,9 @@ function tlLayout(S) {
   let t = 0;
   const pos = {};
   const clips = S.slots.map(s => {
-    const d = slotDuration(s.clip) || (s.clip ? 0 : 2);
-    const block = {kind: 'slot', id: s.id, start: t, dur: d || 2, slot: s, file: s.clip && s.clip.file};
+    const clip = s.playback ?? s.clip;
+    const d = slotDuration(clip) || 2;
+    const block = {kind: 'slot', id: s.id, start: t, dur: d, slot: s, file: clip && clip.file, hasAudio: clip?.has_audio};
     pos[s.id] = block; t += block.dur; return block;
   });
   const edits = (S.edits || []).map(e => {
@@ -1412,9 +1421,12 @@ function timelineView() {
   const segs = tlSegments(L);
   const info = pick ? (pick.kind === 'edit'
       ? `<b>${esc(pick.edit.label || pick.id)}</b><div class="note">Edit of ${esc(pick.covers.join(' + '))}${pick.edit.origin ? ' · from ' + esc(pick.edit.origin.split('/').slice(-2).join('/')) : ''}</div>
-         <div class="note">${esc(pick.edit.status || '')}</div>${pick.edit.status !== 'approved' && slotsData().live && canWrite ? `<button class="btn primary" data-edit-approve="${esc(pick.id)}" style="margin-top:8px">Approve edit</button>` : ''}`
+         <div class="note">${esc(pick.edit.reason || pick.edit.status || '')}</div>
+         ${canWrite ? undoButton('retire', pick.id, 'Retire edit') : ''}
+         ${pick.edit.status === 'stale' ? '<button class="btn" data-goto-tab="bin">Open Bin</button>' : ''}${pick.edit.status !== 'approved' && slotsData().live && canWrite ? `<button class="btn primary" data-edit-approve="${esc(pick.id)}" style="margin-top:8px">Approve edit</button>` : ''}`
       : `<b>${esc(pick.id)}</b><div class="note">${esc(pick.slot.label || '')}</div><div class="note">${esc(pick.slot.status)}${pick.slot.source ? ' · ' + esc(pick.slot.source) : ''}</div>
-         <button class="btn" data-goto-tab="slots" style="margin-top:8px">Open in Slots</button>`)
+         ${pick.slot.source === "imported" && canWrite ? muteCheckbox(pick.id) : ""}
+         <button class="btn" data-goto-tab="slots" style="margin-top:8px">Open in Sequence</button>`)
     : '<div class="note">Click a block to preview it, or play the whole sequence.</div>';
   return `<h2>Timeline</h2>
   <p class="lead">Your clips in film order, with your edits on the track below. Turn <b>Use edits</b> on to play each edit in place of the clips it covers, which is how the cut will run.</p>
@@ -1440,6 +1452,7 @@ function timelineView() {
       <div class="tl-row"><div class="tl-label">Clips</div>${L.clips.map(b => block(b, slotColor(b))).join('')}</div>
       <div class="tl-row"><div class="tl-label">Edits</div>${L.edits.length ? L.edits.map(b => block(b, 'var(--violet)')).join('')
         : '<div class="note" style="padding:18px 8px">No edits yet. Add your stitched C02+C03 here.</div>'}</div>
+      ${soundTracks(L.clips, coveredByEdit)}
     </div></div>
   </div>`;
 }
@@ -1448,7 +1461,7 @@ function tlPlaySegment() {
   const v = $('#tl-video');
   if (!tlSeq || !v) return;
   const seg = tlSeq.segments[tlSeq.index];
-  if (!seg) { tlSeq = null; $('#tl-head') && ($('#tl-head').style.display = 'none'); render(); return; }
+  if (!seg) { stopSound(); tlSeq = null; $('#tl-head') && ($('#tl-head').style.display = 'none'); render(); return; }
   v.src = url(seg.file);
   v.play().catch(() => {});
 }
@@ -1481,11 +1494,11 @@ function slotPathModal(slot, image, replace) {
       <button class="btn primary" data-sp-submit data-slot="${esc(slot)}" data-image="${esc(image || '')}">Add</button></div>`);
 }
 
-function approveSlotModal(kind, id) {
+function approveSlotModal(kind, id, take = '') {
   openModal(`<h2>Approve ${kind === 'edit' ? 'edit' : 'slot'} ${esc(id)}</h2>
     <label>Your note <input id="as-note" style="width:100%" value="Approved in Vibe2 Studio"></label>
     <div class="actions"><button class="btn" data-close-modal>Cancel</button>
-      <button class="btn primary" data-as-submit="${kind}:${esc(id)}">Approve</button></div>`);
+      <button class="btn primary" data-as-submit="${kind}:${esc(id)}" data-approve-take="${esc(take)}">Approve</button></div>`);
 }
 
 function addEditModal() {
@@ -1528,13 +1541,13 @@ document.addEventListener('click', async e => {
     return;
   }
   const ap = e.target.closest('[data-slot-approve]');
-  if (ap) { approveSlotModal('slot', ap.dataset.slotApprove); return; }
+  if (ap) { approveSlotModal('slot', ap.dataset.slotApprove, ap.dataset.approveTake); return; }
   const ea = e.target.closest('[data-edit-approve]');
   if (ea) { approveSlotModal('edit', ea.dataset.editApprove); return; }
   const as = e.target.closest('[data-as-submit]');
   if (as) {
     const [kind, id] = as.dataset.asSubmit.split(':');
-    const body = kind === 'edit' ? {edit: id} : {slot: id};
+    const body = kind === 'edit' ? {edit: id} : {slot: id, take:as.dataset.approveTake || null};
     if (await postSlots('/api/slots/approve', Object.assign(body, {owner_note: $('#as-note').value.trim()}), id + ' approved')) closeModal();
     return;
   }
@@ -1552,10 +1565,12 @@ document.addEventListener('click', async e => {
   if (tp) { const [kind, ...rest] = tp.dataset.tlPick.split(':'); tlSel = {kind, id: rest.join(':')}; tlSeq = null; render(); return; }
   if (e.target.closest('[data-tl-fit]')) { tlScale = null; render(); return; }
   if (e.target.closest('[data-tl-play]')) {
-    if (tlSeq) { tlSeq = null; render(); return; }
+    if (tlSeq) { stopSound(); tlSeq = null; render(); return; }
     const segs = tlSegments(tlLayout(slotsData()));
     if (!segs.length) { toast('Nothing to play yet'); return; }
-    tlSeq = {segments: segs, index: 0}; tlSel = null; render(); tlPlaySegment(); return;
+    let elapsed = 0;
+    const segments = segs.map(seg => { const piece = {...seg, playbackStart: elapsed}; elapsed += seg.dur; return piece; });
+    tlSeq = {segments, index: 0}; tlSel = null; render(); tlPlaySegment(); return;
   }
 });
 
@@ -1576,7 +1591,9 @@ document.addEventListener('timeupdate', e => {
   const seg = tlSeq ? tlSeq.segments[tlSeq.index] : (tlSel && tlLayout(slotsData())[tlSel.kind === 'edit' ? 'edits' : 'clips'].find(b => b.id === tlSel.id));
   if (!seg) return;
   head.style.display = 'block';
-  head.style.left = ((seg.start + e.target.currentTime) * tlScale) + 'px';
+  const time = (seg.playbackStart ?? seg.start) + e.target.currentTime;
+  head.style.left = (time * tlScale) + 'px';
+  syncSound(e.target, seg, time);
 }, true);
 ['dragenter', 'dragover'].forEach(type => document.addEventListener(type, e => {
   const d = e.target.closest('[data-drop-slot]');
@@ -1610,21 +1627,209 @@ document.addEventListener('drop', async e => {
 });
 
 /* ---------- Main render & events ---------- */
+let showRejected = false;
+const soundPlayers = new Map();
+const soundKinds = {dialogue: 'Dialogue', sfx: 'SFX', music: 'Music'};
+const sound = () => D.timeline_sound || {tracks: [], muted: [], hash: null};
+
+function undoButton(action, item, label) {
+  return canWrite ? `<button class="btn" data-undo-action="${action}" data-undo-item="${esc(item)}">${label}</button>` : '';
+}
+function restoreButton(item) { return undoButton('restore', item, 'Restore'); }
+function binItems(step, item) {
+  return (D.bin || []).filter(row => (!step || row.step === step) && (!item || row.item === item));
+}
+function binRow(row) {
+  const files = row.outputs.map(output => output.path);
+  const media = files.find(path => path.endsWith('/browser.mp4'))
+    || files.find(path => /\/(?:edit|take)\.mp4$/.test(path))
+    || files.find(path => /\.(png|jpe?g|webp|wav|mp3|m4a|ogg|aac|flac)$/i.test(path));
+  let preview = '';
+  if (media && /\.(png|jpe?g|webp)$/i.test(media)) preview = img(media, row.item);
+  else if (media && /\.mp4$/i.test(media)) preview = `<video controls preload="none" src="${url(media)}" style="max-width:260px"></video>`;
+  else if (media) preview = `<audio controls preload="none" src="${url(media)}"></audio>`;
+  else if (files[0]) preview = `<a href="${url(files[0])}" target="_blank" rel="noopener">View saved file</a>`;
+  return `<article class="card"><b>${esc(row.item)}</b> · ${esc(row.kind === 'preserve' ? 'saved version' : row.kind)}
+    <div class="note">${esc(row.time)} · ${esc(row.host)} · ${esc(row.owner_note)}</div>
+    ${preview} ${restoreButton(row.key)}</article>`;
+}
+function binView() {
+  const stale = [...(D.state.stale || []), ...(D.stale?.items || [])];
+  return `<h2>Bin</h2><a href="/home">Production archive</a><h3>Stale now</h3>
+    ${stale.length ? stale.map(item => {
+      const file = item.path || item.file || '';
+      const where = file.startsWith('11_edit/') ? 'timeline' :
+        file.startsWith('07_clips/') ? 'slots' : 'clips';
+      return `<p><a href="#${where}" data-stale-destination="${where}" data-stale-file="${esc(file)}">${esc(file || item.item || item.step)}</a> · ${esc(item.reason)}</p>`;
+    }).join('') : '<p class="note">No stale items.</p>'}
+    <h3>Kept items</h3>${binItems().map(binRow).join('') || '<p class="note">No kept items in this production.</p>'}
+    ${LIVE ? '<div id="bin-archives"></div>' : ''}`;
+}
+async function binArchives() {
+  const panel = $('#bin-archives');
+  if (!panel) return;
+  try {
+    const response = await fetch('/api/bin', {headers:prodHeaders()});
+    if (!response.ok) return;
+    const {archived} = await response.json();
+    if (!archived?.length) return;
+    panel.innerHTML = '<h3>Archived productions</h3>' + archived.map(item =>
+      `<article class="card"><b>${esc(item.name)}</b><div class="note">${esc(item.time)} · ${esc(item.host)} · ${esc(item.reason)}</div>
+      <button class="btn" data-restore-production="${esc(item.path)}">Restore</button></article>`).join('');
+  } catch (error) {
+    panel.textContent = 'The archive list could not be loaded.';
+  }
+}
+function muteCheckbox(clip) {
+  return `<label><input type="checkbox" data-muted-clip="${esc(clip)}" ${sound().muted.includes(clip) ? 'checked' : ''}> Mute original dialogue</label>`;
+}
+function soundTracks(clips, coveredByEdit) {
+  const original = clips.filter(clip => clip.slot.source === 'imported' && clip.hasAudio);
+  return Object.entries(soundKinds).map(([kind, label]) => `<div class="tl-row" data-sound-track="${kind}">
+    <div class="tl-label">${label}</div>
+    ${kind === 'dialogue' ? original.map(clip => {
+      const muted = sound().muted.includes(clip.id);
+      return `<button type="button" class="tl-block${muted || coveredByEdit.has(clip.id) ? ' off' : ''}"
+        data-tl-pick="slot:${esc(clip.id)}" data-original-dialogue="${esc(clip.id)}"
+        style="left:${clip.start * tlScale}px;width:${Math.max(24, clip.dur * tlScale - 3)}px;height:22px;top:3px;background:var(--cyan)"
+        title="${esc(clip.id)} original dialogue${muted ? ' (muted)' : ''}">${esc(clip.id)} · ${muted ? 'Muted' : 'Original'}</button>`;
+    }).join('') : ''}
+    ${sound().tracks.filter(track => track.kind === kind).map(track =>
+      `<button class="btn" draggable="${canWrite}" data-sound-item="${esc(track.id)}"
+        style="position:absolute;top:${kind === 'dialogue' && original.length ? 29 : 7}px;left:${track.start * tlScale}px;width:${Math.max(40, (track.trim_out - track.trim_in) * tlScale)}px;overflow:hidden">
+        ${esc(track.label)}</button>`).join('')}
+    </div>`).join('');
+}
+function stopSound() {
+  for (const player of soundPlayers.values()) player.pause();
+  soundPlayers.clear();
+}
+function syncSound(video, segment, time) {
+  const muted = sound().muted.includes(segment.id);
+  if (segment.slot?.source === 'imported') video.muted = muted;
+  else video.muted = false;
+  const dialogue = (segment.hasAudio && !muted) ||
+    sound().tracks.some(t => t.kind === 'dialogue' && time >= t.start && time < t.start + t.trim_out - t.trim_in);
+  for (const track of sound().tracks) {
+    const offset = track.trim_in + time - track.start;
+    let audio = soundPlayers.get(track.id);
+    if (video.paused || offset < track.trim_in || offset >= track.trim_out) {
+      audio?.pause();
+      continue;
+    }
+    if (!audio) {
+      audio = new Audio(url(track.file));
+      soundPlayers.set(track.id, audio);
+    }
+    audio.volume = Math.min(1, 10 ** ((track.gain_db - (track.kind === 'music' && dialogue ? 10 : 0)) / 20));
+    if (Math.abs(audio.currentTime - offset) > 0.15) audio.currentTime = offset;
+    if (audio.paused) audio.play().catch(() => {});
+  }
+}
+async function saveSound(payload) {
+  return postSlots('/api/sound/update', {...payload, base_hash:sound().hash});
+}
+document.addEventListener('pause', event => {
+  if (event.target.id === 'tl-video') stopSound();
+}, true);
+document.addEventListener('dragstart', event => {
+  const button = event.target.closest('[data-sound-item]');
+  if (button) {
+    event.dataTransfer.setData('application/x-vibe2-sound', button.dataset.soundItem);
+    event.dataTransfer.setData('application/x-vibe2-offset', event.clientX - button.getBoundingClientRect().left);
+  }
+});
+document.addEventListener('dragover', event => {
+  if (canWrite && event.target.closest('[data-sound-track]')) event.preventDefault();
+});
+document.addEventListener('drop', async event => {
+  const row = event.target.closest('[data-sound-track]');
+  if (!row || !canWrite) return;
+  event.preventDefault();
+  const offset = Number(event.dataTransfer.getData('application/x-vibe2-offset') || 0);
+  const at = Math.max(0, (event.clientX - row.getBoundingClientRect().left - offset) / tlScale);
+  const id = event.dataTransfer.getData('application/x-vibe2-sound');
+  if (id) { await saveSound({action:'place', id, start:at}); return; }
+  for (const file of event.dataTransfer.files) {
+    const query = new URLSearchParams({track: row.dataset.soundTrack, at});
+    const res = await fetch('/api/sound/upload?' + query, {method:'POST', body:file,
+      headers:prodHeaders({'X-Filename':encodeURIComponent(file.name)})});
+    if (!res.ok) toast('Sound refused: ' + (await res.json()).error);
+  }
+  await refreshState();
+});
+document.addEventListener('change', event => {
+  const target = event.target;
+  if (target.matches('[data-rejected]')) { showRejected = target.checked; render(); }
+  if (target.matches('[data-muted-clip]')) saveSound({action:'mute', clip:target.dataset.mutedClip, muted:target.checked});
+});
+document.addEventListener('click', async event => {
+  const target = event.target.closest('button');
+  if (!target) return;
+  if (target.matches('[data-sequence-history]')) {
+    openModal(`<h2>Sequence history</h2>${binItems('07').map(binRow).join('') || 'No earlier orders.'}
+      <button class="btn" data-close-modal>Close</button>`);
+  } else if (target.matches('[data-sequence-format]')) {
+    const format = slotsData();
+    openModal(`<h2>Picture format</h2><label>Width <input id="format-width" type="number" value="${format.width || 1344}"></label>
+      <label>Height <input id="format-height" type="number" value="${format.height || 768}"></label>
+      <label>FPS <input id="format-fps" type="number" value="${format.fps}"></label>
+      <div class="actions"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" data-save-format>Save</button></div>`);
+  } else if (target.matches('[data-save-format]')) {
+    const format = Object.fromEntries(['width','height','fps'].map(key => [key, Number($('#format-' + key).value)]));
+    if (await postSlots('/api/sequence/format', format, 'Picture format saved')) closeModal();
+  } else if (target.dataset.staleDestination) {
+    event.preventDefault();
+    tab = target.dataset.staleDestination;
+    if (tab === 'timeline') {
+      const editId = target.dataset.staleFile.match(/\/(E[0-9]+)\//)?.[1];
+      if (editId) tlSel = {kind:'edit', id:editId};
+    }
+    render();
+  } else if (target.dataset.restoreProduction) {
+    const res = await apiPost('/api/projects/restore', {path:target.dataset.restoreProduction});
+    toast(res.ok ? 'Production restored' : (res.body.error || 'Restore refused'));
+    if (res.ok) { $('#bin-archives').replaceChildren(); await binArchives(); }
+  } else if (target.dataset.undoAction) {
+    const {undoAction:action, undoItem:item} = target.dataset;
+    const reason = action === 'restore' ? '' : prompt('Why are you ' + (action === 'retire' ? 'retiring ' : 'rejecting ') + item + '?');
+    if (action !== 'restore' && !reason?.trim()) return;
+    if (await postSlots('/api/undo', {action,item,reason}, action === 'restore' ? 'Restored for review' : 'Moved to Bin')) closeModal();
+  } else if (target.dataset.soundItem && canWrite) {
+    const track = sound().tracks.find(t => t.id === target.dataset.soundItem);
+    if (!track) return;
+    openModal(`<h2>${esc(track.label)}</h2><audio controls src="${url(track.file)}"></audio>
+      ${[['start','Start time'],['trim_in','Keep from'],['trim_out','Keep until'],['gain_db','Volume (dB)']].map(([key,label]) =>
+        `<label>${label}<input id="sound-${key}" type="number" step="0.01" value="${track[key]}"></label>`).join('')}
+      <div class="actions"><button class="btn" data-close-modal>Cancel</button>
+      <button class="btn" data-remove-sound="${track.id}">Remove</button>
+      <button class="btn primary" data-save-sound="${track.id}">Save</button></div>`);
+  } else if (target.dataset.saveSound) {
+    const fields = Object.fromEntries(['start','trim_in','trim_out','gain_db'].map(key => [key, Number($('#sound-' + key).value)]));
+    if (await saveSound({action:'place', id:target.dataset.saveSound, ...fields})) closeModal();
+  } else if (target.dataset.removeSound) {
+    const reason = prompt('Why are you removing this sound?');
+    if (reason?.trim() && await saveSound({action:'remove', id:target.dataset.removeSound, reason})) closeModal();
+  }
+});
+
 const TABS = [['overview', 'Overview', overview, 'var(--violet)'], ['story', 'Story beats', story, 'var(--rose)'],
   ['screenplay', 'Screenplay', screenplay, 'var(--amber)'], ['shots', 'Shots', shotsView, 'var(--blue)'],
   ['board', 'Storyboard', storyboard, 'var(--teal)'], ['sheets', 'Cast and world', sheets, 'var(--ochre)'],
-  ['clips', 'Clips', clips, 'var(--green)'], ['slots', 'Slots', slotsView, 'var(--cyan)'],
-  ['timeline', 'Timeline', timelineView, 'var(--rose)'], ['history', 'Decisions', decisions, 'var(--faint)']];
+  ['clips', 'Clips', clips, 'var(--green)'], ['slots', 'Sequence', slotsView, 'var(--cyan)'],
+  ['timeline', 'Timeline', timelineView, 'var(--rose)'], ['bin', 'Bin', binView, 'var(--amber)'], ['history', 'Decisions', decisions, 'var(--faint)']];
 let tab = (location.hash.slice(1).split('/')[0]) || 'overview';
 if (!TABS.some(t => t[0] === tab)) tab = 'overview';
 { const {order} = derived(); const s = location.hash.split('/')[1]; if (s && order.includes(s)) slideIndex = order.indexOf(s); }
 
 function render() {
+  stopSound();
   const {order, clipPlan} = derived();
   $('#mode-lbl').textContent = canWrite ? 'live editor' : 'read-only reader';
   $('#prod').textContent = (D.project && D.project.name) || D.state.production;
   const dir = D.direction || {};
   $('#profile').innerHTML = ['type', 'style', 'look'].filter(k => dir[k]).map(k => `<span class="chip">${esc(dir[k].id)} <span class="note">${esc(dir[k].version)}</span></span>`).join('')
+    + (LIVE ? '<a class="chip" href="/home">Home</a>' : '')
     + (D.state.example ? '<span class="chip" style="color:var(--amber)">example data</span>' : '');
   $('#tabs').innerHTML = TABS.map(([id, name, , col], i) => `<button class="${tab === id ? 'on' : ''}" data-tab="${id}"><span class="dot" style="background:${col}"></span>${name}<span class="k">${i + 1}</span></button>`).join('');
   $('#side-route').innerHTML = switchHtml(null, D.route.default, false) +
@@ -1632,6 +1837,7 @@ function render() {
   renderTopbar();
   const view = TABS.find(t => t[0] === tab);
   $('#main').innerHTML = view[2]();
+  if (tab === 'bin') void binArchives();
   const hash = '#' + tab + (tab === 'shots' && order.length ? '/' + order[slideIndex] : '');
   if (location.hash !== hash) window.history.replaceState(null, '', hash);
 }

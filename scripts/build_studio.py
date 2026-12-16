@@ -113,10 +113,15 @@ def clip_media(root, clip):
                 if not ok:
                     continue
                 _, relative = ok
+                if path.name == 'browser.mp4' or '/history/' in relative:
+                    continue
                 if path.suffix.lower() in VIDEO + ('.png',) and '/rev/' not in relative:
                     state = ('approved' if '/approved/' in relative else
                              'discarded' if '/discarded/' in relative else kind)
-                    found.append({'file': relative, 'state': state, 'name': path.name})
+                    preview = path.with_name('browser.mp4')
+                    found.append({'file': preview.relative_to(root).as_posix() if preview.is_file() else relative,
+                                  'take': path.parent.name if path.name == 'take.mp4' else None,
+                                  'state': state, 'name': path.parent.name if path.name == 'take.mp4' else path.name})
     flat = safe(root, '09_clips')
     if flat.is_dir():
         for path in sorted(flat.glob(f'{clip}_*')):
@@ -548,7 +553,11 @@ def collect(root, *, library=None):
     scenes_mix = _scenes_mix(root, project, active_board, library=library)
     update_dots = _update_dots(root, project, library=library)
 
+    import _sound
+    from _undo import entries
     return {
+        'bin': [dict(row, key=key) for key, row in entries(root) if row['kind'] != 'archive'],
+        'timeline_sound': dict(_sound.read(root), hash=_sound.hash_now(root)),
         'production': production_identity(root),
         'state': state,
         'steps': list(STEPS),

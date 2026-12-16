@@ -47,11 +47,7 @@ def file_take(root, clip, video, seed=None, job_id=None, origin=None):
     folder = safe(root, f'10_takes/{clip}/review/{take}')
     decoded = clips.frame_count(source)
     require(decoded > 0, 'empty video')
-    folder.mkdir(parents=True)
-    shutil.copyfile(source, folder / 'take.mp4')
     prompt = safe(root, f'10_takes/{clip}/h3.prompt.txt')
-    (folder / 'h3.prompt.txt').write_bytes(prompt.read_bytes() if prompt.is_file() else b'')
-    (folder / 'seed.txt').write_text(f'{seed if seed is not None else "unknown"}\n', encoding='utf-8')
     is_imported = entry['route'] == 'imported'
     ed_frames = max(1, decoded) if is_imported else entry['editorial_frames']
     req_frames = max(1, decoded) if is_imported else entry['request_frames']
@@ -60,7 +56,19 @@ def file_take(root, clip, video, seed=None, job_id=None, origin=None):
                'decoded_frames': decoded, 'source_name': source.name}
     if origin is not None:
         request['origin'] = origin
-    atomic(folder / 'request.json', json_bytes(request))
+    import tempfile
+    from _media_preview import browser_copy
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder.parent) as temp:
+        staging = Path(temp) / take
+        staging.mkdir()
+        shutil.copyfile(source, staging / 'take.mp4')
+        if origin is not None:
+            browser_copy(staging / 'take.mp4')
+        (staging / 'h3.prompt.txt').write_bytes(prompt.read_bytes() if prompt.is_file() else b'')
+        (staging / 'seed.txt').write_text(f'{seed if seed is not None else "unknown"}\n', encoding='utf-8')
+        atomic(staging / 'request.json', json_bytes(request))
+        staging.rename(folder)
     report = {'take': f'{clip}/{take}', 'folder': folder.relative_to(root).as_posix(),
               'decoded_frames': decoded, 'request_frames': req_frames}
     if not is_imported and decoded < entry['editorial_frames']:

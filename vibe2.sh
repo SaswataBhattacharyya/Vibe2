@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Vibe2: one script to set up and start the Studio on Linux, macOS or Windows (WSL).
 #
-#   ./vibe2.sh                 set up what is missing (asks first), then start the Studio
+#   ./vibe2.sh                 check this computer, then open Studio Home
 #   ./vibe2.sh setup           check this computer and install only what is missing
 #   ./vibe2.sh check           report what is present and missing; changes nothing
-#   ./vibe2.sh start [path]    start the Studio on a production (asks which, if no path)
+#   ./vibe2.sh start [path]    open Studio Home or start on a production
 #   ./vibe2.sh icon            add a Vibe2 icon to the app menu / desktop
 #   add --yes to accept every install question (for scripted setups)
 #
@@ -207,73 +207,11 @@ setup() {
 }
 
 # ---------------------------------------------------------------- start
-pick_production() {
-  "$PY" - "$CONFIG" <<'PYCODE'
-import json, sys
-from pathlib import Path
-config = json.load(open(sys.argv[1], encoding='utf-8'))
-root = Path(config['productions_root'])
-seen, rows = set(), []
-recent = Path.home() / '.config' / 'vibe2' / 'recent.json'
-paths = []
-if recent.is_file():
-    try:
-        raw = json.load(open(recent, encoding='utf-8'))
-        paths = raw['paths'] if isinstance(raw, dict) else raw
-    except (OSError, ValueError, KeyError):
-        pass
-if root.is_dir():
-    paths += sorted(str(p) for p in root.iterdir() if p.is_dir())
-import tempfile
-temp = Path(tempfile.gettempdir()).resolve()
-for path in paths:
-    p = Path(path)
-    if p.resolve().is_relative_to(temp):
-        continue  # scratch and test copies
-    if str(p) not in seen and ((p / 'project.json').is_file() or (p / 'state.json').is_file()):
-        seen.add(str(p)); rows.append(str(p))
-print('\n'.join(rows))
-PYCODE
-}
-
 start() {
-  detect
-  find_python || { say "Python 3.$MIN_PY_MINOR+ not found; running setup first."; setup; }
-  [ -f "$CONFIG" ] || setup
-  local production="${1:-}" reply slug
-  if [ -z "$production" ]; then
-    local found=() line
-    while IFS= read -r line; do [ -n "$line" ] && found+=("$line"); done < <(pick_production)
-    say "Which production?"
-    local i=1
-    for item in "${found[@]+"${found[@]}"}"; do say "  $i) $item"; i=$((i + 1)); done
-    say "  n) new production"
-    [ -t 0 ] || die "No production given and no terminal to ask. Use: ./vibe2.sh start <production folder>"
-    read -r -p "Choose [1]: " reply; reply="${reply:-1}"
-    if [[ "$reply" =~ ^[Nn] ]]; then
-      local start_mode="brief" mode_reply
-      while :; do
-        read -r -p "Name for the new production (for example lion-mouse): " slug
-        # lion_mouse, "Lion Mouse" -> lion-mouse
-        slug="$(printf '%s' "$slug" | tr '[:upper:]_ ' '[:lower:]--' | tr -cd 'a-z0-9-' | sed 's/--*/-/g; s/^-//; s/-$//')"
-        if [ -z "$slug" ]; then say "  use letters, numbers and hyphens"; continue; fi
-        if [ -e "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["productions_root"])' "$CONFIG")/$slug" ]; then
-          say "  $slug already exists; choose another name"; continue; fi
-        say "  name: $slug"; break
-      done
-      read -r -p "Start from (b)rief or (i)mport existing clips? [b/i]: " mode_reply
-      [[ "$mode_reply" =~ ^[Ii] ]] && start_mode="import"
-      local created
-      created="$("$PY" "$HERE/scripts/new_production.py" "$slug" --start "$start_mode" 2>&1)"
-      production="$(printf '%s' "$created" | "$PY" -c 'import json,sys
-try: print(json.load(sys.stdin)["production"])
-except Exception: sys.exit(1)')" || die "could not create the production: $created"
-      ok "created $production ($start_mode)"
-    elif [[ "$reply" =~ ^[0-9]+$ ]] && [ "$reply" -ge 1 ] && [ "$reply" -le "${#found[@]}" ]; then
-      production="${found[$((reply - 1))]}"
-    else die "no production chosen (there are ${#found[@]}; choose a number or n)"; fi
-  fi
-  if [ ! -f "$production/project.json" ] && [ -f "$production/state.json" ]; then
+  check
+  [ -n "$PY" ] || die "Python 3.$MIN_PY_MINOR+ is missing. Run ./vibe2.sh setup."
+  local production="${1:-}"
+  if [ -n "$production" ] && [ ! -f "$production/project.json" ] && [ -f "$production/state.json" ]; then
     say "This production was made before revision 6 (it has no project.json)."
     say "The one-time upgrade keeps every approval and its exact presets, adds project.json and the"
     say "settings/feedback folders, and moves route.json into 07_clips/. Nothing is deleted."
@@ -286,7 +224,7 @@ except Exception: sys.exit(1)')" || die "could not create the production: $creat
   [ -n "$opener" ] && export BROWSER="${BROWSER:-$opener}"
   local port=8765
   if "$PY" -c "import socket,sys; s=socket.socket(); s.bind(('127.0.0.1', $port))" 2>/dev/null; then :; else port=0; fi
-  exec "$PY" "$HERE/scripts/studio.py" "$production" --port "$port" ${opener:+--open}
+  exec "$PY" "$HERE/scripts/studio.py" ${production:+"$production"} --port "$port" ${opener:+--open}
 }
 
 # ---------------------------------------------------------------- icon
@@ -324,7 +262,7 @@ DESKTOP
 }
 
 case "${1:-}" in
-  "") detect; if find_python && [ -f "$CONFIG" ]; then start; else setup && start; fi ;;
+  "") start ;;
   setup) setup ;;
   check) check ;;
   start) shift; start "${1:-}" ;;

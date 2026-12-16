@@ -18,7 +18,7 @@ from _schema import (FILE_SCHEMAS, approval_schema, SCHEMAS, Refusal, legacy_exa
 from _changes import TRANSACTION
 from _trace_check import check_trace_file
 import edit
-from audio_post import FINAL, MIX, SETTINGS
+from audio_post import FINAL, MIX, SETTINGS, check_timeline
 from cue_sheet import CUE_SHEET
 import route as routes
 from _slots import inspect_slots
@@ -224,6 +224,8 @@ def rebuild(root, rows, jobs):
                 require(request and prefix + '/take.mp4' in outputs, f'{item} requires request.json and take.mp4')
                 path = request
                 edit.check_request(parse_json(existing(root, path).read_text(encoding='utf-8')), clip, take, route_data)
+            if step == '12':
+                check_timeline(root, parse_json(existing(root, outputs[SETTINGS]).read_text()))
             if step == '07':
                 for name, path in outputs.items():
                     if PurePosixPath(name).name == 'refs_direct.json':
@@ -235,12 +237,15 @@ def rebuild(root, rows, jobs):
     # Never let an earlier locked cut or film silently carry over to a different selection.
     take_paths = {out['path'] for (step, item), row in active.items() if step == '10' and item in chosen
                   for out in row['outputs'] if out['path'].endswith('/take.mp4')}
+    import_order = slots_import.clip_order(root, active)
+    used_edits = ({doc['id'] for doc, status in slots_import.timeline_edits(root, active, import_order['order'])
+                   if status == 'approved'} if import_order['mode'] == 'import' else set())
     for step in ('11', '12'):
         row = active.get((step, None))
         if row:
             cited = {entry['path'] for entry in row['inputs'] if entry['path'].startswith('10_takes/')
                      and entry['path'].endswith('/take.mp4')}
-            edits = {out['path'] for (num, item), decision in active.items() if num == '11' and item
+            edits = {out['path'] for (num, item), decision in active.items() if num == '11' and item in used_edits
                      for out in decision['outputs']}
             prior_edits = {out['path'] for out in row['inputs'] if out['path'].startswith('11_edit/edits/')}
             if prior_edits != edits or cited != take_paths or (step == '12' and ('11', None) not in active):
@@ -297,6 +302,12 @@ def rebuild(root, rows, jobs):
 
     # Route requirements: Blender clips need step 08 and an approved first frame (09); every clip
     # needs an approved take (10). Step 08 is skipped when no clip uses the Blender guide.
+    rejected_without_fallback = any(
+        step == '10' and item and row['kind'] in ('discard', 'reject')
+        and item.partition('/')[0] in expected_clips - selected.keys()
+        and any(prior['kind'] in POSITIVE and prior['step'] == '10' and prior.get('item') == item
+                for prior in rows)
+        for (step, item), row in current.items())
     blender_clips = {clip for clip in expected_clips if routes.for_clip(route_data, clip) == 'blender'}
     # A direct clip needs a generated first frame only when its approved refs_direct.json uses one.
     first_frame_clips = set(blender_clips)
@@ -327,6 +338,10 @@ def rebuild(root, rows, jobs):
             covered = {item for item in items if ('09', item) in active and any(
                 working(file['path']) == f'09_first_frames/{item}/first_frame.png'
                 for file in active[('09', item)]['outputs'])}
+        if step == '11' and rejected_without_fallback and value['status'] != 'approved':
+            value['status'] = 'open'
+        if step == '11':
+            statuses.clear()
         if 'stale' in statuses or value['status'] == 'stale':
             value['status'] = 'stale'
         elif 'open' in statuses or step in incomplete or (
@@ -436,9 +451,18 @@ def decision_inputs(root, step, entries, rows):
     files = [out for (number, item), row in active.items() if number < step
              if number != '10' or '/' not in item or item in chosen
              for out in row['outputs']]
-    if step == '11' and edit.LOCKED_CUT in entries:
-        files.extend(out for (num, item), row in active.items() if num == '11' and item
-                     for out in row['outputs'])
+    if step == '11' and any(str(name).startswith('11_edit/edits/') for name in entries):
+        files = [entry for entry in files if not entry['path'].startswith(('10_takes/', '07_clips/rev/'))]
+    if step in ('11', '12') and slots_import.is_import_mode(root):
+        order = slots_import.clip_order(root, active)['order']
+        used = {doc['id'] for doc, status in slots_import.timeline_edits(root, active, order)
+                if status == 'approved'}
+        if step == '11' and edit.LOCKED_CUT in entries:
+            files.extend(out for (num, item), row in active.items() if num == '11' and item in used
+                         for out in row['outputs'])
+        elif step == '12':
+            files = [out for out in files if not out['path'].startswith('11_edit/edits/')
+                     or out['path'].split('/')[2] in used]
     panels = {PurePosixPath(name).stem for name in entries if str(name).startswith('05_storyboard/')}
     if step == '06' and panels:
         prompts = {PurePosixPath(working(out['path'])).name: out['path']
@@ -587,6 +611,8 @@ def decision(root, args, rows, jobs, expected, *, settings_transaction=False):
             check_deliverables(args.step, entries)
             if args.step == '11':
                 edit.check_cut_takes(root, parse_json(entries[CUE_SHEET].decode()))
+            if args.step == '12':
+                check_timeline(root, parse_json(entries[SETTINGS].decode()))
         check_traces(root, entries)
         if args.item is None:
             if args.step == '07':

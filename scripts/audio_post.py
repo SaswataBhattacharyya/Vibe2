@@ -23,7 +23,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from _production import approvals, existing, output_path, records, safe, working
+from _production import approvals, atomic, existing, json_bytes, output_path, records, safe, working
 from _schema import Refusal, parse_json, require, validate
 import clips
 from cue_sheet import CUE_SHEET, PREVIEW_SHEET
@@ -51,8 +51,22 @@ def window(start, end, fps):
     return f"between(t,{start / fps:.4f},{(end + 1) / fps:.4f})"
 
 
+def check_timeline(root, settings):
+    import _sound
+    from _undo import checked
+    require(settings.get('timeline_sha256') == _sound.hash_now(root),
+            'timeline audio changed: mix it again')
+    for placement in _sound.read(root)['tracks']:
+        checked(root, {'path': placement['file'], 'sha256': placement['sha256']})
+
+
 def mix(root, out=None, preview=False):
-    settings = parse_json(existing(root, SETTINGS).read_text(encoding='utf-8'))
+    import _sound
+    timeline_hash = _sound.hash_now(root)
+    timeline = _sound.read(root)
+    path = safe(root, SETTINGS)
+    settings = (parse_json(path.read_text(encoding='utf-8')) if path.is_file()
+                else {'locked_cut': LOCKED_CUT, 'h3_audio': [], 'tracks': []})
     validate(settings, 'audio_post')
     if preview:
         out, mix_name = out or PREVIEW_FINAL, PREVIEW_MIX
@@ -74,6 +88,32 @@ def mix(root, out=None, preview=False):
     lines = [(event['master_start'] - origin, event.get('master_end', event['master_start']) - origin)
              for event in (sheet or {}).get('events', []) if event['kind'] == 'line']
 
+    import _slots_import
+    from edit import has_audio
+    imported = _slots_import.is_import_mode(root)
+    muted = set(timeline['muted'])
+    mute_windows = []
+    if imported and sheet:
+        import route
+        current_routes = route.read(root)
+        for entry in sheet['clips']:
+            start, end = entry['master_start'] - origin, entry['master_end'] - origin
+            if entry['clip'] in muted:
+                mute_windows.append((start, end))
+            elif (entry['clip'].startswith('E') or route.for_clip(current_routes, entry['clip']) == 'imported'):
+                if has_audio(existing(root, entry['take'])):
+                    lines.append((start, end))
+    tracks = list(settings['tracks'])
+    from _undo import checked
+    for placement in timeline['tracks']:
+        checked(root, {'path': placement['file'], 'sha256': placement['sha256']})
+        start = round(placement['start'] * fps) + origin
+        end = start + max(1, round((placement['trim_out'] - placement['trim_in']) * fps)) - 1
+        tracks.append({'kind': placement['kind'], 'file': placement['file'], 'master_start': start,
+                       'master_end': end, 'gain_db': placement['gain_db'], 'trim_in': placement['trim_in']})
+        if placement['kind'] == 'dialogue':
+            lines.append((start - origin, end - origin))
+
     command = [audio_tool('path'), '-nostdin', '-v', 'error', '-y', '-i', str(cut)]
     base = [f'aresample={SAMPLE_RATE}', 'aformat=sample_fmts=fltp:channel_layouts=stereo']
     for rule in settings['h3_audio']:
@@ -84,21 +124,24 @@ def mix(root, out=None, preview=False):
         elif rule['action'] == 'gain':
             require('gain_db' in rule, 'h3_audio gain needs gain_db')
             base.append(f"volume=enable='{window(start, end, fps)}':volume={float(rule['gain_db'])}dB")
+    for start, end in mute_windows:
+        base.append(f"volume=enable='{window(start, end, fps)}':volume=0")
     seconds = total / fps
     base += [f'apad=whole_dur={seconds}', f'atrim=end={seconds}']
     graph = ['[0:a]' + ','.join(base) + '[h3]']
     mixes = ['[h3]']
     duck = float(settings.get('duck_db', -10))
-    for number, track in enumerate(settings['tracks'], 1):
+    for track in tracks:
         start = track['master_start'] - origin
         end = track.get('master_end', origin + total - 1) - origin
         if end < 0 or start >= total:
             continue
         offset, start, end = max(0, -start), max(0, start), min(end, total - 1)
         length = (end - start + 1) / fps
+        number = len(mixes)
         command.extend(('-i', str(existing(root, track['file']))))
         chain = [f'aresample={SAMPLE_RATE}', 'aformat=sample_fmts=fltp:channel_layouts=stereo',
-                 f'atrim=start={offset / fps}:duration={length}', 'asetpts=PTS-STARTPTS',
+                 f"atrim=start={offset / fps + track.get('trim_in', 0)}:duration={length}", 'asetpts=PTS-STARTPTS',
                  f"volume={float(track.get('gain_db', -12 if track['kind'] == 'music' else 0))}dB"]
         if track.get('fade_in_frames'):
             chain.append(f"afade=t=in:d={track['fade_in_frames'] / fps}")
@@ -129,6 +172,14 @@ def mix(root, out=None, preview=False):
               'ducked_lines': len(lines)}
     if frames != total:
         report['problem'] = f'final has {frames} frames, the locked cut has {total}'
+    elif not preview:
+        if timeline_hash is not None:
+            settings['timeline_sha256'] = timeline_hash
+        else:
+            settings.pop('timeline_sha256', None)
+        check_timeline(root, settings)
+        if timeline_hash is not None or not path.is_file():
+            atomic(path, json_bytes(settings))
     return report
 
 

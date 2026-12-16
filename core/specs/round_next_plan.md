@@ -35,7 +35,7 @@ An approved clip shows green in its slot. An edit (like your stitched C02+C03) s
 | --- | --- | --- |
 | Studio traceback "approval_line.host: value outside allowed choices" | An old trial (13 Dec, build step 2) wrote hosts as free text, "Claude Code (desktop)" and "Codex Desktop". Today's code only accepts fixed names. | Old free-text hosts are read as the nearest real one (never as the Studio). The Studio rebuilds its state first and reports a broken production in one line, never a traceback. |
 | `lion_mouse` refused, then a KeyError | The name rule wants hyphens; the launcher did not re-ask and crashed reading the error | The launcher turns `lion_mouse` into `lion-mouse`, re-asks on an empty or taken name, and shows the real error |
-| `/tmp/.../scratchpad/review/lm-suspense` in your list | A copy from my own testing was saved to your recent list | Removed; copies in the temp folder are never listed |
+| A temporary test copy of `lm-suspense` in your list | A copy from my own testing was saved to your recent list | Removed; copies in the temp folder are never listed |
 
 ## 3. Break sweep, round 1 (26 cases plus a cut and a browser check)
 

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home · Vibe2 Studio</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui; background: #111019; color: #f4effc }
+  body { max-width: 1100px; margin: 48px auto; padding: 0 24px }
+  main { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); gap: 20px }
+  h1 { font-size: clamp(38px,7vw,76px); margin: .3em 0; letter-spacing: -.05em }
+  h2 { margin: 0 0 20px; font-size: 20px }
+  header p, small { color: #c0b6d1; overflow-wrap: anywhere }
+  section { background:#1e1b29; border:1px solid #393349; border-radius:12px; padding:22px }
+  form, label { display:grid; gap: 8px; margin: 12px 0 }
+  input, select, button { padding: 10px 12px; background:#15131e; color:inherit; border:1px solid #5c5270; border-radius:6px; font:inherit }
+  button { cursor:pointer }
+  button[type=submit] { background:#d5b9ff; color:#22132f; border-color:#d5b9ff; font-weight:650 }
+  article { display:flex; flex-wrap:wrap; gap:8px; border-top:1px solid #393349; padding:12px 0 }
+  article div { flex:1 0 180px; min-width:0 }
+  small { display:block; margin-top:3px }
+  [role=alert] { color:#ffb9ad; min-height:1.4em }
+</style>
+<header><p>Vibe2 Studio</p><h1>Home</h1></header>
+<main>
+<section>
+  <h2>Recent productions</h2>
+  <div id="recent"></div>
+</section>
+<section>
+  <h2>New production</h2>
+  <form id="new">
+    <label>Name<input name="name" required placeholder="Lion and Mouse"></label>
+    <label>Start from<select name="start"><option value="brief">Start from brief</option><option value="import">Start from existing clips</option></select></label>
+    <label>Productions folder<input name="parent_dir" id="productions-folder"></label>
+    <button type="submit">Create production</button>
+  </form>
+</section>
+<section>
+  <h2>Open a folder</h2>
+  <form id="open">
+    <label>Production folder path<input name="path" required></label>
+    <button type="submit">Open production</button>
+  </form>
+</section>
+<section>
+  <h2>Archive</h2>
+  <div id="archived"></div>
+</section>
+</main>
+<p id="error" role="alert"></p>
+<script>
+const field = id => document.getElementById(id);
+async function request(action, body) {
+  const response = await fetch('/api/' + action, body && {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  });
+  const result = await response.json();
+  if (!response.ok) throw Error(result.error || response.status);
+  return result;
+}
+async function run(action, payload, form) {
+  field('error').textContent = '';
+  try {
+    await request('projects/' + action, payload);
+    if (action === 'new' || action === 'open') location.assign('/studio.html');
+    else await populate();
+  } catch (error) {
+    field('error').textContent = error.message;
+    if (form) form.elements[0].focus();
+  }
+}
+function rows(id, items, archive) {
+  const panel = field(id);
+  panel.replaceChildren();
+  if (!items.length) panel.textContent = archive ? 'No archived productions.' : 'No recent productions.';
+  for (const item of items) {
+    const row = document.createElement('article');
+    const heading = document.createElement('div');
+    heading.textContent = item.name;
+    const path = document.createElement('small');
+    path.textContent = [item.path, item.time, item.host, item.reason].filter(Boolean).join(' · ');
+    heading.append(path);
+    row.append(heading);
+    for (const action of archive ? ['restore'] : ['open', 'archive']) {
+      const button = document.createElement('button');
+      button.textContent = action[0].toUpperCase() + action.slice(1);
+      button.onclick = () => {
+        if (action !== 'archive' || confirm('Archive ' + item.name + '? You can restore it here.'))
+          run(action, {path:item.path});
+      };
+      row.append(button);
+    }
+    panel.append(row);
+  }
+}
+async function populate() {
+  const data = await request('home');
+  field('productions-folder').placeholder = data.folder;
+  rows('recent', data.recent, false);
+  rows('archived', data.archived, true);
+}
+for (const id of ['new', 'open']) {
+  field(id).onsubmit = event => {
+    event.preventDefault();
+    run(id, Object.fromEntries(new FormData(event.target)), event.target);
+  };
+}
+populate().catch(error => field('error').textContent = error.message);
+</script>
+</html>

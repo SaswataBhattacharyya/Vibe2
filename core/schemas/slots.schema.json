@@ -6,6 +6,8 @@
   "required": ["mode", "order", "slots"],
   "properties": {
     "mode": {"enum": ["import"]},
+    "width": {"type": "integer", "minimum": 2, "maximum": 8192},
+    "height": {"type": "integer", "minimum": 2, "maximum": 8192},
     "fps": {"type": "integer", "minimum": 1},
     "order": {
       "type": "array",

@@ -8,9 +8,9 @@ This folder is self-contained. It can be moved anywhere. Nothing in it reads or 
 
 Build step 2 (cross-host transition) of six. The stage packs and profiles are placeholders until their build step. See [the build status](#build-status) below.
 
-## Install and start (one step)
+## Install and start
 
-Clone the repo, then run one file. It checks this computer, installs only what is missing (asking before each install and before any `sudo`), writes `config/local.json`, and opens the Studio in your browser.
+Clone the repo and run the launcher to check your computer and open Studio Home. Run `./vibe2.sh setup` to install missing dependencies and create `config/local.json`. Setup asks before installing anything.
 
 **Linux, macOS, or Windows inside WSL**
 
@@ -22,10 +22,10 @@ Clone the repo, then run one file. It checks this computer, installs only what i
 
 | Command | What it does |
 | --- | --- |
-| `./vibe2.sh` | Set up anything missing, then start the Studio |
+| `./vibe2.sh` | Check the computer and open Studio Home |
 | `./vibe2.sh check` | Report what is present and missing; changes nothing |
 | `./vibe2.sh setup` | Install only what is missing, asking first |
-| `./vibe2.sh start [production]` | Start the Studio; with no folder given, pick a recent production or create a new one |
+| `./vibe2.sh start [production]` | Open Studio Home or go directly to a production |
 | `./vibe2.sh icon` | Add **Vibe2 Studio** to the app menu (Linux) or the Desktop (macOS); `vibe2.bat icon` on Windows |
 | add `--yes` | Accept every install question, for scripted setups |
 

@@ -4,6 +4,7 @@ One function (clip_order) decides clip order: 07_clips/slots.json in import mode
 approved 03_shotboard/shotboard.json in pipeline mode. Nothing reads both.
 """
 import argparse
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -156,10 +157,10 @@ def clip_order(root, active=None):
     return {'mode': 'pipeline', 'order': order, 'slots': None, 'board': board}
 
 
-def init_import_slots(root, *, fps=24):
+def init_import_slots(root, *, fps=24, width=1344, height=768):
     """Initialize 07_clips/slots.json and 07_clips/route.json for a start='import' production."""
     root = Path(root).resolve()
-    doc = {'mode': 'import', 'fps': int(fps), 'order': [], 'slots': {}}
+    doc = {'mode': 'import', 'fps': int(fps), 'width': width, 'height': height, 'order': [], 'slots': {}}
     validate(doc, 'slots')
     atomic(safe(root, SLOTS_FILE), json_bytes(doc))
     route_doc = {'default': 'imported', 'clips': {}}
@@ -168,9 +169,9 @@ def init_import_slots(root, *, fps=24):
     return doc
 
 
-def _reopen_step07_if_approved(root, *, host='studio', model='owner, in Vibe2 Studio', reason='slot list edited'):
+def _reopen_step07_if_approved(root, *, host='studio', model='owner, in Vibe2 Studio', reason='slot list edited', locked=False):
     import approve as approvals_mod
-    with approvals_mod.lock(root):
+    with nullcontext() if locked else approvals_mod.lock(root):
         rows = records(root, 'approvals')
         jobs = records(root, 'jobs')
         active = approvals(rows)
@@ -195,13 +196,23 @@ def _next_slot_number(root, doc):
         for child in takes_dir.iterdir():
             if child.is_dir() and re.fullmatch(CLIP, child.name):
                 used.append(int(child.name[1:]))
+    history = safe(root, '07_clips/rev/sequence')
+    for snapshot in history.glob('*/slots.json'):
+        try:
+            saved = parse_json(existing(root, snapshot.relative_to(root)).read_text())
+            validate(saved, 'slots')
+        except (OSError, ValueError):
+            continue
+        used.extend(int(cid[1:]) for cid in saved['order'] if re.fullmatch(CLIP, cid))
     return max(used, default=0) + 1
 
 
 def insert_slots(root, after=None, count=1, *, who, host='studio', model='owner, in Vibe2 Studio'):
+    import approve
+    import _undo
     root = Path(root).resolve()
     require(isinstance(count, int) and 1 <= count <= 50, 'count must be an integer between 1 and 50')
-    with changes.locked(root):
+    with approve.lock(root), changes.locked(root):
         doc = read_slots(root)
         require(doc is not None, 'slots.json is only editable in import mode')
         if after is not None and after != '':
@@ -216,21 +227,24 @@ def insert_slots(root, after=None, count=1, *, who, host='studio', model='owner,
         for cid in new_ids:
             doc['slots'][cid] = {'label': '', 'images': [], 'route': 'imported'}
         validate(doc, 'slots')
+        _undo.save_order(root, "insert slots", who)
         base = changes.current_hash(root, SLOTS_FILE)
         changes.write_file(
             root, SLOTS_FILE, json_bytes(doc),
             base_hash=base, who=who,
             reason=f'insert slot(s) {", ".join(new_ids)}',
         )
-    _reopen_step07_if_approved(root, host=host, model=model, reason=f'Inserted slot(s) {", ".join(new_ids)}')
+        _reopen_step07_if_approved(root, host=host, model=model, reason=f'Inserted slot(s) {", ".join(new_ids)}', locked=True)
     return {'slots': new_ids, 'order': doc['order']}
 
 
 def remove_slot(root, slot_id, *, who, host='studio', model='owner, in Vibe2 Studio'):
     import takes as takes_mod
+    import approve
+    import _undo
     root = Path(root).resolve()
     require(isinstance(slot_id, str) and re.fullmatch(CLIP, slot_id), 'invalid slot ID')
-    with changes.locked(root):
+    with approve.lock(root), changes.locked(root):
         doc = read_slots(root)
         require(doc is not None, 'slots.json is only editable in import mode')
         require(slot_id in doc['slots'], f'unknown slot: {slot_id}')
@@ -248,21 +262,24 @@ def remove_slot(root, slot_id, *, who, host='studio', model='owner, in Vibe2 Stu
         doc['order'] = [cid for cid in doc['order'] if cid != slot_id]
         del doc['slots'][slot_id]
         validate(doc, 'slots')
+        _undo.save_order(root, "remove slot", who)
         base = changes.current_hash(root, SLOTS_FILE)
         changes.write_file(
             root, SLOTS_FILE, json_bytes(doc),
             base_hash=base, who=who,
             reason=f'remove empty slot {slot_id}',
         )
-    _reopen_step07_if_approved(root, host=host, model=model, reason=f'Removed empty slot {slot_id}')
+        _reopen_step07_if_approved(root, host=host, model=model, reason=f'Removed empty slot {slot_id}', locked=True)
     return {'removed': slot_id, 'order': doc['order']}
 
 
 def add_image_slot(root, slot_id, role='first_frame', *, who):
+    import approve
+    import _undo
     root = Path(root).resolve()
     require(isinstance(slot_id, str) and re.fullmatch(CLIP, slot_id), 'invalid slot ID')
     require(role in ('first_frame', 'reference'), 'role must be first_frame or reference')
-    with changes.locked(root):
+    with approve.lock(root), changes.locked(root):
         doc = read_slots(root)
         require(doc is not None, 'slots.json is only editable in import mode')
         require(slot_id in doc['slots'], f'unknown slot: {slot_id}')
@@ -273,24 +290,27 @@ def add_image_slot(root, slot_id, role='first_frame', *, who):
         entry = {'id': img_id, 'role': role, 'file': None, 'status': 'empty'}
         imgs.append(entry)
         validate(doc, 'slots')
+        _undo.save_order(root, "add image slot", who)
         base = changes.current_hash(root, SLOTS_FILE)
         changes.write_file(
             root, SLOTS_FILE, json_bytes(doc),
             base_hash=base, who=who,
             reason=f'add {role} image slot {img_id}',
         )
-    _reopen_step07_if_approved(root, reason=f'Added image slot {img_id}')
+        _reopen_step07_if_approved(root, reason=f'Added image slot {img_id}', locked=True)
     return {'image': entry}
 
 
 def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who):
     import takes as takes_mod
+    import approve
+    import _undo
     root = Path(root).resolve()
     require(isinstance(slot_id, str) and re.fullmatch(CLIP, slot_id), 'invalid slot ID')
     if image_id:
         require(isinstance(image_id, str) and re.fullmatch(IMAGE_ID, image_id), 'invalid image slot ID')
         src = validate_external_media(str(src_path), 'image', root)
-        with changes.locked(root):
+        with approve.lock(root), changes.locked(root):
             doc = read_slots(root)
             require(doc is not None, 'slots.json is only editable in import mode')
             require(slot_id in doc['slots'], f'unknown slot: {slot_id}')
@@ -298,6 +318,9 @@ def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who):
             entry = next((item for item in imgs if item['id'] == image_id), None)
             require(entry is not None, f'unknown image slot: {image_id}')
             rel = f'09_first_frames/{slot_id}/{image_id}{src.suffix.lower()}'
+            if entry.get('file'):
+                _undo.preserve(root, entry['file'], f'09_first_frames/{slot_id}/history',
+                               'image replaced', step='09', item=f'{slot_id}/{image_id}', host=who['host'])
             dest = safe(root, rel)
             dest.parent.mkdir(parents=True, exist_ok=True)
             atomic(dest, src.read_bytes())
@@ -305,18 +328,19 @@ def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who):
             entry['status'] = 'filled'
             entry['origin'] = origin or str(src)
             validate(doc, 'slots')
+            _undo.save_order(root, "fill slot", who)
             base = changes.current_hash(root, SLOTS_FILE)
             changes.write_file(
                 root, SLOTS_FILE, json_bytes(doc),
                 base_hash=base, who=who,
                 reason=f'fill image slot {image_id}',
             )
-        _reopen_step07_if_approved(root, reason=f'Filled image slot {image_id}')
+            _reopen_step07_if_approved(root, reason=f'Filled image slot {image_id}', locked=True)
         return {'slot': slot_id, 'image': entry}
 
     # Clip fill -> takes.file_take (copies into a new take; original never moved or changed)
     src = validate_external_media(str(src_path), 'video', root)
-    with changes.locked(root):
+    with approve.lock(root), changes.locked(root):
         require(is_import_mode(root) and routes.for_clip(routes.read(root), slot_id) == 'imported',
                 'fill needs an imported slot')
         report = takes_mod.file_take(root, slot_id, src, origin=origin or str(src))
@@ -429,7 +453,9 @@ def list_edits(root):
 def timeline_edits(root, active, order):
     """Use only owner decisions and frozen coverage for playback and assembly."""
     import edit
-    drafts = {doc['id']: doc for doc in list_edits(root)}
+    from _undo import retired
+    hidden = retired(root)
+    drafts = {doc['id']: doc for doc in list_edits(root) if doc['id'] not in hidden}
     decisions = {item: row for (step, item), row in latest(records(root, 'approvals')).items()
                  if step == '11' and item and row['kind'] == 'approve'}
     for eid in sorted(drafts.keys() | decisions.keys()):
@@ -495,8 +521,15 @@ def add_edit(root, src_path, covers, label, *, who):
         rel_meta = f'{EDITS_DIR}/{eid}/edit.json'
         vpath = safe(root, rel_video)
         require(not vpath.parent.exists(), 'edit folder already exists')
-        vpath.parent.mkdir(parents=True)
-        shutil.copyfile(src, vpath)
+        from _media_preview import browser_copy
+        import tempfile
+        vpath.parent.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=vpath.parent.parent) as scratch:
+            staged = Path(scratch) / eid
+            staged.mkdir()
+            shutil.copyfile(src, staged / 'edit.mp4')
+            browser_copy(staged / 'edit.mp4')
+            staged.rename(vpath.parent)
         dur, frames = probe_video(vpath)
         doc = {
             'id': eid,
@@ -525,7 +558,7 @@ def approve_slot_or_edit(root, **kwargs):
         return _approve_locked(root, **kwargs)
 
 
-def _approve_locked(root, *, slot_id=None, edit_id=None, owner_note, host='studio', model='owner, in Vibe2 Studio'):
+def _approve_locked(root, *, slot_id=None, edit_id=None, take=None, owner_note, host='studio', model='owner, in Vibe2 Studio'):
     import approve as approvals_mod
     import takes as takes_mod
     root = Path(root).resolve()
@@ -533,12 +566,13 @@ def _approve_locked(root, *, slot_id=None, edit_id=None, owner_note, host='studi
     require(bool(slot_id) ^ bool(edit_id), 'provide either slot or edit')
 
     doc = read_slots(root)
-    require(doc, 'slot approvals require import mode')
     if slot_id:
-        require(slot_id in doc['slots'], 'unknown slot')
+        require(slot_id in clip_order(root)['order'], 'unknown clip')
         require(isinstance(slot_id, str) and re.fullmatch(CLIP, slot_id), 'invalid slot ID')
         folders = takes_mod.take_folders(root, slot_id)
         candidates = [(tid, st, fp) for tid, (st, fp) in folders.items() if st in ('review', 'approved')]
+        if take is not None:
+            candidates = [candidate for candidate in candidates if candidate[0] == take]
         require(candidates, f'{slot_id} has no take to approve')
         take_id, state, folder = max(candidates, key=lambda x: x[0])
         import edit
@@ -569,7 +603,10 @@ def _approve_locked(root, *, slot_id=None, edit_id=None, owner_note, host='studi
         return {'slot': slot_id, 'take': take_id, 'approval': result}
 
     # Edit approval
+    require(doc, 'edit approvals require import mode')
     require(isinstance(edit_id, str) and re.fullmatch(EDIT_ID, edit_id), 'invalid edit ID')
+    from _undo import retired
+    require(edit_id not in retired(root), 'restore this edit before approving')
     rel_meta = f'{EDITS_DIR}/{edit_id}/edit.json'
     rel_video = f'{EDITS_DIR}/{edit_id}/edit.mp4'
     meta_path = existing(root, rel_meta)
@@ -640,7 +677,14 @@ def collect_slots_data(root, active=None, route_data=None):
                 'image': r.get('image'),
                 'time': r.get('time'),
             })
-    approved_takes = _approved_take_ids(active)
+    import edit
+    try:
+        approved_takes = edit.selected_takes(root, active)
+    except (OSError, ValueError):
+        approved_takes = _approved_take_ids(active)
+    approval_rows = records(root, 'approvals')
+    recent_discard = {row['item'].split('/')[0] for row in approval_rows
+                      if row['kind'] in ('discard', 'reject') and row['step'] == '10' and row['item']}
     board_notes = ({c['clip']: c.get('note', '') for c in board.get('clip_plan', [])}
                    if board else {})
     slot_rows = []
@@ -652,13 +696,18 @@ def collect_slots_data(root, active=None, route_data=None):
         chosen_take = None
         chosen_state = None
         chosen_dir = None
-        if app_take in folders and not any(t > app_take and st == 'review' for t, (st, _) in folders.items()):
+        restored = {row['item'].split('/')[-1] for row in approval_rows
+                    if row['kind'] == 'restore' and row['step'] == '10'
+                    and (row.get('item') or '').startswith(cid + '/')}
+        if app_take in folders and not any(st == 'review' and (t > app_take or t in restored)
+                                           for t, (st, _) in folders.items()):
             chosen_take = app_take
             chosen_state, chosen_dir = folders[app_take]
         else:
             review_or_app = [(tid, st, fp) for tid, (st, fp) in folders.items() if st in ('approved', 'review')]
-            if review_or_app:
-                chosen_take, chosen_state, chosen_dir = max(review_or_app, key=lambda x: x[0])
+            if review_or_app and (app_take or cid not in recent_discard or restored):
+                chosen_take, chosen_state, chosen_dir = max(review_or_app,
+                    key=lambda candidate: (candidate[1] == 'review' and candidate[0] in restored, candidate[0]))
 
         clip_obj = None
         source = None
@@ -673,10 +722,11 @@ def collect_slots_data(root, active=None, route_data=None):
             if dur_s is None and req_doc.get('decoded_frames'):
                 dur_s = round(req_doc['decoded_frames'] / fps, 3)
             clip_obj = {
-                'file': vfile.relative_to(root).as_posix(),
+                'file': (vfile.with_name('browser.mp4') if vfile.with_name('browser.mp4').is_file() else vfile).relative_to(root).as_posix(),
                 'take': chosen_take,
                 'origin': req_doc.get('origin') or req_doc.get('source_name') or vfile.name,
                 'duration_s': dur_s,
+                'has_audio': edit.has_audio(vfile) if source == 'imported' else False,
             }
             if app_take and chosen_take == app_take:
                 cur_route = routes.for_clip(route_data, cid)
@@ -708,12 +758,21 @@ def collect_slots_data(root, active=None, route_data=None):
             else:
                 images = []
 
+        playback = clip_obj
+        if chosen_take != app_take and app_take in folders:
+            video = folders[app_take][1] / 'take.mp4'
+            preview = video.with_name('browser.mp4')
+            duration, _ = probe_video(video)
+            playback = dict(file=(preview if preview.is_file() else video).relative_to(root).as_posix(),
+                            take=app_take, duration_s=duration, has_audio=edit.has_audio(video))
+
         slot_rows.append({
             'id': cid,
             'label': label,
             'status': status,
             'source': source,
             'clip': clip_obj,
+            'playback': playback,
             'images': images,
             'requests': req_by_slot.get(cid, []),
         })
@@ -724,12 +783,14 @@ def collect_slots_data(root, active=None, route_data=None):
         if dur is None:
             vpath = safe(root, ed['file'])
             dur, _ = probe_video(vpath)
+        preview = safe(root, f"{EDITS_DIR}/{ed['id']}/browser.mp4")
         edits_rows.append({
             'id': ed['id'],
             'label': ed['label'],
-            'file': ed['file'],
+            'file': preview.relative_to(root).as_posix() if preview.is_file() else ed['file'],
             'covers': ed['covers'],
             'status': st,
+            'reason': 'A covered take, route or sequence order changed' if st == 'stale' else '',
             'origin': ed.get('origin'),
             'duration_s': dur,
         })
@@ -737,6 +798,8 @@ def collect_slots_data(root, active=None, route_data=None):
     return {
         'mode': mode,
         'fps': fps,
+        'width': (slots_doc or {}).get('width'),
+        'height': (slots_doc or {}).get('height'),
         'slots': slot_rows,
         'edits': edits_rows,
     }

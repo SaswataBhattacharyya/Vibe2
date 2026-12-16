@@ -22,7 +22,7 @@ import re
 import subprocess
 import sys
 
-from _production import CLIP, TAKE, approvals, digest, existing, output_path, records, safe
+from _production import CLIP, TAKE, approvals, digest, existing, latest, output_path, records, safe
 from _schema import Refusal, parse_json, require
 import _slots_import as slots_import
 import clips
@@ -30,6 +30,7 @@ import route
 from timing import SAMPLE_RATE, audio_tool
 
 VIDEO = ('.mp4', '.mov', '.webm')
+DEFAULT_PICTURE = (1344, 768)
 EDIT = '11_edit/edit.json'
 LOCKED_CUT = '11_edit/locked_cut.mp4'
 PREVIEW = '11_edit/preview.mp4'
@@ -71,16 +72,21 @@ def check_request(data, clip, take, routes):
 def selected_takes(root, active):
     """Use the same explicit selection or highest approved take for state, inputs and assembly."""
     selected = {}
-    for step, item in active:
-        if step == '10' and item and '/' in item:
+    rows = records(root, 'approvals')
+    for row in rows:
+        item = row.get('item')
+        if row['step'] == '10' and item and '/' in item and active.get(('10', item)) == row:
             clip, take = item.split('/')
-            selected[clip] = max(selected.get(clip, ''), take)
+            selected[clip] = take
     named = edit_settings(root).get('takes', {})
     require(isinstance(named, dict), 'edit.json: takes must be an object')
+    decisions = latest(rows)
     for clip, value in named.items():
         match = re.search(TAKE, str(value))
         require(match, f'edit.json: {clip} must name a take such as T002')
-        selected[clip] = match[0]
+        decision = decisions.get(('10', f'{clip}/{match[0]}'), {})
+        if decision.get('kind') not in ('reject', 'discard'):
+            selected[clip] = match[0]
     return selected
 
 
@@ -141,7 +147,7 @@ def choose_takes(root, overrides, partial=False, preview=False, use_edits=True):
     order = [entry['clip'] for entry in plan['clips']]
     selected = selected_takes(root, active)
 
-    # §5: Approved edits replace the contiguous clips they cover; stale edits are refused in official cut.
+    # §5: Approved edits replace the contiguous clips they cover; stale edits fall back to their selected clips.
     edits_by_start = {}
     covered_by_edit = {}
     alone_covered = set()
@@ -149,7 +155,6 @@ def choose_takes(root, overrides, partial=False, preview=False, use_edits=True):
         for ed, st in slots_import.timeline_edits(root, active, order):
             eid = ed['id']
             if st == 'stale':
-                require(preview, f'edit {eid} is stale: re-approve or replace it before assembling the cut')
                 continue
             if st != 'approved':
                 continue
@@ -219,7 +224,16 @@ def assemble(root, overrides=None, partial=False, out=None, preview=False):
     settings = edit_settings(root)
     timeline_start = chosen[0][0]['master_start']
     total = sum(entry['editorial_frames'] for entry, _ in chosen)
-    width, height = video_size(chosen[0][1])
+    sequence = slots_import.read_slots(root)
+    if sequence is None:
+        width, height = DEFAULT_PICTURE
+    elif 'width' in sequence and 'height' in sequence:
+        width, height = sequence['width'], sequence['height']
+    else:
+        # Older import productions had no picture format until the owner sets one.
+        width, height = video_size(chosen[0][1])
+    width += width % 2
+    height += height % 2
 
     command = [audio_tool('path'), '-nostdin', '-v', 'error', '-y']
     graph, joins = [], []
