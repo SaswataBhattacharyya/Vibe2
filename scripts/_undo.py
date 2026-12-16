@@ -157,6 +157,18 @@ def _restore(root, item, read_slots, reopen):
         restored = dict(current, order=old['order'],
                         slots={cid: current['slots'].get(cid, old['slots'][cid]) for cid in old['order']})
         write_order(root, restored, 'sequence before restore')
+    elif kind == 'preserve' and step == '09' and row['item'].endswith('.png'):
+        relative = row['item']
+        target = safe(root, relative)
+        require(target.name == files[0].name, 'history image does not match its destination')
+        if target.is_file():
+            preserve(root, relative, f'{target.parent.relative_to(root).as_posix()}/history',
+                     'image before restore', step='09', item=relative)
+        atomic(target, files[0].read_bytes())
+        changes.record(root, relative, who={'host': 'studio'}, reason='restore external image')
+        event(root, 'restore', step, item, 'Restored in Vibe2 Studio')
+        rebuild(root)
+        return
     elif kind == 'preserve' and step == '09':
         clip, image = row['item'].split('/')
         doc = read_slots(root)

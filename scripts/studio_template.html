@@ -244,6 +244,15 @@ th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:1px
 .drop.small{min-height:74px}
 .drop.over{border-color:var(--teal);background:rgba(63,214,198,.1);color:var(--ink)}
 .drop video,.drop img{width:100%;border-radius:10px;display:block;background:#000}
+.prompt-pack{margin:12px 0;display:grid;gap:8px}
+.pack-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pack-refs{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px;padding:0;margin:0}
+.pack-refs li{display:grid;align-content:start;gap:4px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:8px}
+.pack-refs img,.pack-refs video,.pack-placeholder{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--surface,#171c30);border-radius:6px}
+.pack-placeholder{display:grid;place-items:center;color:var(--muted)}
+.pack-filename{overflow-wrap:anywhere}
+.prompt-pack .drop label{max-width:100%}
+.prompt-pack .drop input{max-width:100%}
 .drop.has{padding:0;border-style:solid;cursor:default;min-height:0}
 .slot-imgs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .slot-imgs .cap{font-size:10.5px;color:var(--muted);margin-top:2px}
@@ -573,13 +582,143 @@ function renderTopbar() {
 /* ---------- Prompt & Feedback card sub-tabs ---------- */
 function findPromptItem(itemId, fallbackPath, fallbackText) {
   const all = (promptsData && promptsData.items) || [];
-  let hit = all.find(p => p.item === itemId || (fallbackPath && p.prompt === fallbackPath));
+  const hit = all.find(p => p.prompt === fallbackPath) || (!fallbackPath && all.find(p => p.item === itemId));
   if (hit) return hit;
   return {
     target: '', item: itemId, prompt: fallbackPath || '', text: fallbackText || '',
     hash: fallbackPath ? (D.file_hashes || {})[fallbackPath] || null : null,
     trace: null, untraced: true, history: [],
   };
+}
+
+const openPromptDetails = new Set();
+function promptDetails(key, title, content) {
+  return `<details ${openPromptDetails.has(key) ? 'open' : ''}>
+    <summary data-pack-summary="${esc(key)}">${esc(title)}</summary>${content}</details>`;
+}
+
+function promptDownload(card, file, preview = false) {
+  const query = new URLSearchParams({prompt: card.prompt, file, production: tabProd.token});
+  if (preview) query.set('preview', '1');
+  return '/api/prompts/download?' + query;
+}
+
+function promptPackText(production, card, current) {
+  const negative = /^[ \t]*(?:#{1,6}[ \t]*)?(?:negative(?:[ _]prompt)?[ \t]*:|negative(?:[ _]prompt)?[ \t]*$|\[negative[ _]prompt\][ \t]*:?)[ \t]*/im.exec(current);
+  let body = current, negativeText = '';
+  if (negative) {
+    const rest = current.slice(negative.index + negative[0].length);
+    const next = rest.search(/\n(?:#{1,6}[ \t]+|\[[a-z][a-z_ ]*\][ \t]*$)/im);
+    negativeText = (next === -1 ? rest : rest.slice(0, next)).trim();
+    body = (current.slice(0, negative.index) + (next === -1 ? '' : rest.slice(next))).trimEnd();
+  }
+  const refs = card.bring || [];
+  const warnings = refs.filter(ref => ref.status !== 'ready').map(ref => ref.name + ': reference ' + ref.status);
+  if (card.untraced) warnings.push('prompt not traced');
+  if (card.stale) warnings.push('prompt stale');
+  const parts = [
+    `VIBE2 · ${production} · ${card.item} · ${card.kind}\nMake: ${card.make}`,
+    `PROMPT${current !== (card.text || '').replace(/\r\n?/g, '\n') ? ' (unsaved edit)' : ''}\n${body}`,
+  ];
+  if (negativeText) parts.push('NEGATIVE\n' + negativeText);
+  parts.push(refs.length ? 'ATTACH THESE FILES, IN THIS ORDER\n' +
+    refs.map(ref => `${ref.label} ${ref.kind.replaceAll('_', ' ')} · ${ref.name}${ref.why ? ' · ' + ref.why : ''}`).join('\n')
+    : 'No files to attach');
+  if (warnings.length) parts.push('WARNINGS: ' + warnings.join(' · '));
+  return parts.join('\n\n');
+}
+
+function renderPack(card) {
+  if (!card.kind) return '';
+  const refs = card.bring || [];
+  const live = canWrite && tabProd && tabProd.token;
+  return `<div class="prompt-pack">
+    <div class="pack-actions"><button class="btn primary" data-pack-copy="pack">Copy for another tool</button>
+      <button class="btn" data-pack-copy="text">Copy text only</button></div>
+    <div class="pack-actions"><b>Bring these files</b>
+      ${live && refs.some(ref => ref.status === 'ready') ? `<a class="btn" href="${esc(promptDownload(card, 'zip'))}" download>Download all (.zip)</a>` : ''}</div>
+    ${refs.length ? `<ol class="pack-refs">${refs.map((ref, index) => {
+      const ready = ref.status === 'ready';
+      const preview = live && ready && (ref.image
+        ? `<img src="${esc(promptDownload(card, index, true))}" loading="lazy" alt="">`
+        : ref.label.startsWith('<Video') ? `<video src="${esc(promptDownload(card, index, true))}" preload="metadata" muted></video>` : '');
+      return `<li>${preview || `<span class="pack-placeholder">${esc(ready ? ref.kind.replaceAll('_', ' ') : ref.status)}</span>`}
+        <b>${esc(ref.label)} · ${esc(ref.kind.replaceAll('_', ' '))}</b>
+        <span class="pack-filename">${esc(ref.name)}</span>
+        ${ref.why ? `<span class="note">${esc(ref.why)}</span>` : ''}
+        ${ready ? `<div class="pack-actions">${live ? `<a href="${esc(promptDownload(card, index))}" download>Download</a>` : ''}
+          <button class="btn" data-pack-copy="${index}">Copy path</button></div>` : ''}</li>`;
+    }).join('')}</ol>` : '<p class="note">No files to attach</p>'}
+    ${live && card.drop ? `<div class="drop small" data-pack-drop><b>Made elsewhere? Drop the result here</b>
+      <label>Tool name (optional) <input type="text" data-pack-tool maxlength="120"></label>
+      <label>Choose a file <input type="file" data-pack-upload accept="${card.drop.media}/*"></label></div>` : ''}
+    ${card.external_result ? `${img(card.external_result, 'Current image')}` : ''}
+    ${card.drop && card.drop.path && binItems('09', card.drop.path).length ? '<small>History</small>' + binItems('09', card.drop.path).map(binRow).join('') : ''}
+  </div>`;
+}
+
+async function copyPromptText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied');
+  } catch (_) {
+    openModal('<h3>Copy to clipboard</h3><p>Copy the selected text.</p><textarea rows="10" style="width:100%" readonly data-pack-manual></textarea>');
+    const fallback = $('[data-pack-manual]');
+    fallback.value = text;
+    fallback.focus();
+    fallback.select();
+  }
+}
+
+async function uploadPromptResult(element, file) {
+  if (!file || !canWrite) return;
+  const wrapper = element.closest('[data-pack-prompt]');
+  const query = new URLSearchParams({prompt: wrapper.dataset.packPrompt,
+    tool: wrapper.querySelector('[data-pack-tool]').value});
+  try {
+    const response = await fetch('/api/prompts/upload?' + query, {
+      method: 'POST', headers: prodHeaders({'X-Filename': encodeURIComponent(file.name)}), body: file,
+    });
+    const result = await response.json();
+    if (!response.ok) { toast('Result refused: ' + (result.error || response.status)); return; }
+    toast('Result filed');
+    await refreshState();
+  } catch (error) { toast('Could not file result: ' + error.message); }
+}
+
+document.addEventListener('click', e => {
+  const summary = e.target.closest('[data-pack-summary]');
+  if (summary) {
+    if (summary.parentElement.open) openPromptDetails.delete(summary.dataset.packSummary);
+    else openPromptDetails.add(summary.dataset.packSummary);
+    return;
+  }
+  const button = e.target.closest('[data-pack-copy]');
+  if (!button) return;
+  const wrapper = button.closest('[data-pack-prompt]');
+  const card = findPromptItem('', wrapper.dataset.packPrompt, '');
+  const current = wrapper.querySelector('textarea')?.value ?? (card.text || '');
+  const action = button.dataset.packCopy;
+  if (action === 'pack') void copyPromptText(promptPackText(D.production?.slug || D.production?.name || '', card, current));
+  else if (action === 'text') void copyPromptText(current);
+  else {
+    const ref = card.bring[+action];
+    const base = D.production?.path;
+    void copyPromptText(base ? base + '/' + ref.path : ref.path);
+  }
+});
+document.addEventListener('change', e => {
+  const input = e.target.closest('[data-pack-upload]');
+  if (input) void uploadPromptResult(input, input.files[0]);
+});
+for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+  document.addEventListener(type, e => {
+    const target = e.target.closest('[data-pack-drop]');
+    if (!target || !canWrite) return;
+    e.preventDefault();
+    target.classList.toggle('over', type === 'dragenter' || type === 'dragover');
+    if (type === 'drop') void uploadPromptResult(target, e.dataTransfer.files[0]);
+  });
 }
 
 function renderPromptPane(ckey, pitem) {
@@ -611,10 +750,10 @@ function renderPromptPane(ckey, pitem) {
         : `<span class="chip" style="color:var(--green)">traced · ${esc((h.trace || {}).target || '')}</span>`;
       return `<div style="margin:8px 0"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="note">${esc(h.name)}</span>${hBadge}</div><pre>${esc(h.text)}</pre></div>`;
     }).join('')}</details>` : '';
-  return `${confHtml}<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+  return `<div data-pack-prompt="${esc(pitem.prompt)}">${confHtml}<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
     ${badge}${pitem.prompt ? `<span class="code">${esc(pitem.prompt)}</span>` : ''}
     ${applied.length ? `<span class="note">Applied rules: ${applied.map(esc).join(', ')}</span>` : ''}
-  </div>${renderedLines}${editor}${hist}`;
+  </div>${renderedLines}${editor}${renderPack(pitem)}${hist}</div>`;
 }
 
 function targetOptions() {
@@ -1005,6 +1144,11 @@ function clips() {
     let inner = '';
     if (ct === 'prompt') {
       inner = renderPromptPane(ckey, findPromptItem(c.clip, `10_takes/${c.clip}/h3.prompt.txt`, ''));
+      if (!imported) {
+        const firstKey = 'first-prompt:' + c.clip;
+        inner += promptDetails(firstKey, 'First-frame prompt',
+          renderPromptPane(firstKey, findPromptItem(c.clip, `09_first_frames/${c.clip}/first_frame.prompt.md`, '')));
+      }
     } else if (ct === 'feedback') {
       inner = renderFeedbackPane(ckey, 'clip', c.clip, '07');
     } else {
@@ -1322,6 +1466,14 @@ function slotActions(s, live) {
   </div>`;
 }
 
+function requestedPrompt(s, image = null) {
+  const kind = image ? 'image' : 'clip';
+  if (!(s.requests || []).some(r => r.kind === kind && (!image || r.image === image))) return '';
+  const path = image ? `09_first_frames/${s.id}/${image}.prompt.md` : `10_takes/${s.id}/h3.prompt.txt`;
+  const key = 'sequence:' + (image || s.id);
+  return promptDetails(key, image ? 'Image prompt' : 'Clip prompt',
+    renderPromptPane(key, findPromptItem(image || s.id, path, '')));
+}
 function slotCard(s, live) {
   const src = s.source === 'imported' ? '<span class="tag imp">imported</span>' : s.source === 'generated' ? '<span class="tag gen">generated</span>' : '';
   const reqs = (s.requests || []).map(r => `<span class="tag req">${esc(r.kind)} prompt asked${r.image ? ' · ' + esc(r.image) : ''}</span>`).join(' ');
@@ -1334,13 +1486,14 @@ function slotCard(s, live) {
       ? `<div class="drop small has" data-drop-slot="${esc(s.id)}" data-drop-image="${esc(i.id)}">${img(i.file, i.role)}</div>
         ${live && canWrite ? `<button class="btn" data-pick-slot="${esc(s.id)}" data-pick-image="${esc(i.id)}">Replace</button>` : ''}`
       : `<div class="drop small" data-drop-slot="${esc(s.id)}" data-drop-image="${esc(i.id)}" data-pick-slot="${esc(s.id)}" data-pick-image="${esc(i.id)}">Drop image</div>`}
-    <div class="cap">${esc(i.role.replace('_', ' '))} · ${esc(i.id)}${!i.file && live && canWrite ? ` · <a href="#" data-slot-prompt="${esc(s.id)}" data-kind="image" data-image="${esc(i.id)}">write prompt</a>` : ''}</div>${binItems('09', s.id + '/' + i.id).length ? '<small>History</small>' + binItems('09', s.id + '/' + i.id).map(binRow).join('') : ''}</div>`).join('');
+    <div class="cap">${esc(i.role.replace('_', ' '))} · ${esc(i.id)}${!i.file && live && canWrite ? ` · <a href="#" data-slot-prompt="${esc(s.id)}" data-kind="image" data-image="${esc(i.id)}">write prompt</a>` : ''}</div>${binItems('09', s.id + '/' + i.id).length ? '<small>History</small>' + binItems('09', s.id + '/' + i.id).map(binRow).join('') : ''}${requestedPrompt(s, i.id)}</div>`).join('');
   return `<div class="slot st-${esc(s.status)}">
     <div class="slot-head"><b>${esc(s.id)}</b>${src}<span class="st" style="color:${SLOT_COLOR[s.status] || 'var(--muted)'}">${esc(s.status)}</span></div>
     ${s.label ? `<div class="note">${esc(s.label)}</div>` : ''}
     ${clip}
     ${imgs ? `<div class="slot-imgs">${imgs}</div>` : ''}
     ${reqs ? `<div>${reqs}</div>` : ''}
+    ${requestedPrompt(s)}
     ${slotActions(s, live)}
   </div>`;
 }
@@ -2035,7 +2188,7 @@ document.addEventListener('click', async e => {
   const sp = e.target.closest('[data-save-prompt]');
   if (sp && canWrite) {
     const ckey = sp.dataset.savePrompt, rel = sp.dataset.file;
-    const ta = $(`[data-prompt-edit="${ckey}"]`);
+    const ta = $(`[data-prompt-edit="${CSS.escape(ckey)}"]`);
     const base_hash = (dirtyCards[ckey] && dirtyCards[ckey].base_hash) || ta.dataset.hash || null;
     const res = await apiPost('/api/file', {path: rel, content: ta.value, base_hash, reason: 'Studio prompt edit'});
     if (res.status === 409 && res.body && res.body.code === 'production_mismatch') return;
@@ -2085,7 +2238,7 @@ document.addEventListener('click', async e => {
       const val = parseInt(inp ? inp.value : info.draft, 10);
       res = await apiPost('/api/json', {path: rel, pointer: info.pointer, value: val, base_hash: newBase, reason: `Studio keep-mine edit ${info.shotId || ''}`.trim()});
     } else {
-      const ta = ckey === 'screenplay' ? $('#script-editor') : $(`[data-prompt-edit="${ckey}"]`);
+      const ta = ckey === 'screenplay' ? $('#script-editor') : $(`[data-prompt-edit="${CSS.escape(ckey)}"]`);
       const text = ta ? ta.value : (info.draft || '');
       res = await apiPost('/api/file', {path: rel, content: text, base_hash: newBase, reason: 'Studio keep-mine edit'});
     }

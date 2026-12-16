@@ -301,7 +301,16 @@ def add_image_slot(root, slot_id, role='first_frame', *, who):
     return {'image': entry}
 
 
-def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who):
+def save_image(root, data, rel, *, previous, history, item, who):
+    from _undo import preserve
+    dest = safe(root, rel)
+    if previous:
+        preserve(root, previous, history, 'image replaced', step='09', item=item, host=who['host'])
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    atomic(dest, data)
+
+
+def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who, source_name=None, tool=None):
     import takes as takes_mod
     import approve
     import _undo
@@ -318,15 +327,15 @@ def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who):
             entry = next((item for item in imgs if item['id'] == image_id), None)
             require(entry is not None, f'unknown image slot: {image_id}')
             rel = f'09_first_frames/{slot_id}/{image_id}{src.suffix.lower()}'
-            if entry.get('file'):
-                _undo.preserve(root, entry['file'], f'09_first_frames/{slot_id}/history',
-                               'image replaced', step='09', item=f'{slot_id}/{image_id}', host=who['host'])
-            dest = safe(root, rel)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            atomic(dest, src.read_bytes())
+            save_image(root, src.read_bytes(), rel, previous=entry.get('file'), history=f'09_first_frames/{slot_id}/history',
+                       item=f'{slot_id}/{image_id}', who=who)
             entry['file'] = rel
             entry['status'] = 'filled'
             entry['origin'] = origin or str(src)
+            if tool:
+                entry['external_tool'] = tool
+            else:
+                entry.pop('external_tool', None)
             validate(doc, 'slots')
             _undo.save_order(root, "fill slot", who)
             base = changes.current_hash(root, SLOTS_FILE)
@@ -341,9 +350,11 @@ def fill_slot(root, slot_id, src_path, *, image_id=None, origin=None, who):
     # Clip fill -> takes.file_take (copies into a new take; original never moved or changed)
     src = validate_external_media(str(src_path), 'video', root)
     with approve.lock(root), changes.locked(root):
-        require(is_import_mode(root) and routes.for_clip(routes.read(root), slot_id) == 'imported',
+        require(origin == 'external' or
+                (is_import_mode(root) and routes.for_clip(routes.read(root), slot_id) == 'imported'),
                 'fill needs an imported slot')
-        report = takes_mod.file_take(root, slot_id, src, origin=origin or str(src))
+        report = takes_mod.file_take(root, slot_id, src, origin=origin or str(src),
+                                     source_name=source_name, tool=tool)
         req_rel = report['folder'] + '/request.json'
         changes.record(root, req_rel, who=who, reason=f'fill clip slot {slot_id} ({report["take"]})')
     return {'slot': slot_id, **report}

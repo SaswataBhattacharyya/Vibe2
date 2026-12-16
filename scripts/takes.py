@@ -35,7 +35,7 @@ def take_folders(root, clip):
     return found
 
 
-def file_take(root, clip, video, seed=None, job_id=None, origin=None):
+def file_take(root, clip, video, seed=None, job_id=None, origin=None, *, source_name=None, tool=None):
     require(re.fullmatch(CLIP, clip), 'invalid clip ID')
     entry = next((row for row in clips.plan(root)['clips'] if row['clip'] == clip), None)
     require(entry is not None, f'{clip} is not in the clip plan')
@@ -53,9 +53,11 @@ def file_take(root, clip, video, seed=None, job_id=None, origin=None):
     req_frames = max(1, decoded) if is_imported else entry['request_frames']
     request = {'clip': clip, 'take': take, 'route': entry['route'], 'job_id': job_id,
                'request_frames': req_frames, 'editorial_frames': ed_frames,
-               'decoded_frames': decoded, 'source_name': source.name}
+               'decoded_frames': decoded, 'source_name': source_name or source.name}
     if origin is not None:
         request['origin'] = origin
+    if tool:
+        request['external_tool'] = tool
     import tempfile
     from _media_preview import browser_copy
     folder.parent.mkdir(parents=True, exist_ok=True)

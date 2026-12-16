@@ -13,6 +13,7 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import mimetypes
 from pathlib import Path
 import re
 import shutil
@@ -20,7 +21,7 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import _changes as changes
 import _library as lib
@@ -28,6 +29,7 @@ from _production import atomic, digest, json_bytes, records, safe
 from _schema import Refusal, SCHEMAS, parse_json, require
 import _slots_import as slots_import
 import _home
+import _prompt_pack as packs
 import _undo
 import _sound
 import approve as approvals
@@ -392,12 +394,15 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
 
         def send_json(self, status, body):
             data = json.dumps(body, sort_keys=True, ensure_ascii=False).encode('utf-8')
-            self.send_response(status)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Content-Length', str(len(data)))
-            self.send_header('Cache-Control', 'no-store')
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(status)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(data)))
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
         def trusted(self):
             # Refuse requests from other sites (DNS rebinding, cross-site forms).
@@ -491,6 +496,47 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
             except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
 
+        def prompt_card(self, root, query):
+            name = query.get('prompt', [''])[0]
+            card = next((row for row in build_studio.collect(root, library=ctx['library'])['prompts']['items']
+                         if row['prompt'] == name), None)
+            require(card is not None, 'unknown prompt card')
+            return card
+
+        def send_prompt_file(self, source, length, mime, disposition):
+            try:
+                self.send_response(HTTPStatus.OK)
+                self.send_header('Content-Type', mime)
+                self.send_header('Content-Length', str(length))
+                self.send_header('Content-Disposition', disposition)
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                self.end_headers()
+                shutil.copyfileobj(source, self.wfile)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def prompt_download(self, root, query):
+            card = self.prompt_card(root, query)
+            index = query.get('file', [''])[0]
+            if index == 'zip':
+                with tempfile.TemporaryFile() as source:
+                    packs.zip_references(root, card['bring'], source)
+                    length = source.tell()
+                    source.seek(0)
+                    return self.send_prompt_file(source, length, 'application/zip',
+                                                 'attachment; filename="vibe2-references.zip"')
+            require(index.isascii() and index.isdecimal() and int(index) < len(card['bring']), 'unknown reference')
+            ref = card['bring'][int(index)]
+            require(ref['status'] == 'ready', f"{ref['name']}: reference {ref['status']}")
+            mime = mimetypes.guess_type(ref['name'])[0]
+            inline = query.get('preview') == ['1'] and (
+                ref['image'] or (ref['label'].startswith('<Video') and mime in ('video/mp4', 'video/webm')))
+            mime = mime if inline and mime else 'application/octet-stream'
+            disposition = ('inline' if inline else 'attachment') + "; filename*=UTF-8''" + quote(ref['name'], safe='')
+            with packs.open_reference(root, ref) as source:
+                return self.send_prompt_file(source, os.fstat(source.fileno()).st_size, mime, disposition)
+
         def do_GET(self):
             if not self.trusted():
                 return self.send_error(HTTPStatus.FORBIDDEN)
@@ -561,11 +607,16 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                     if root is None:
                         return
                     return self.send_json(HTTPStatus.OK, _library_payload(root, library=ctx['library']))
+                if path == '/api/prompts/download':
+                    root, _ = self.resolve_production(query=query)
+                    if root is None:
+                        return
+                    return self.prompt_download(root, query)
                 if path == '/api/prompts':
                     root, _ = self.resolve_production(query=query)
                     if root is None:
                         return
-                    return self.send_json(HTTPStatus.OK, build_studio.collect_prompts(root))
+                    return self.send_json(HTTPStatus.OK, build_studio.collect(root, library=ctx['library'])['prompts'])
                 if path == '/api/learning':
                     root, _ = self.resolve_production(query=query)
                     if root is None:
@@ -602,16 +653,26 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
         def do_HEAD(self):
             return self.send_error(HTTPStatus.METHOD_NOT_ALLOWED)
 
-        def handle_slot_upload(self, query, sound=False):
+        def handle_slot_upload(self, query, sound=False, prompt=False):
             root, _ = self.resolve_production(query=query)
             if root is None:
                 return
             slot_id = (query.get('slot') or [''])[0].strip()
             image_id = (query.get('image') or [''])[0].strip() or None
+            card = None
+            tool = ''
+            if prompt:
+                try:
+                    card = self.prompt_card(root, query)
+                    require(card['drop'], 'this prompt has no result slot')
+                    tool = query.get('tool', [''])[0].strip()
+                    require(len(tool) <= 120, 'tool name must be at most 120 characters')
+                except (Refusal, OSError, ValueError, KeyError) as error:
+                    return self.send_json(HTTPStatus.BAD_REQUEST, {'error': str(error)})
             raw_name = unquote((self.headers.get('X-Filename') or '').strip())
             fname = Path(raw_name).name if raw_name else ''
             ext = Path(fname).suffix.lower() if fname else ''
-            allowed_exts = slots_import.IMAGE_EXTS if image_id else slots_import.VIDEO_EXTS
+            allowed_exts = slots_import.IMAGE_EXTS if (card and card['drop']['media'] == 'image') or image_id else slots_import.VIDEO_EXTS
             if ext not in (_sound.EXTENSIONS if sound else allowed_exts):
                 return self.send_json(
                     HTTPStatus.BAD_REQUEST,
@@ -624,7 +685,6 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
             if not 0 < length <= slots_import.MAX_UPLOAD_BYTES:
                 return self.send_json(HTTPStatus.BAD_REQUEST, {'error': 'upload size out of range'})
             tmp_dir = root
-            tmp_dir.mkdir(parents=True, exist_ok=True)
             import tempfile
             fd, tmp_name = tempfile.mkstemp(dir=tmp_dir, prefix='.upload-', suffix=ext)
             tmp_path = Path(tmp_name)
@@ -642,6 +702,10 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
                 if sound:
                     result = _sound.add(root, tmp_path, query.get('track', [''])[0],
                                         float(query.get('at', ['0'])[0]), fname)
+                    return self.send_json(HTTPStatus.OK, result)
+                if card:
+                    result = packs.import_result(root, card['drop'], tmp_path,
+                                                 tool=tool, filename=fname, who=STUDIO_WHO)
                     return self.send_json(HTTPStatus.OK, result)
                 result = slots_import.fill_slot(
                     root, slot_id, tmp_path,
@@ -663,6 +727,8 @@ def handler_for(root, port, *, recent_path=None, library=None, poll_interval=1.0
             query = parse_qs(split.query)
             if path == '/api/sound/upload':
                 return self.handle_slot_upload(query, sound=True)
+            if path == '/api/prompts/upload':
+                return self.handle_slot_upload(query, prompt=True)
             if path == '/api/slots/upload':
                 return self.handle_slot_upload(query)
             allowed_post = {

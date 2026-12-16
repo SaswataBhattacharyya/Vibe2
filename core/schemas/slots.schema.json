@@ -34,7 +34,8 @@
                 "role": {"enum": ["first_frame", "reference"]},
                 "file": {"type": ["string", "null"]},
                 "status": {"enum": ["empty", "filled", "approved"]},
-                "origin": {"type": ["string", "null"]}
+                "origin": {"type": ["string", "null"]},
+                "external_tool": {"type": "string", "maxLength": 120}
               }
             }
           }

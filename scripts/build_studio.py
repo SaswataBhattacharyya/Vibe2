@@ -12,6 +12,7 @@ import sys
 
 import _changes as changes
 import _library as lib
+import _prompt_pack as packs
 from _production import POSITIVE, STEPS, atomic, digest, existing, latest, records, safe, working
 from _schema import Refusal, parse_json
 import _slots_import as slots_import
@@ -185,16 +186,17 @@ def _prompt_history(root, target, item, *, prompt_name=None):
     return out[:20]
 
 
-def collect_prompts(root, *, cache=None):
+def collect_prompts(root, *, cache=None, extra=()):
     root = Path(root).resolve()
     index = _read_json_if(safe(root, 'prompts/index.json'), {'items': []})
     items = []
-    seen = set()
+    by_path = {entry['prompt']: entry for entry in extra}
     for entry in index.get('items', []):
-        prompt_rel = entry.get('prompt')
-        if not prompt_rel or prompt_rel in seen:
-            continue
-        seen.add(prompt_rel)
+        if entry.get('prompt'):
+            name = entry['prompt']
+            metadata = {key: entry[key] for key in ('target', 'item', 'src', 'trace') if key in entry}
+            by_path[name] = {**metadata, **by_path.get(name, {})}
+    for prompt_rel, entry in by_path.items():
         try:
             safe(root, prompt_rel)
             trel = entry.get('trace') or (prompt_rel + '.trace.json')
@@ -221,6 +223,7 @@ def collect_prompts(root, *, cache=None):
             'item': entry.get('item') or '',
             'prompt': prompt_rel,
             'src': entry.get('src'),
+            'drop': entry.get('drop'),
             'trace_file': trel,
             'text': text,
             'hash': h,
@@ -499,6 +502,17 @@ def collect(root, *, library=None):
             sheets[match[2]] = {'file': None, 'kind': match[1],
                                 'prompt': working_or_approved_prompt(name),
                                 'prompt_path': name}
+    bible = safe(root, '04_bible')
+    for prompt in sorted(bible.glob('*/*/prompt.md')):
+        name = prompt.relative_to(root).as_posix()
+        match = re.fullmatch(packs.SHEET, name)
+        if match and match[2] not in sheets:
+            try:
+                safe(root, name)
+            except Refusal:
+                continue
+            sheets[match[2]] = {'file': None, 'kind': match[1],
+                                'prompt': working_or_approved_prompt(name), 'prompt_path': name}
     panels = {}
     for name, frozen in log.files.items():
         match = re.fullmatch(r'05_storyboard/(P[0-9]{3})\.(prompt\.md|png)', name)
@@ -543,7 +557,50 @@ def collect(root, *, library=None):
     except (OSError, Refusal, ValueError):
         fb_signals = []
 
-    prompts_data = collect_prompts(root, cache=read_cache)
+    cards = []
+    pack_refs = {clip: documents.copy() for clip, documents in refs.items()}
+
+    def add_card(path, item, target, drop=None):
+        cards.append(dict(prompt=path, item=item, target=target, drop=drop))
+
+    for item, sheet in sheets.items():
+        add_card(sheet['prompt_path'], item, 'image')
+    for shot in active_board.get('shots', []):
+        for item in shot.get('panels', []):
+            add_card(f'05_storyboard/{item}.prompt.md', item, 'image')
+    for item, panel in panels.items():
+        add_card(panel['prompt_path'], item, 'image')
+    for clip in clips:
+        add_card(f'10_takes/{clip}/h3.prompt.txt', clip, 'h3')
+        if slots_data['mode'] != 'import':
+            add_card(f'09_first_frames/{clip}/first_frame.prompt.md', clip, 'first-frame')
+        for ref_kind, name in (('blender', f'10_takes/{clip}/refs.json'),
+                               ('direct', f'07_clips/{clip}/refs_direct.json')):
+            current_refs = _read_json_if(safe(root, name), None)
+            if current_refs is not None:
+                pack_refs[clip][ref_kind] = current_refs
+    for slot in slots_data['slots']:
+        for request in slot.get('requests', []):
+            image = request.get('image')
+            if image:
+                path = f"09_first_frames/{slot['id']}/{image}.prompt.md"
+                add_card(path, image, 'image', {'slot': slot['id'], 'image': image, 'media': 'image'})
+    prompts_data = collect_prompts(root, cache=read_cache, extra=cards)
+    frozen_hashes = {entry['path']: entry['sha256'] for row in rows for entry in row.get('outputs', [])}
+    for card in prompts_data['items']:
+        if card['hash'] is None and card['prompt'] in log.files:
+            frozen = log.files[card['prompt']]
+            text = log.read(frozen)
+            if text:
+                sidecar = log.files.get(card['prompt'] + '.trace.json') or frozen + '.trace.json'
+                verified, reason = tracing.inspect_trace(root, card['prompt'], prompt_file=frozen,
+                                                         trace_file=sidecar, body=text.encode('utf-8'),
+                                                         hashes=frozen_hashes)
+                card.update(text=text, trace=verified, untraced=verified is None, reason=reason,
+                            trace_stale=verified is None and sidecar in frozen_hashes
+                            and reason != 'prompt was registered without sources')
+    packs.add_packs(root, prompts_data['items'], rows=rows, board=active_board,
+                    slots=slots_data, refs=pack_refs, route=route, stale=stale, state=state)
     for pitem in prompts_data['items']:
         if pitem.get('hash'):
             file_hashes[pitem['prompt']] = pitem['hash']
