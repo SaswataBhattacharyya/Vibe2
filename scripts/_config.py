@@ -29,6 +29,9 @@ def load_config(tool=None, *, path=CONFIG):
         raise Refusal('missing configuration keys: ' + ', '.join(missing))
     if not isinstance(data['tools'], dict):
         raise Refusal('configuration tools must be an object')
+    # VIBE2_PRODUCTIONS_ROOT points one run (a test, a demo) at another productions folder.
+    if os.environ.get('VIBE2_PRODUCTIONS_ROOT'):
+        data['productions_root'] = os.environ['VIBE2_PRODUCTIONS_ROOT']
     root = data['productions_root']
     if not isinstance(root, str) or not Path(root).is_absolute() or has_placeholder(root):
         raise Refusal('productions_root must be an absolute path; edit config/local.json')

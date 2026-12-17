@@ -52,7 +52,7 @@ input:focus,select:focus,textarea:focus{outline:1px solid var(--blue);border-col
   border-radius:999px;font-size:11px;font-weight:800;background:var(--rose);color:#0d1020}
 .badge.amber{background:var(--amber)}.badge.green{background:var(--green)}.badge.muted{background:var(--card2);color:var(--muted);border:1px solid var(--line)}
 .app{display:grid;grid-template-columns:255px 1fr;flex:1;min-height:0}
-aside{position:sticky;top:56px;height:calc(100vh - 56px);overflow:auto;padding:20px 16px;border-right:1px solid var(--line);
+aside{position:sticky;top:56px;height:calc(100vh - 56px);overflow:auto;padding:20px 16px 48px;border-right:1px solid var(--line);
   background:linear-gradient(180deg,rgba(18,22,43,.92),rgba(13,16,32,.92));backdrop-filter:blur(6px)}
 .brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 .logo{width:34px;height:34px;border-radius:11px;background:conic-gradient(from 200deg,var(--rose),var(--amber),var(--teal),var(--violet),var(--rose));
@@ -230,7 +230,45 @@ th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:1px
 .lightbox img{max-width:100%;max-height:100%;border-radius:12px}
 .present aside,.present .topbar,.present .footer{display:none}.present .app{grid-template-columns:1fr}.present main{padding:16px 26px}
 .present .slide-body{min-height:calc(100vh - 220px)}
-@media (max-width:1100px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.slide-body,.clip,.side-by-side{grid-template-columns:1fr}.track{grid-template-columns:repeat(6,1fr)}.cam{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1100px){.app{grid-template-columns:1fr}.slide-body,.clip,.side-by-side{grid-template-columns:1fr}.track{grid-template-columns:repeat(6,1fr)}.cam{grid-template-columns:repeat(2,1fr)}}
+
+/* ---------- Narrow windows: one-row header, side panel as a drawer ---------- */
+.nav-toggle,.chips-toggle,.more-wrap,.nav-bg{display:none}
+.chips-toggle,.more-btn{white-space:nowrap}
+.more-wrap{position:relative}
+.more-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:180px;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:8px;box-shadow:var(--shadow);display:none;z-index:30}
+.more-menu.open{display:grid;gap:4px}.more-menu .tbtn{justify-content:flex-start;width:100%}
+.footer span,.footer a{white-space:nowrap}
+.footer .grow{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1100px){
+  .nav-toggle{display:inline-flex;align-items:center;justify-content:center;width:38px;height:36px;flex:none;
+    border:1px solid var(--line);border-radius:10px;background:var(--card2);cursor:pointer;font-size:18px}
+  .app{grid-template-columns:1fr}
+  aside{position:fixed;top:0;left:0;bottom:0;height:100vh;width:min(290px,86vw);z-index:45;padding-bottom:48px;
+    transform:translateX(-102%);transition:transform .2s ease;box-shadow:var(--shadow);background:#0f1326}
+  body.nav-open aside{transform:none}
+  .nav-bg{position:fixed;inset:0;background:rgba(5,6,14,.6);z-index:44}
+  body.nav-open .nav-bg{display:block}
+  aside .aside-close{display:inline-flex}
+}
+.aside-close{display:none;margin-left:auto;border:1px solid var(--line);border-radius:9px;background:var(--card2);cursor:pointer;padding:2px 9px}
+@media (max-width:1100px){
+  .topbar{flex-wrap:nowrap;gap:8px;padding:8px 10px}
+  .proj-wrap{min-width:0;flex:1 1 auto}
+  .proj-btn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+  .chips-toggle{display:inline-flex}
+  .top-chips{display:none;position:absolute;left:10px;right:10px;top:calc(100% + 4px);padding:10px;background:var(--card);
+    border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);z-index:30}
+  .top-chips.open{display:flex}
+  .top-actions{flex-wrap:nowrap;margin-left:0}
+  .top-actions>.tbtn:not(.primary){display:none}
+  .more-wrap{display:block}
+  main{padding:16px 14px 72px}
+  .footer{padding:6px 10px;gap:10px}
+}
+@media (max-width:600px){.track{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:520px){.footer .grow{display:none}.tbtn.primary{padding:6px 10px}}
 /* ---------- Slot board and timeline (import start) ---------- */
 .slot-strip{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding:6px 2px 14px}
 .slot{flex:none;width:272px;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:16px;
@@ -291,8 +329,10 @@ th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:1px
   <header class="topbar" id="topbar"></header>
   <div class="prod-banner" id="prod-banner"></div>
   <div class="app">
-    <aside>
-      <div class="brand"><div class="logo"></div><div><b>Vibe2 Studio</b><small id="mode-lbl">production reader</small></div></div>
+    <div class="nav-bg" data-nav-close></div>
+    <aside id="side-panel">
+      <div class="brand"><div class="logo"></div><div><b>Vibe2 Studio</b><small id="mode-lbl">production reader</small></div>
+        <button class="aside-close" data-nav-close aria-label="Close menu">✕</button></div>
       <div class="prod" id="prod"></div>
       <div class="chips" id="profile"></div>
       <nav class="tabs" id="tabs"></nav>
@@ -566,6 +606,7 @@ function renderTopbar() {
     `<button data-open-proj="${esc(it.path)}"><b>${esc(it.name)}</b><div class="note">${esc(it.path)}</div></button>`
   ).join('') || '<div class="note" style="padding:6px">No recent projects</div>';
   $('#topbar').innerHTML = `
+    <button class="nav-toggle" data-nav-toggle aria-label="Sections menu" aria-controls="side-panel">☰</button>
     <div class="proj-wrap">
       <button class="proj-btn" id="proj-btn">${esc(proj.name || D.state.production)} ▾</button>
       <div class="proj-menu" id="proj-menu">
@@ -576,16 +617,24 @@ function renderTopbar() {
         ${recentItems}
       </div>
     </div>
-    <div class="top-chips">${chipsHtml}</div>
+    ${chipsHtml ? '<button class="tbtn chips-toggle" data-chips-toggle aria-label="Production settings">Settings ▾</button>' : ''}
+    <div class="top-chips" id="top-chips">${chipsHtml}</div>
     <div class="top-actions">
       <button class="tbtn" data-drawer="prompts">Prompts</button>
       <button class="tbtn" data-drawer="library">Library</button>
       <button class="tbtn" data-drawer="learning">Learning ${learnCount ? `<span class="badge">${learnCount}</span>` : ''}</button>
       <button class="tbtn" data-drawer="log">Log</button>
       ${canWrite ? '<button class="tbtn primary" data-open-approve>Approve…</button>' : ''}
+      <div class="more-wrap"><button class="tbtn more-btn" data-more-toggle aria-label="More">⋯${learnCount ? ` <span class="badge">${learnCount}</span>` : ''}</button>
+        <div class="more-menu" id="more-menu">
+          <button class="tbtn" data-drawer="prompts">Prompts</button>
+          <button class="tbtn" data-drawer="library">Library</button>
+          <button class="tbtn" data-drawer="learning">Learning ${learnCount ? `<span class="badge">${learnCount}</span>` : ''}</button>
+          <button class="tbtn" data-drawer="log">Log</button>
+        </div></div>
     </div>`;
   $('#footer').innerHTML = `<span>${canWrite ? 'Live Studio · 127.0.0.1' : 'Read-only · file://'}</span>
-    <span>${(D.changes_tail || []).length} changes logged</span>
+    <span class="grow">${(D.changes_tail || []).length} changes logged</span>
     <a href="#" data-drawer="log" style="margin-left:auto">Open Log drawer</a>`;
 }
 
@@ -2139,6 +2188,15 @@ document.addEventListener('change', async e => {
 document.addEventListener('click', async e => {
   if (e.target.closest('#proj-btn')) { $('#proj-menu').classList.toggle('open'); return; }
   if (!e.target.closest('.proj-wrap')) { const pm = $('#proj-menu'); if (pm) pm.classList.remove('open'); }
+  // Narrow windows: side panel drawer, settings chips and the More menu.
+  if (e.target.closest('[data-nav-toggle]')) { document.body.classList.toggle('nav-open'); return; }
+  if (e.target.closest('[data-nav-close]')) { document.body.classList.remove('nav-open'); return; }
+  const chipsPop = $('#top-chips'), morePop = $('#more-menu');
+  if (e.target.closest('[data-chips-toggle]')) { morePop?.classList.remove('open'); chipsPop?.classList.toggle('open'); return; }
+  if (e.target.closest('[data-more-toggle]')) { chipsPop?.classList.remove('open'); morePop?.classList.toggle('open'); return; }
+  if (!e.target.closest('#top-chips')) chipsPop?.classList.remove('open');
+  if (!e.target.closest('.more-wrap') || e.target.closest('#more-menu [data-drawer]')) morePop?.classList.remove('open');
+  if (e.target.closest('aside [data-tab]')) document.body.classList.remove('nav-open');
   const b = e.target.closest('.switch button');
   if (b && !b.disabled) { setRoute(b.parentElement.dataset.clip, b.dataset.mode); return; }
   const z = e.target.closest('[data-zoom]');
@@ -2434,7 +2492,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('keydown', e => {
   if (e.target.closest('input,textarea,select')) return;
   const {order} = derived();
-  if (e.key === 'Escape') { $('#lightbox').style.display = 'none'; closeDrawer(); closeModal(); document.body.classList.remove('present'); }
+  if (e.key === 'Escape') { document.body.classList.remove('nav-open'); $('#lightbox').style.display = 'none'; closeDrawer(); closeModal(); document.body.classList.remove('present'); }
   else if (/^[0-9]$/.test(e.key) && TABS[(+e.key || 10) - 1]) { tab = TABS[(+e.key || 10) - 1][0]; render(); }
   else if (tab === 'shots' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
     slideIndex = Math.max(0, Math.min(order.length - 1, slideIndex + (e.key === 'ArrowRight' ? 1 : -1))); render();

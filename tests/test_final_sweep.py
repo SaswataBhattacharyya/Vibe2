@@ -168,7 +168,8 @@ class Sweep(unittest.TestCase):
             with output.open('w') as out:
                 proc = subprocess.Popen(['bash', str(packs.ROOT/'vibe2.sh')], stdout=out,
                                         stdin=subprocess.DEVNULL, stderr=out,
-                                        env={**os.environ, 'HOME':str(self.base), 'BROWSER':'/bin/false'})
+                                        env={**os.environ, 'HOME':str(self.base), 'BROWSER':'/bin/false',
+                                             'VIBE2_PRODUCTIONS_ROOT':str(self.base/'productions')})
             self.addCleanup(proc.wait, 5)
             self.addCleanup(proc.terminate)
             for _ in range(100):

@@ -1,6 +1,7 @@
 """The one-step launcher (vibe2.sh) and the three rev 6 follow-ups it came with."""
 import json
 import os
+from unittest import mock
 from pathlib import Path
 import shutil
 import subprocess
@@ -124,8 +125,10 @@ class LauncherTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, scratch.parent, ignore_errors=True)
         new_production.create('copy', scratch)
         recent.write_text(json.dumps({'paths': [str(scratch)]}))
-        self.assertEqual(studio.load_recent(self.temp / 'elsewhere', recent_path=recent), [])
-        self.assertEqual(studio.load_recent(scratch, recent_path=recent), [str(scratch.resolve())])
+        # Never the owner's real productions folder in a test.
+        with mock.patch.dict(os.environ, {'VIBE2_PRODUCTIONS_ROOT': str(self.temp / 'productions')}):
+            self.assertEqual(studio.load_recent(self.temp / 'elsewhere', recent_path=recent), [])
+            self.assertEqual(studio.load_recent(scratch, recent_path=recent), [str(scratch.resolve())])
 
 
     def test_media_in_a_folder_called_rev_elsewhere_is_fine(self):

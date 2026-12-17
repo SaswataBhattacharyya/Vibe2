@@ -31,7 +31,7 @@ One file holds everything machine-specific. `local.json` is copied from `local.e
 ## Rules
 
 - Every value in `local.example.json` is a placeholder that obviously needs editing; no real paths from the build machine.
-- Machine-specific paths belong in `local.json`. `productions_root` is required, absolute, and must exist or be creatable. Production files use relative paths.
+- Machine-specific paths belong in `local.json`. `productions_root` is required, absolute, and must exist or be creatable. Production files use relative paths. The environment variable `VIBE2_PRODUCTIONS_ROOT`, when set, replaces it for that run (tests use it so they never list the owner's real productions).
 - Scripts read it through one function (`scripts/_config.py: load_config()`), which reports every missing required key at once.
 - With no tool argument, the loader checks only the required config keys and `productions_root`. Tool entries and their paths can be omitted or null. Requesting a missing tool or one with an unedited path placeholder reports `tool <name> is not configured: edit config/local.json`.
 - `api_key_env` names an environment variable; the loader checks the variable is set when the tool is used, and never prints its value.
